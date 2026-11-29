@@ -66,6 +66,13 @@
     Warn when a position completes faster than this, since short searches make
     nps unreliable. Default 200.
 
+.PARAMETER UciOption
+    Search-tuning options as Name=Value, e.g. -UciOption CorrectionHistory=true, sent after
+    Threads and before each position. UCI does not read game_settings.json, so this is the only
+    way to bench a non-default arm. A run is refused unless the engine echoes every option as
+    accepted, so a typo cannot bench the default arm; Hash and MultiPV do not echo and cannot
+    be passed. Two tables compare only under the same options, or to measure their effect.
+
 .PARAMETER SelfTest
     Assert the transcript parsing and position resolution against synthetic input and
     exit. Runs no engine. Exits 1 on any failure.
@@ -100,6 +107,8 @@ param(
     [string]$Csv = '',
 
     [int]$MinTimeMs = 200,
+
+    [string[]]$UciOption = @(),
 
     [switch]$SelfTest
 )
@@ -189,11 +198,13 @@ function Invoke-Search {
         [string]$WorkDir,
         [string]$Fen,
         [int]$SearchDepth,
-        [int]$ThreadCount
+        [int]$ThreadCount,
+        [AllowEmptyCollection()][string[]]$Options = @()
     )
 
     $out = Invoke-UciFixedDepthSearch -ExePath $ExePath -WorkDir $WorkDir -Position "fen $Fen" `
-                                      -SearchDepth $SearchDepth -Threads $ThreadCount -Description $Fen
+                                      -SearchDepth $SearchDepth -Threads $ThreadCount -Description $Fen `
+                                      -UciOptions $Options
 
     ConvertTo-BenchResult -Output $out -Fen $Fen
 }
@@ -329,6 +340,20 @@ if ($SelfTest) {
         Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # -UciOption reaches the engine: the fake engine never acknowledges an option in this mode, so a
+    # forwarded one is refused by name, and a dropped one would let the search through to parsing.
+    $priorFakeMode = $env:STRAT_FAKE_UCI_MODE
+    try {
+        $env:STRAT_FAKE_UCI_MODE = 'refuse-option'
+        Assert-Case 'Invoke-Search forwards -UciOption to the engine' (Test-Refuses -Match 'did not accept UCI option CorrectionHistory=true' {
+            Invoke-Search -ExePath (Join-Path $PSScriptRoot 'FakeUciEngine.cmd') -WorkDir $PSScriptRoot -Fen 'startpos' `
+                -SearchDepth 2 -ThreadCount 1 -Options @('CorrectionHistory=true')
+        })
+    } finally { $env:STRAT_FAKE_UCI_MODE = $priorFakeMode }
+    Assert-Case 'a malformed -UciOption is refused before any engine starts' (Test-Refuses -Match "'CorrectionHistory' is not Name=Value" {
+        ConvertFrom-UciOptionList -Option @('CorrectionHistory')
+    })
+
     Write-Host ''
     if ($failures -gt 0) {
         Write-Host "$failures self-test case(s) FAILED." -ForegroundColor Red
@@ -343,6 +368,8 @@ if ($SelfTest) {
 if (-not $Exe) { throw "-Exe is required (the engine binary to benchmark)." }
 
 $exePath = (Resolve-Path $Exe).Path
+# Parsed before the first engine starts, so a malformed entry costs nothing.
+$benchOptions = @(ConvertFrom-UciOptionList -Option $UciOption)
 
 # Run from the engine's own directory so it finds game_settings.json and writes
 # logs/ where it expects.
@@ -364,6 +391,7 @@ Write-Host "Engine  : $exePath"
 Write-Host "Depth   : $Depth    Threads: $Threads    Positions: $($positionList.Count)"
 $setName = if ($Positions) { Split-Path -Leaf $Positions } else { 'builtin' }
 Write-Host "Set     : $setName sha $posHash    Build: sha $exeHash    Host: $([Environment]::MachineName)"
+Write-Host "Options : $(Format-UciOptionList -Option $benchOptions)"
 if ($Threads -gt 1) {
     Write-Host "WARNING : Threads > 1 makes node counts non-deterministic; the" -ForegroundColor Yellow
     Write-Host "          equivalence check between builds is not valid."       -ForegroundColor Yellow
@@ -385,7 +413,7 @@ $contracts   = [System.Collections.Generic.HashSet[int]]::new()
 
 foreach ($p in $positionList) {
     $r = Invoke-Search -ExePath $exePath -WorkDir $workDir -Fen $p.Fen `
-                       -SearchDepth $Depth -ThreadCount $Threads
+                       -SearchDepth $Depth -ThreadCount $Threads -Options $UciOption
 
     $nps = if ($r.Ms -gt 0) { [int64]($r.Nodes * 1000 / $r.Ms) } else { 0 }
     $totalNodes += $r.Nodes
@@ -459,8 +487,8 @@ if ($contracts.Count -gt 1) {
 }
 
 Write-Host ""
-Write-Host "Two tables are comparable only if Contract, Set sha, Depth and Threads all"
-Write-Host "match. Build sha and Host are recorded so a difference can be attributed."
+Write-Host "Two tables are comparable only if Contract, Set sha, Depth, Threads and Options"
+Write-Host "all match. Build sha and Host are recorded so a difference can be attributed."
 
 if ($fastCount -gt 0) {
     Write-Host ""

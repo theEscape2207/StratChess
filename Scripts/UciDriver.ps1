@@ -36,6 +36,40 @@ function Test-UciFixedDepthComplete {
     return $reachedDepth -and $hasBestMove
 }
 
+function ConvertFrom-UciOptionList {
+    <#
+        Name=Value strings into the setoption requests they make, in the order given. An entry may
+        hold several, comma-separated: 'pwsh -File' binds '-UciOption A=1,B=2' as one string, and
+        no tuning value contains a comma. Throws on
+        an entry without '=', an empty name or value, Threads (the caller's own parameter), or a
+        name given twice: a typo must not quietly measure the default arm. Wrap the call in @().
+    #>
+    param([AllowEmptyCollection()][string[]]$Option = @())
+
+    $parsed = [System.Collections.Generic.List[object]]::new()
+    $optionNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    # $null is no entry: an empty list that went through a pipeline arrives as $null.
+    foreach ($entry in @($Option | Where-Object { $null -ne $_ } | ForEach-Object { $_ -split ',' })) {
+        if ($entry -notmatch '^\s*([^=\s][^=]*?)\s*=\s*(\S.*?)\s*$') {
+            throw "UCI option '$entry' is not Name=Value."
+        }
+        $optionName = $Matches[1]
+        $optionValue = $Matches[2]
+        if ($optionName -ieq 'Threads') { throw "UCI option 'Threads' is set by -Threads, not -UciOption." }
+        if (-not $optionNames.Add($optionName)) { throw "UCI option '$optionName' is given twice." }
+        $parsed.Add([pscustomobject]@{ Name = $optionName; Value = $optionValue })
+    }
+    return $parsed.ToArray()
+}
+
+function Format-UciOptionList {
+    # One line for a run header: 'Name=Value Name=Value', or '(default)'.
+    param([AllowEmptyCollection()][object[]]$Option = @())
+
+    if ($Option.Count -eq 0) { return '(default)' }
+    return (@($Option | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ' ')
+}
+
 function Invoke-UciFixedDepthSearch {
     <#
         One fixed-depth search in a fresh engine process, so no transposition-table state
@@ -60,13 +94,20 @@ function Invoke-UciFixedDepthSearch {
         # self-test lowers it, so that a timeout case costs seconds rather than ten minutes.
         [ValidateRange(1, 3600000)][int]$TimeoutMs = 600000,
         # The engine's command line. Empty is how a GUI launches it (Test-StandaloneExe.ps1).
-        [AllowEmptyString()][string]$Arguments = 'uci'
+        [AllowEmptyString()][string]$Arguments = 'uci',
+        # Name=Value tuning options (ConvertFrom-UciOptionList), sent after Threads and before
+        # position. Each must come back as the engine's 'info string <Name> <Value>' acceptance
+        # echo, or the search is refused: a rejected or unknown option would otherwise measure the
+        # default arm. Only search-tuning options echo, so Hash or MultiPV cannot be passed here.
+        [AllowEmptyCollection()][string[]]$UciOptions = @()
     )
 
+    $requestedOptions = @(ConvertFrom-UciOptionList -Option $UciOptions)
     $commands = @(
         'uci'
         'isready'
         "setoption name Threads value $Threads"
+        $requestedOptions | ForEach-Object { "setoption name $($_.Name) value $($_.Value)" }
         "position $Position"
         "go depth $SearchDepth"
     )
@@ -142,6 +183,13 @@ function Invoke-UciFixedDepthSearch {
         $transcript = $out.ToString()
         if (-not (Test-UciFixedDepthComplete -Output $transcript -SearchDepth $SearchDepth)) {
             throw (Get-UciFailureMessage "Fixed-depth search did not complete depth $($SearchDepth): $Description")
+        }
+        $echoed = @($transcript -split "`r?`n" | ForEach-Object { $_.Trim() })
+        foreach ($requested in $requestedOptions) {
+            if ($echoed -cnotcontains "info string $($requested.Name) $($requested.Value)") {
+                throw (Get-UciFailureMessage ("Engine did not accept UCI option $($requested.Name)=$($requested.Value)" +
+                    " (no 'info string $($requested.Name) $($requested.Value)' echo): $Description"))
+            }
         }
         return $transcript
     }

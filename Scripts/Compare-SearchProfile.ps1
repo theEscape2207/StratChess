@@ -72,6 +72,16 @@
     tree's chaos and no error bar. N >= 2 is needed for the error bar. A build without the hook
     is refused. Noise floor and sizing: Measurements/profile-screen.md.
 
+.PARAMETER BeforeUciOption
+    Search-tuning options for the before side as Name=Value, e.g. CorrectionHistory=false, sent
+    after Threads and before each position (UciDriver.ps1). UCI does not read game_settings.json,
+    so this is how one profile build screens two arms of a runtime flag: pass the same -Before and
+    -After with different options. A search is refused unless the engine echoes every option as
+    accepted. The options are part of the run directory's identity.
+
+.PARAMETER AfterUciOption
+    The same, for the after side.
+
 .PARAMETER SelfTest
     Assert parsing, refusals, pooling, derived rows, grouping and delta formats on synthetic
     transcripts, and exit. Runs no engine.
@@ -107,6 +117,10 @@ param(
     [int]$Seeds = 0,
 
     [string]$RunDirectory = '',
+
+    [string[]]$BeforeUciOption = @(),
+
+    [string[]]$AfterUciOption = @(),
 
     [switch]$SelfTest
 )
@@ -525,11 +539,13 @@ function Assert-ProfileDirectory {
 }
 
 function New-ProfileContract {
-    param([System.Collections.IDictionary]$BinaryHashes, [object[]]$PositionList, [int]$SearchDepth, [int]$SeedCount)
+    param([System.Collections.IDictionary]$BinaryHashes, [object[]]$PositionList, [int]$SearchDepth, [int]$SeedCount,
+        [System.Collections.IDictionary]$SideOptions)
 
     $seedList = if ($SeedCount -gt 0) { @(1..$SeedCount) } else { @(0) }
     $contract = [ordered]@{
-        Version = 1; RequestContract = 1; Binaries = $BinaryHashes; Depth = $SearchDepth; Threads = 1; Seeds = $SeedCount
+        Version = 1; RequestContract = 2; Binaries = $BinaryHashes; Depth = $SearchDepth; Threads = 1; Seeds = $SeedCount
+        UciOptions = [ordered]@{ before = @($SideOptions.before); after = @($SideOptions.after) }
         BeforeSeeds = $seedList
         AfterSeeds = @($seedList | ForEach-Object { if ($_ -gt 0) { $_ + $SeedCount } else { 0 } })
         Positions = @($PositionList | ForEach-Object { [ordered]@{ Name = $_.Name; Fen = $_.Fen } })
@@ -616,12 +632,20 @@ function Invoke-ProfileRun {
         [int]$SeedCount,
         [string]$Directory = '',
         [string]$PositionsPath = '',
+        # Name=Value strings per side; validated here, before the run directory is touched.
+        [System.Collections.IDictionary]$UciOptions = @{ before = @(); after = @() },
         [scriptblock]$Search = {
             param($Request)
             Invoke-UciFixedDepthSearch -ExePath $Request.ExePath -WorkDir $Request.WorkDir -Position "fen $($Request.Fen)" `
-                -SearchDepth $Request.Depth -Threads 1 -Description "$($Request.Side) build, position $($Request.Name)"
+                -SearchDepth $Request.Depth -Threads 1 -Description "$($Request.Side) build, position $($Request.Name)" `
+                -UciOptions $Request.UciOptions
         }
     )
+
+    $sideOptions = [ordered]@{}
+    foreach ($side in @('before', 'after')) {
+        $sideOptions[$side] = @(ConvertFrom-UciOptionList -Option @($UciOptions[$side]) | ForEach-Object { "$($_.Name)=$($_.Value)" })
+    }
 
     $runPath = if ($Directory) { [System.IO.Path]::GetFullPath($Directory) } else {
         Join-Path (Split-Path -Parent $PSScriptRoot) ('build/profile-runs/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N'))
@@ -633,6 +657,12 @@ function Invoke-ProfileRun {
         " -Before $(Quote-Argument $BinaryPaths.before) -After $(Quote-Argument $BinaryPaths.after)" +
         " -Depth $SearchDepth -Seeds $SeedCount -RunDirectory $(Quote-Argument $runPath)"
     if ($PositionsPath) { $resume += " -Positions $(Quote-Argument ([System.IO.Path]::GetFullPath($PositionsPath)))" }
+    foreach ($side in @('before', 'after')) {
+        if ($sideOptions[$side].Count -gt 0) {
+            $optionFlag = if ($side -eq 'before') { 'BeforeUciOption' } else { 'AfterUciOption' }
+            $resume += " -$optionFlag $(Quote-Argument ($sideOptions[$side] -join ','))"
+        }
+    }
     Write-Host "Run directory: $runPath"
     Write-Host "Resume: $resume"
 
@@ -654,7 +684,7 @@ function Invoke-ProfileRun {
                 [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
             $hashes[$side] = (Get-FileHash -InputStream $inputs[$side] -Algorithm SHA256).Hash.ToLowerInvariant()
         }
-        $contractData = New-ProfileContract -BinaryHashes $hashes -PositionList $PositionList -SearchDepth $SearchDepth -SeedCount $SeedCount
+        $contractData = New-ProfileContract -BinaryHashes $hashes -PositionList $PositionList -SearchDepth $SearchDepth -SeedCount $SeedCount -SideOptions $sideOptions
         Open-ProfileManifest -Directory $runPath -ContractData $contractData -BinaryPaths $BinaryPaths -CleanupAllowed ([ref]$canClean)
         $workDir = Join-Path $runPath ('.profile-work-' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $workDir | Out-Null
@@ -680,6 +710,7 @@ function Invoke-ProfileRun {
                             Name = $position.Name
                             Index = $index
                             Seed = $actualSeed
+                            UciOptions = $sideOptions[$side]
                         }
                     }
                     if (Test-Path -LiteralPath $checkpointPath) {
@@ -868,10 +899,12 @@ if ($SelfTest) {
             @{ Name = 'p3'; Fen = $DefaultPositions[2].Fen }
         )
         $calls = [System.Collections.Generic.List[string]]::new()
+        $optionCalls = [System.Collections.Generic.List[string]]::new()
         $fault = @{ At = 4; Bad = '' }
         $fakeSearch = {
             param($Request)
             $calls.Add("$($Request.Index)/$($Request.Side)/$($Request.Seed)")
+            $optionCalls.Add("$($Request.Side):$(@($Request.UciOptions) -join ' ')")
             $expectedSeed = if ($Request.Seed -gt 0) { "$($Request.Seed)" } else { $null }
             if ($env:STRAT_PROFILE_TIEBREAK_SEED -ne $expectedSeed) { throw 'Wrong seed environment at search boundary.' }
             [System.IO.File]::WriteAllText((Join-Path $Request.WorkDir 'engine.log'), 'disposable')
@@ -882,8 +915,9 @@ if ($SelfTest) {
             if ($fault.Bad -eq 'unfinished') { return ($text -replace 'bestmove d5e6', '') }
             return $text
         }
-        function Invoke-Fixture([string]$Path, [int]$N = 2, [object[]]$Set = $fixturePositions, [int]$D = 8, $Paths = $fixtureSides) {
-            Invoke-ProfileRun -BinaryPaths $Paths -PositionList $Set -SearchDepth $D -SeedCount $N -Directory $Path -Search $fakeSearch 6>$null
+        function Invoke-Fixture([string]$Path, [int]$N = 2, [object[]]$Set = $fixturePositions, [int]$D = 8, $Paths = $fixtureSides,
+            [System.Collections.IDictionary]$Options = @{ before = @(); after = @() }) {
+            Invoke-ProfileRun -BinaryPaths $Paths -PositionList $Set -SearchDepth $D -SeedCount $N -Directory $Path -Search $fakeSearch -UciOptions $Options 6>$null
         }
         $resumeDirectory = Join-Path $fixtureRoot 'resume run'
         $env:STRAT_PROFILE_TIEBREAK_SEED = '99'
@@ -945,9 +979,11 @@ if ($SelfTest) {
             @{ Name = 'changed seed count'; Set = $fixturePositions; N = 3; D = 8 }
             @{ Name = 'reordered occurrences'; Set = @($fixturePositions[1], $fixturePositions[0], $fixturePositions[2]); N = 2; D = 8 }
             @{ Name = 'changed FEN'; Set = @(@{ Name = 'p1'; Fen = $DefaultPositions[1].Fen }, $fixturePositions[1], $fixturePositions[2]); N = 2; D = 8 }
+            @{ Name = 'added after-side UCI option'; Set = $fixturePositions; N = 2; D = 8; Options = @{ before = @(); after = @('CorrectionHistory=true') } }
         )
         foreach ($case in $mismatchCases) {
-            Assert-Case "FALSIFY: $($case.Name) cannot reuse an experiment" (Test-Refuses -Match 'incompatible manifest' { Invoke-Fixture $resumeDirectory -N $case.N -Set $case.Set -D $case.D })
+            $caseOptions = if ($case.ContainsKey('Options')) { $case.Options } else { @{ before = @(); after = @() } }
+            Assert-Case "FALSIFY: $($case.Name) cannot reuse an experiment" (Test-Refuses -Match 'incompatible manifest' { Invoke-Fixture $resumeDirectory -N $case.N -Set $case.Set -D $case.D -Options $caseOptions })
         }
         $refusal = ''
         try { $null = Invoke-Fixture $resumeDirectory -D 9 } catch { $refusal = $_.Exception.Message }
@@ -960,6 +996,29 @@ if ($SelfTest) {
         Assert-Case 'FALSIFY: replaced binary bytes at the same path are refused' (Test-Refuses -Match 'incompatible manifest' { Invoke-Fixture $resumeDirectory })
         [System.IO.File]::WriteAllText($fixtureBinary, 'fake engine bytes')
         Assert-Case 'all incompatible runs launch zero searches' ($calls.Count -eq 0)
+
+        # Per-side options reach each side's requests, and the same binary with two arms is one experiment.
+        $optionCalls.Clear()
+        $armOptions = @{ before = @('CorrectionHistory=false'); after = @(' CorrectionHistory = true ', 'Contempt=5') }
+        $null = Invoke-Fixture (Join-Path $fixtureRoot 'two arms') -N 0 -Set @($fixturePositions[0]) -Options $armOptions
+        Assert-Case 'each side searches under its own UCI options, normalised' (($optionCalls -join ',') -ceq 'before:CorrectionHistory=false,after:CorrectionHistory=true Contempt=5') "got $($optionCalls -join ',')"
+        $calls.Clear()
+        $null = Invoke-Fixture (Join-Path $fixtureRoot 'two arms') -N 0 -Set @($fixturePositions[0]) -Options $armOptions
+        Assert-Case 'the same options resume the run' ($calls.Count -eq 0)
+        Assert-Case 'FALSIFY: swapped arms cannot reuse the run' (Test-Refuses -Match 'incompatible manifest' {
+            Invoke-Fixture (Join-Path $fixtureRoot 'two arms') -N 0 -Set @($fixturePositions[0]) -Options @{ before = $armOptions.after; after = $armOptions.before } })
+        Assert-Case 'a malformed option is refused before the run directory exists' ((Test-Refuses -Match "'Contempt' is not Name=Value" {
+            Invoke-Fixture (Join-Path $fixtureRoot 'bad option') -N 0 -Set @($fixturePositions[0]) -Options @{ before = @('Contempt'); after = @() } }) -and
+            -not (Test-Path -LiteralPath (Join-Path $fixtureRoot 'bad option')))
+        # The production search forwards them: the fake engine refuses every option in this mode.
+        $priorFakeMode = $env:STRAT_FAKE_UCI_MODE
+        try {
+            $env:STRAT_FAKE_UCI_MODE = 'refuse-option'
+            $fakeEngine = Join-Path $PSScriptRoot 'FakeUciEngine.cmd'
+            Assert-Case 'the default search forwards each side''s options to the engine' (Test-Refuses -Match 'did not accept UCI option CorrectionHistory=false' {
+                Invoke-ProfileRun -BinaryPaths ([ordered]@{ before = $fakeEngine; after = $fakeEngine }) -PositionList @($fixturePositions[0]) `
+                    -SearchDepth 2 -SeedCount 0 -Directory (Join-Path $fixtureRoot 'forwarding') -UciOptions $armOptions 6>$null })
+        } finally { $env:STRAT_FAKE_UCI_MODE = $priorFakeMode }
 
         $singleDirectory = Join-Path $fixtureRoot 'single zero seed'
         $singleRecords = Invoke-Fixture $singleDirectory -N 0 -Set @($fixturePositions[0])
@@ -1035,18 +1094,20 @@ if ($SelfTest) {
 if (-not $Before -or -not $After) { throw '-Before and -After are required (two STRAT_SEARCH_PROFILE builds; the same one twice is the self-check).' }
 
 $sides = [ordered]@{ before = (Resolve-Path $Before).Path; after = (Resolve-Path $After).Path }
+$sideOptionArgs = @{ before = $BeforeUciOption; after = $AfterUciOption }
 $positionList = @(Resolve-Positions -Path $Positions)
 
 Write-Host ''
 foreach ($s in $sides.GetEnumerator()) {
     $hash = (Get-FileHash -Path $s.Value -Algorithm SHA256).Hash.Substring(0, 12).ToLower()
-    Write-Host ('{0,-8}: {1}  (sha {2})' -f $s.Key, $s.Value, $hash)
+    Write-Host ('{0,-8}: {1}  (sha {2})  options {3}' -f $s.Key, $s.Value, $hash,
+        (Format-UciOptionList -Option @(ConvertFrom-UciOptionList -Option $sideOptionArgs[$s.Key])))
 }
 $setName = if ($Positions) { Split-Path -Leaf $Positions } else { 'builtin' }
 Write-Host "Depth   : $Depth    Threads: 1    Set: $setName sha $(Get-PositionSetHash -List $positionList)    Positions: $($positionList.Count)    Seeds: $Seeds"
 
 $records = Invoke-ProfileRun -BinaryPaths $sides -PositionList $positionList -SearchDepth $Depth -SeedCount $Seeds `
-    -Directory $RunDirectory -PositionsPath $Positions
+    -Directory $RunDirectory -PositionsPath $Positions -UciOptions $sideOptionArgs
 
 $screen = [ordered]@{
     'late-cut work (latenodes)' = { param($r) $r.Counters.ordering.latenodes }

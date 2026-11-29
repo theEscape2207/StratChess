@@ -27,8 +27,11 @@
       stderr-flood           Fill the stderr pipe before answering, so a driver that
                              does not drain it deadlocks.
       ignore-quit            Answer normally, then never exit.
+      refuse-option          Answer normally, but never echo a setoption's acceptance.
 
-    Every mode echoes each command it reads as 'info string got <line>', and every search
+    Every mode echoes each command it reads as 'info string got <line>', every mode but
+    refuse-option acknowledges 'setoption name N value V' as 'info string N V' the way the engine
+    accepts a tuning option, and every search
     reports depths 1 and 2 only, so a deeper request ends short.
 
 .NOTES
@@ -133,6 +136,9 @@ while ((Get-Date) -lt $deadline) {
     switch -Regex ($next.Line) {
         '^uci$'      { Write-EngineLine 'id name FakeUciEngine'; Write-EngineLine 'uciok' }
         '^isready$'  { Write-EngineLine 'readyok' }
+        '^setoption name (\S+) value (.+)$' {
+            if ($Mode -ne 'refuse-option') { Write-EngineLine "info string $($Matches[1]) $($Matches[2])" }
+        }
         '^go\b'      { Invoke-Go }
         '^quit$'     {
             if ($Mode -eq 'ignore-quit') { Wait-Forever }

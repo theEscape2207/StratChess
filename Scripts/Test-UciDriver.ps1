@@ -57,7 +57,8 @@ function Invoke-DriverCase {
         [Parameter(Mandatory)][string]$Mode,
         [Parameter(Mandatory)][int]$TimeoutMs,
         # $null for the depth the fake engine completes.
-        [AllowNull()][object]$Depth
+        [AllowNull()][object]$Depth,
+        [AllowEmptyCollection()][string[]]$Options = @()
     )
 
     . $Driver   # defines the driver's functions in this function's scope
@@ -72,7 +73,7 @@ function Invoke-DriverCase {
     try {
         $out = Invoke-UciFixedDepthSearch -ExePath $FakeEngine -WorkDir $PSScriptRoot `
             -Position 'startpos moves e2e4' -SearchDepth ($Depth ?? 2) -Threads 3 `
-            -Description "fake engine, mode $Mode" -TimeoutMs $TimeoutMs
+            -Description "fake engine, mode $Mode" -TimeoutMs $TimeoutMs -UciOptions $Options
         return [pscustomobject]@{ Threw = $false; Message = [string]$out; ElapsedMs = $timer.ElapsedMilliseconds }
     } catch {
         return [pscustomobject]@{ Threw = $true; Message = $_.Exception.Message; ElapsedMs = $timer.ElapsedMilliseconds }
@@ -138,10 +139,19 @@ $cases = @(
        Expect = '(?s)got uci\r?\n.*got isready\r?\n.*got setoption name Threads value 3\r?\n.*got position startpos moves e2e4\r?\n.*got go depth 2\r?\n' }
     @{ Name = 'bestmove before the requested depth is refused'
        Mode = 'ok'; Depth = 3;        TimeoutMs = 20000; Throws = $true;  Expect = 'did not complete depth 3' }
+    @{ Name = 'UCI options are sent in order after Threads and before position'
+       Mode = 'ok'; Options = @('CorrectionHistory=true', 'Contempt = 5'); TimeoutMs = 20000; Throws = $false
+       Expect = '(?s)got setoption name Threads value 3\r?\n.*got setoption name CorrectionHistory value true\r?\n.*got setoption name Contempt value 5\r?\n.*got position startpos' }
+    @{ Name = 'an option the engine does not echo as accepted is refused'
+       Mode = 'refuse-option'; Options = @('CorrectionHistory=true'); TimeoutMs = 20000; Throws = $true
+       Expect = 'did not accept UCI option CorrectionHistory=true' }
+    @{ Name = 'without options an engine that echoes none is not refused'
+       Mode = 'refuse-option';        TimeoutMs = 20000; Throws = $false; Expect = 'bestmove e2e4' }
 )
 
 foreach ($case in $cases) {
-    $r = Invoke-DriverCase -Driver $DriverPath -Mode $case.Mode -TimeoutMs $case.TimeoutMs -Depth $case['Depth']
+    $caseOptions = if ($case.ContainsKey('Options')) { $case.Options } else { @() }
+    $r = Invoke-DriverCase -Driver $DriverPath -Mode $case.Mode -TimeoutMs $case.TimeoutMs -Depth $case['Depth'] -Options $caseOptions
     Assert-Case $case.Name `
         (($r.Threw -eq $case.Throws) -and ($r.Message -match $case.Expect)) `
         "threw=$($r.Threw) message=$($r.Message -replace '\s+', ' ')"
@@ -170,6 +180,31 @@ foreach ($c in $completion) {
     Assert-Case $c.Name ((Test-UciFixedDepthComplete -Output $c.Output -SearchDepth 2) -eq $c.Complete)
 }
 
+# Option parsing: each refusal names the entry, and runs before any engine starts.
+$parsedOptions = @(ConvertFrom-UciOptionList -Option @(' CorrectionHistory = true ', 'Contempt=5'))
+Assert-Case 'Name=Value entries parse in order, trimmed' (
+    $parsedOptions.Count -eq 2 -and $parsedOptions[0].Name -ceq 'CorrectionHistory' -and $parsedOptions[0].Value -ceq 'true' -and
+    $parsedOptions[1].Name -ceq 'Contempt' -and $parsedOptions[1].Value -ceq '5')
+$joinedOptions = @(ConvertFrom-UciOptionList -Option @('CorrectionHistory=true,Contempt=5'))
+Assert-Case 'a comma-joined entry, as pwsh -File binds a list, splits' (
+    $joinedOptions.Count -eq 2 -and $joinedOptions[1].Name -ceq 'Contempt' -and $joinedOptions[1].Value -ceq '5')
+Assert-Case 'one entry parses to a one-element list' (@(ConvertFrom-UciOptionList -Option @('Contempt=5')).Count -eq 1)
+Assert-Case 'no entries parse to an empty list' (@(ConvertFrom-UciOptionList -Option @()).Count -eq 0)
+Assert-Case 'the header names the options' ((Format-UciOptionList -Option $parsedOptions) -ceq 'CorrectionHistory=true Contempt=5')
+Assert-Case 'the header names the default arm' ((Format-UciOptionList -Option @()) -ceq '(default)')
+$optionRefusals = @(
+    @{ Name = 'an entry without =';     Option = @('CorrectionHistory');           Expect = "'CorrectionHistory' is not Name=Value" }
+    @{ Name = 'an empty value';         Option = @('CorrectionHistory=');          Expect = 'is not Name=Value' }
+    @{ Name = 'an empty name';          Option = @('=true');                       Expect = 'is not Name=Value' }
+    @{ Name = 'Threads';                Option = @('threads=2');                   Expect = 'set by -Threads' }
+    @{ Name = 'a name given twice';     Option = @('Contempt=5', 'contempt=6');    Expect = "'contempt' is given twice" }
+)
+foreach ($c in $optionRefusals) {
+    $message = ''
+    try { $null = ConvertFrom-UciOptionList -Option $c.Option } catch { $message = $_.Exception.Message }
+    Assert-Case "option parsing refuses $($c.Name)" ($message -match $c.Expect) "message=$message"
+}
+
 # ---------------------------------------------------------------------------
 # Falsification: each case above must fail against a driver broken in the one
 # way that case exists to watch for.
@@ -194,6 +229,12 @@ $mutations = @(
        Repl = 'foreach ($command in (@($commands) + @(''quit''))) {'
        Mode = 'ok'; TimeoutMs = 20000; Expect = 'exited before bestmove' }
 
+    @{ Name = 'FALSIFY: without the acceptance check, a refused option is measured as the default arm'
+       Tag  = 'noechocheck'
+       Find = 'if ($echoed -cnotcontains "info string $($requested.Name) $($requested.Value)") {'
+       Repl = 'if ($false) {'
+       Mode = 'refuse-option'; Options = @('CorrectionHistory=true'); TimeoutMs = 20000; Expect = 'bestmove e2e4'; Returns = $true }
+
     @{ Name = 'FALSIFY: without the completion check, a short search is returned as a result'
        Tag  = 'nocompletion'
        Find = 'if (-not (Test-UciFixedDepthComplete -Output $transcript -SearchDepth $SearchDepth)) {'
@@ -208,7 +249,8 @@ foreach ($m in $mutations) {
         continue
     }
     try {
-        $r = Invoke-DriverCase -Driver $mutant -Mode $m.Mode -TimeoutMs $m.TimeoutMs -Depth $m['Depth']
+        $mutantOptions = if ($m.ContainsKey('Options')) { $m.Options } else { @() }
+        $r = Invoke-DriverCase -Driver $mutant -Mode $m.Mode -TimeoutMs $m.TimeoutMs -Depth $m['Depth'] -Options $mutantOptions
         # Most mutants break loudly; a missing check instead lets a bad result through.
         $broke = if ($m.ContainsKey('Returns')) { -not $r.Threw } else { $r.Threw }
         Assert-Case $m.Name ($broke -and ($r.Message -match $m.Expect)) `
