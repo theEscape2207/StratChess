@@ -19,7 +19,8 @@ depth term behind a default-off option so the strength lab can decide whether it
   quiescence call. Is that the right first arm, against `depth / 6`?
 - **The unverified tactical cost** (Assumptions): missed quiet threats. A shallower null child gives
   the opponent fewer plies to find a quiet refutation of the pass, so some extra cutoffs are false. A
-  true zugzwang is already mis-scored at R = 3 and a larger R does not widen that gap.
+  true zugzwang can already be mis-scored at R = 3 and the material guard stays as it is, though a
+  changed horizon can change which individual cutoffs occur.
 
 ## Scope
 
@@ -38,8 +39,9 @@ depth term behind a default-off option so the strength lab can decide whether it
 - Add a null-move verification search, or change what the cutoff stores or returns.
 - Change the default `R = 3` or `null_move_min_depth = 3`.
 - Run the lab. The owner schedules it, after the #1011 run.
-- Carry a result over to a later eval ≥ β gate (slice 3): that gate removes many failed attempts
-  outright, so the best divisor may shift and the arm would need re-measuring.
+- Carry a result over to a later search context: slice 3's eval-dependent reduction, or a separate
+  static-eval eligibility gate, changes which attempts run, so the best divisor may shift and this
+  arm would need re-measuring.
 
 ## Decisions
 
@@ -62,20 +64,23 @@ is searched at `depth - 7` at worst. `divisor == 0` as the kill switch follows
 
 ### D2: The lab candidate is `NullMoveDepthDivisor=4`
 
-`3 + depth / 4` is a common depth term in engines of this strength before an eval term is added. With
-the cap of 3 it gives:
+With the cap of 3:
 
-| depth | 3 | 4–5 | 6–7 | 8–11 | 12+ |
-|---|---|---|---|---|---|
-| R now | 3 | 3 | 3 | 3 | 3 |
-| R at /4 | 3 | 4 | 4 | 5 | 6 |
-| child depth now | −1 | 0–1 | 2–3 | 4–7 | d − 4 |
-| child depth at /4 | −1 | −1–0 | 1–2 | 2–5 | d − 7 |
+| depth | 3 | 4–5 | 6–7 | 8–11 | 12–17 | 18+ |
+|---|---|---|---|---|---|---|
+| R now | 3 | 3 | 3 | 3 | 3 | 3 |
+| R at /4 | 3 | 4 | 4 | 5 | 6 | 6 |
+| R at /6 | 3 | 3 | 4 | 4 | 5 | 6 |
+| child depth now | −1 | 0–1 | 2–3 | 4–7 | d − 4 | d − 4 |
+| child depth at /4 | −1 | −1–0 | 1–2 | 2–5 | d − 7 | d − 7 |
 
-Rejected as the first arm: `/6` (R 4 at depths 6–11, 5 at 12–17, 6 from 18). It targets the measured
-band exactly but reaches the cap only at depth 18, so at lab depths it is about half the change, and
-an arm that small risks running to the SPRT cap undecided. `/6` needs no code, only a second lab
-run with a different option value, if `/4` fails H0 and the owner wants it.
+A fixed R takes a fixed number of plies, so at depth 16 the pass's child (`d − 4`) costs nearly the
+whole remaining depth. Slice 1 put about 81–88% of failed work at depth 6 and above. `/4` adds one
+ply more than `/6` across 8–17, the bands holding most of that work, and also exercises the depth-5
+hand-off (D3). That is the reason to try the stronger arm first. Rejected as the first arm: `/6`. It
+is the smaller change at every depth below 18; that it is more likely to run to the SPRT cap
+undecided is a hypothesis, not measured. `/6` needs no code, only a second lab run with a different
+option value, if `/4` returns H0 or fails the cap fallback and the owner wants it.
 
 ### D3: Quiescence hand-off is unchanged in kind
 
@@ -84,38 +89,48 @@ the only depth whose child moves from main search to quiescence is 5 (child 1 �
 hands off (0 → −1). Depths 3 and below are untouched by any divisor ≥ 4. No clamp on the child depth
 is needed: a negative depth reaches the same quiescence call as 0.
 
+The new depth-5 cut is the kind depth 4 already takes: a fail-low of the opponent's quiescence search
+on the null window. Its common path is stand-pat: with the child's beta at `−β + 1`, a stand-pat
+above `−β` refutes the pass, so the cut usually means the evaluation already stands at β and no capture
+or promotion the quiescence search keeps refutes the pass. Quiescence may also return a TT bound or
+prune captures, so this is the common path, not a guarantee. It sees no quiet threat.
+
 ### D4: Narrow `null_move_reduction`'s domain to `[1, MAX_PLY]`
 
 `base + 3` overflows `int` for a JSON-configured base near `INT_MAX`, which the current domain
 accepts. Any `R >= depth` already hands the child to quiescence and `resolve_limits()` clamps depth
-below `MAX_PLY`, so values above `MAX_PLY` buy nothing. Rejected: clamping inside the helper, which
-hides a domain the schema can state. The new field's domain is `[0, MAX_PLY]` for the same reason.
+below `MAX_PLY`, so values above `MAX_PLY` buy nothing. Rejected: keeping the old domain and saturating
+`base + term` at `INT_MAX` in the helper (Codex review, finding 1). It preserves acceptance of a JSON base
+above 256, which no config in the tree or in `StratChessSupport` sets (all set 3) and which searches
+exactly as 256 does; the schema should state the domain rather than the helper hide it. The new field's domain is `[0, MAX_PLY]` for the same reason.
 The domain test loop moves `null_move_reduction` to its own bounds.
 
 ### D5: Ship rule
 
-Lab: Full `sprt=true` run of matched arms on one binary, `candidate_uci_options=NullMoveDepthDivisor=4`
-and no reference option (the reference arm is the default; `Docs/CI.md` warns on a value equal to it),
-`Threads=1` (`measure-strength` → strength lab → The ship rule). H1, or no decision with
-Elo − err > 0 on the full 26,568 games: a follow-up PR flips the default to 4 and the field stays as the
-runtime kill switch. H0 or a failed fallback: a follow-up PR deletes the field, helper and constant
-(D4's narrowing stays, it is independent). After merge this plan moves to
+Lab: Full `sprt=true` run, `Threads=1`, of matched arms on one binary (`measure-strength` → strength
+lab → The ship rule): `candidate_uci_options=NullMoveDepthDivisor=4`, no reference option (the reference
+arm is the default; `Docs/CI.md` warns on a value equal to it), and `reference_ref` set to the
+dispatched candidate SHA, so a pre-merge branch is not compared against its merge base. Before using
+the verdict, `comparison.md` must show the same revision on both arms and the divisor at 4 and 0. An
+invalid or discarded run leaves D5 pending.
+
+H1, or no decision with Elo − err > 0 on the full 26,568 games: a follow-up PR flips the default to 4
+and the field stays as the runtime kill switch. H0 or a failed fallback: a follow-up PR deletes the
+field, helper and constant (D4's narrowing stays, it is independent). After merge this plan moves to
 `.claude/plans/in-progress/` until that follow-up.
 
 ## Assumptions I cannot verify from the code
 
-- **The extra cutoffs are mostly sound.** A shallower child finds fewer refutations, so the cutoff rate
-  is expected to rise above slice 1's 33–37%; a rise is not good news on its own, since part of it is
-  quiet threats beyond the child's horizon (`d − 7` from depth 12). Depth 5's new quiescence hand-off
-  is the same prune depth 4 already gets: with the opponent to move on a null window, stand-pat fails
-  high unless eval ≥ β, so the cut means "eval ≥ β and no capture refutes the pass". The flag-on
-  profile reads as nodes down by X at cutoff rate Y, mechanism only; the lab settles whether it pays.
-- **Tactical loss is small enough to be repaid.** Not verifiable before the lab. The flag-on tactical
-  run below is at fixed depth, where the flag gets none of the depth it buys in a game, so a pass is
-  conservative; it catches a gross quiet-threat miss only.
-- **The lab's `candidate_uci_options` reaches the engine.** `Docs/CI.md`: `build` checks each option
-  against the engine's advertised table; an integer spin in `[0, MAX_PLY]` qualifies. Not exercised
-  by this slice.
+- **The extra cutoffs are mostly sound.** Not verifiable from the code or from any cutoff rate: a
+  shallower child finds fewer quiet refutations, so some extra cutoffs are false, and the observed rate
+  can move either way because the visited nodes change too. The flag-on profile is mechanism only; the
+  lab settles whether it pays.
+- **Tactical loss is small enough to be repaid.** Not verifiable before the lab. The flag-on checks
+  below run at fixed depth, where the flag gets none of the depth it buys in a game, so a pass is
+  conservative; they catch a gross quiet-threat miss only.
+- **The lab's `candidate_uci_options` reaches the engine.** Settled by inspection in the Codex review:
+  the workflow validates the option against the staged engine's response and the shard forwards it to
+  fastchess. D5's `comparison.md` check confirms it per run.
 
 ## Invariants
 
@@ -135,10 +150,17 @@ Tier: search change, default off.
 - `Compare-SearchEquivalence.ps1 -After <exe>` against the merge base: IDENTICAL.
 - `Compare-Bench` default build against the merge base: no slowdown (one extra branch per null
   attempt, not per node).
-- Flag on, from a temporary build with the default set to 4 (never committed): the fast tier tagged
-  `[tactical]` and the `[tactical_full]` suite pass; bench node totals and the profile build's
-  `nullmove` counters at depth 16 on the eight bench positions, against the same counters at 0. Mechanism
-  evidence only, recorded in the PR body.
+- Flag on, from a temporary build with the default set to 4 (never committed): the `[tactical]`
+  fast tier and the `[tactical_full]` suite pass. The fast suite's root depth 4 never reaches the term,
+  so this is a smoke check only.
+- Quiet-threat probe, flag on and off, through UCI on the profile build: three positions whose best
+  move is a quiet move or a quiet defence (Stockfish 19 agreeing), `go depth 12`, comparing best move
+  and score. The profile build's `nullmove tried` count shows the attempts were reached. Recorded in
+  the PR body; a loss there is reported, not a gate.
+- Mechanism, on the profile build at depth 16 over the eight bench positions, each arm: total nodes,
+  `nullmove` tried, cutoffs, failed and `failnodes` (absolute and as a share of main plus quiescence
+  nodes), for all eight and for the six non-endgames separately. Recorded in the PR body and the
+  `Docs/Changelog.md` entry; not a gate.
 - No Elo match in this slice; D5's lab run is the gate and the owner's to schedule.
 
 ## Cost
@@ -148,8 +170,8 @@ Tier: search change, default off.
 - **Blast radius:** search tier, default off. No gate, skill or script changes.
 - **Review:** search-reviewer plus the standard code review.
 - **Lab, later:** one Full `sprt=true` run, about 1–4 h of CI at 18/20 slots.
-- **Optional, the flag-on profile counters:** about 15 min with a profile build; shows whether the
-  failnodes share actually drops. Drop it and the PR carries bench node totals only.
+- **The profile build** serves both the probe and the mechanism counters: one build plus about 15 min
+  of runs.
 
 ## Harvest
 
@@ -159,5 +181,5 @@ Tier: search change, default off.
 | D2 candidate and its child-depth table, D5 ship rule | `SearchTuning.def` comment on the field; the PR body |
 | D3 quiescence hand-off | comment on `null_move_reduction()` |
 | D4 domain narrowing | `SearchTuning.def` comment |
-| Flag-on mechanism numbers | PR body and `Docs/Changelog.md` entry |
+| Flag-on mechanism numbers and the quiet-threat probe | PR body; mechanism headline in `Docs/Changelog.md` |
 | The plan itself | `DesignRecords\1012 - nmp-depth-reduction.md`; moves to `in-progress/` at merge |
