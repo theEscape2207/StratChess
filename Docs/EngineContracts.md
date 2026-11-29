@@ -128,6 +128,10 @@ repeats the aborted-frame tripwire; change both together.
   `storable_static_eval()` stores `kNoStaticEval` whenever the eval equals `draw_score(td)`. The TT clear fires on every
   root-colour flip as well, so a GUI analysing both sides, or the tactical runner sweeping colours,
   discards the table each search: the guard working, not a TT bug.
+- **With `CorrectionHistory` on, the static eval stays raw; the correction is added after every read.**
+  `pvs()`'s `pruning_eval` adds `corrected_static_eval()` to `node_eval()` once per frame and caches it,
+  and only reverse and frontier futility read it. The TT's `static_eval` field never holds it, though
+  frontier's fail-low floor, stored as an UPPER value, does (`CorrectionHistory.h`).
 - **A probed TT entry may belong to another position** — through a key collision, or a slot whose
   two words racing Lazy SMP stores mixed. Its `best_move` is only a hint, matched against moves the
   engine generated; its `static_eval` is trusted like its value, at the same collision rate. The
