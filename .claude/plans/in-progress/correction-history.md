@@ -187,8 +187,92 @@ Pinned decision 6. `TUNING_FLAG(correction_history_enabled, false, false, true, 
 "CorrectionHistory", true)` in `SearchTuning.def`, beside the futility entries. Every table read and
 write sits behind it, so off is node-identical to `main`. Shipping needs an **H1 crossing**: a lab
 pass at the game cap without a crossing does not flip the default under this design. On H1 the
-default flips to true and the flag stays as a runtime bool; otherwise the flag, class and call sites
-are deleted.
+default flips to true and the flag stays as a runtime bool.
+
+**Amended after arm 1 (owner, 2026-11-29).** Arm 1 missed H1 (Arm 1 result), and the code stays for
+arm 2 instead of being deleted. If arm 2 also misses H1, the flag, its sub-options, the class and the
+call sites are deleted.
+
+## Arm 1 result
+
+Run `46290859580`, `d54e0638` against itself, `CorrectionHistory=true` against `false`: **−0.22 ±
+3.03 Elo** at the 26,568-game cap, LLR −2.16, undecided (`Measurements/ci-per-change.md`). The interval
+[−3.3, +2.8] rules out the +3 the SPRT was looking for. A re-run of the same arm cannot clear.
+
+Read with the flag-on table summary (PR #1021: mean +3.5 cp, sd 8.5 cp, 57% of reads zero), the arm
+moved too few decisions to matter. Four causes, each addressed below or deferred:
+
+- **Weak correction.** Gravity settles near 0.39 of the bias (D4), and `entry / 16` truncates
+  most entries to 0.
+- **Narrow reach.** Only reverse and frontier futility read it, and reverse futility's TT refine
+  overrides part of that.
+- **Shallow learning.** Updates come only from frames whose eval was already known (D2), mostly depth
+  1–3, where a structural bias largely cancels (A1).
+- **Pawn-only key.** Deferred: a material or non-pawn table is a larger change, for after arm 2.
+
+## Arm 2: stand-pat, every-node eval, grain 8
+
+One combined arm, so one lab run tests the mechanism at the reach other engines give it. It lifts
+three of Scope's "will not" items: stand-pat correction, forced `Evaluate()`, and the D5 constants.
+D1–D4 and D6 hold unless an item below changes them.
+
+### E1: Quiescence stand-pat reads the corrected eval
+
+`quiescence()` keeps the raw eval for every TT store (the beta cutoff store, the best-move store and the
+end-of-node store all pass it to `storable_static_eval()`), and sets
+`stand_pat = corrected_static_eval(td, raw)` (D1's dead-draw and mate-range rules). Everything
+downstream reads the corrected value: the `stand_pat >= beta` cutoff, `best_value`, the alpha raise
+and delta pruning's `stand_pat + gain + margin < alpha`. Quiescence never updates the table: its
+values are capture-only bounds, not the main-search evidence D3 gates. Off-path cost: one pawn hash
+and one table read per quiescence node that is not in check, even when the TT serves the eval. Bench
+it (a per-node check has cost ~2% nps before).
+
+### E2: Every main-search node not in check computes its eval
+
+At each `pvs()` frame not in check, `node_eval()` runs before reverse futility, so
+`static_eval_known` holds at every depth and at PV nodes. D3's gate is unchanged; it now admits deep
+and EXACT frames, the most accurate evidence (D2's code note). The eval reaches the TT through
+`storable_static_eval()` as before, so later probes serve it. Cost: one `Evaluate()` per depth ≥ 4
+and PV frame without a served eval, a small share of nodes; bench it.
+
+### E3: Grain 8
+
+`correction = entry / 8`, at most ±128 cp. At E|r| = 100 cp the D4 illustration moves from 0.39 to
+0.56 of the bias, and fewer entries truncate to 0. **D5's guarantee no longer holds:** 128 cp exceeds
+reverse futility's 100 cp depth-1 margin, so a correction can prune a node by itself. Accepted:
+that is the reach this arm is testing.
+
+### E4: Options
+
+Three `SearchTuning.def` entries beside `CorrectionHistory`, each read only while it is true, so one
+binary carries both sides and `CorrectionHistory=false` stays node-identical to `main`:
+
+| Entry | UCI name | Default | Range |
+|---|---|---|---|
+| `correction_history_qsearch` | `CorrectionHistoryQsearch` | false | bool |
+| `correction_history_force_eval` | `CorrectionHistoryForceEval` | false | bool |
+| `correction_history_grain` | `CorrectionHistoryGrain` | 16 | [4, 64] |
+
+`kGrain` and `kMaxCorrection` become a runtime grain passed to `correction()` (cap = `kLimit / grain`).
+`kLimit`, `kBonusMax` and `kBonusDivisor` stay compile-time. Defaults reproduce arm 1.
+
+### E5: Validation and ship rule
+
+- Default (`CorrectionHistory=false`): `Compare-SearchEquivalence.ps1` node-identical to the merge base.
+  Arm-1 settings (`CorrectionHistory=true`, sub-options at default) are node-identical to the merge base
+  run with the same option.
+- Unit tests: stand-pat reads the corrected value while every quiescence TT store keeps the raw eval;
+  a forced eval at a depth-4 frame lets the gate update; the grain's cap at 4, 8 and 64; each
+  sub-option inert while `CorrectionHistory=false`.
+- Screen, descriptive, before the lab (owner's go): `Run-Bench.ps1` nps flag-on against flag-off, and
+  the profile table summary extended with a quiescence consumer. Expect the non-zero share and the
+  spread to rise well above arm 1's (43%, sd 8.5 cp). If they do not, report that before using lab time.
+- Lab SPRT [0, 3], cap 26,568 games, `Threads=1`, on the arm-2 revision against itself:
+  `candidate_uci_options="CorrectionHistory=true CorrectionHistoryQsearch=true CorrectionHistoryForceEval=true CorrectionHistoryGrain=8"`,
+  `reference_uci_options="CorrectionHistory=false"`. Verdict to `Measurements/ci-per-change.md`.
+- **Ship rule:** on H1, the four candidate values become the defaults and the options stay as runtime
+  values. Otherwise D7's amended rule deletes everything. An H1 ships the combination: which part earned
+  it is not attributed, unless the bench cost argues for dropping one.
 
 ## Assumptions I cannot verify from the code
 
@@ -272,6 +356,7 @@ Tier: search. Flag-off equivalence closes the default path; the lab closes the f
 | One cached corrected value per frame (D1) | source comment at the accessor in `pvs()` |
 | Residual, not raw error, and its illustrative ~0.39 shrinkage (D4); the sign gate, UPPER capture rule and frame-only guarantee (D3) | source comments on `CorrectionHistory::update()` and `correction_update_allowed()` |
 | Constants and their ±64 cp bound (D5) | comment beside the constants |
-| Flag semantics, H1-crossing ship rule | comment on the `SearchTuning.def` entry |
+| Flag semantics, H1-crossing ship rule (D7 as amended) | comment on the `SearchTuning.def` entry |
+| Arm 1 verdict and why it moved little; arm 2 rationale (E1–E3) | `Measurements/` row detail; source comments at each arm-2 site |
 | `-UciOption` passthrough | each script's `-?` help |
 | Lab verdict | `Measurements/` ledger, headline in `Docs/Changelog.md` |

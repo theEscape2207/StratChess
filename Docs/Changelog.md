@@ -57,6 +57,11 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
   search-tuning options before each search, refusing a run whose option the engine does not echo as
   accepted, so a screen can run a default-off arm. A profile build prints `info string correction`.
 
+### Results
+
+- Lab arm 1: -0.22 ±3.03 at the 26,568-game cap, no H1 (ci-per-change). The default stays off and the
+  flag stays for arm 2.
+
 ## 2026-11-29: go infinite holds bestmove until stop (#991)
 
 ### Fixed
