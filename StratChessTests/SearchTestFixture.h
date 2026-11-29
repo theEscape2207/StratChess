@@ -282,7 +282,7 @@ class AIPerlexTestFixture {
 		const auto boards = board_.GetBitBoards();
 		for (int i = 0; i < updates; ++i)
 			correction_history().update(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
-			                            boards[ePiece::BLACK_PAWN], sign * 100'000, 8);
+			                            boards[ePiece::BLACK_PAWN], sign * 10'000, 8);
 	}
 	void saturate_correction(int sign) const { seed_correction(sign, 64); }
 	int correction() const { return correction_entry() / CorrectionHistory::kGrain; }

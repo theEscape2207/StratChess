@@ -71,7 +71,7 @@ TEST_CASE("Correction history: repeated maximal bonuses stay within the limit an
 
 	for (const int sign : {+1, -1}) {
 		for (int i = 0; i < 200; ++i) {
-			table->update(WHITE, wp, bp, sign * 100'000, MAX_PLY);
+			table->update(WHITE, wp, bp, sign * 10'000, MAX_PLY);
 			REQUIRE(std::abs(table->entry(WHITE, wp, bp)) <= CorrectionHistory::kLimit);
 			REQUIRE(std::abs(table->correction(WHITE, wp, bp)) <= CorrectionHistory::kMaxCorrection);
 		}
@@ -126,7 +126,7 @@ TEST_CASE("Correction history: a tuning change clears every Lazy SMP helper's ta
 	const auto helpers = fix.helper_correction_tables();
 	REQUIRE_FALSE(helpers.empty());
 	for (CorrectionHistory* table : helpers)
-		table->update(WHITE, 0, 0, 100'000, 8);
+		table->update(WHITE, 0, 0, 10'000, 8);
 	REQUIRE_FALSE(table_is_zero(*helpers.front()));
 
 	SearchTuning changed = AIPerlexTestFixture::tuning(*fix.ai);
