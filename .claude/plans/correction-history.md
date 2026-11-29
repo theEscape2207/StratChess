@@ -1,0 +1,242 @@
+# Correction history — Design
+
+**Issue:** #1011 (child of epic #1010). Baseline `origin/main` `14632cf9`.
+
+## Goal
+
+The static evaluation's error is biased by position class, not random (#593, #600), and reverse and
+frontier futility trust that evaluation as if it were unbiased. A per-thread table, keyed on pawn
+structure and side to move, can learn online how far completed searches land from the static eval
+and feed that bias back into the two margins. This is the first arm: default off behind one
+`SearchTuning` flag, so a lab SPRT [0, 3] decides whether it ships.
+
+## Review focus
+
+- **D4, the error is measured against the corrected eval, not the raw one.** This refines the
+  triage's pinned decision 4 on arithmetic grounds; if it is wrong, the table saturates or never
+  converges and the arm measures nothing.
+- **D3, what may teach the table.** Frontier's floor and the LMP / SEE alpha floors feed
+  `best_value` with selective claims; the sign gate is what keeps them from teaching the table its
+  own pruning. Check it does.
+- **Assumption A1, signal content.** Updates come mostly from shallow frames, where a structural
+  bias largely cancels between parent and children. If the table learns a common offset instead,
+  the arm is a retune of two settled margins, not a correction; the flag-on screen must show which.
+
+## Scope
+
+**This change will:**
+
+- Add a per-thread correction table, cleared per game, learning at completed main-search nodes.
+- Apply the correction to the eval reverse futility and frontier futility read, behind
+  `correction_history_enabled` (default off).
+- Share the pawn-structure hash with `PawnCache`.
+
+**This change will not:**
+
+- Correct the quiescence stand-pat (a second arm: it changes the value of every quiescence leaf).
+  This arm already changes some returned and stored scores, through frontier's floor (D1).
+- Force an `Evaluate()` at nodes that would not otherwise evaluate (a later arm, pinned decision 2).
+- Add material or non-pawn keys, or a continuation-correction table.
+- Tune the constants in D5; they are fixed for this arm.
+- Touch null move or LMP: neither reads the eval (`should_try_null_move()`; LMP gates on move
+  index). Null-move eval ≥ beta is #1012's.
+
+## Decisions
+
+### D1: Consumers are reverse futility and frontier futility, reading one cached corrected value
+
+Pinned decision 1. `pvs()` gains a second lazy accessor beside `node_eval()`: the first call
+computes `corrected_eval = clamp(node_eval() + correction, -(Mate_Threshold - 1), Mate_Threshold - 1)`
+and caches it for the frame; every later read returns the cache. Reverse futility starts
+`rfp_eval` from it (the TT refine still takes `max` with the entry's value afterwards);
+frontier's per-move test `... + frontier_margin <= alpha` and its fail-low floor
+`frontier_floor = ... + frontier_margin` both read it.
+
+The cache is load-bearing, not an optimisation. The table is written by descendants during the
+move loop — a grandchild with the same pawns and the same side to move hits the same slot — so a
+recomputed correction could differ between the skip test and the floor, and the floor could then
+exceed the alpha it skipped under (the argument at the `frontier_skipped` block in `pvs()`). One
+value per frame keeps that argument intact. The floor is returned and stored as the TT entry's UPPER
+value, so this arm changes stored *scores*, though never the stored `static_eval` field. Rejected: correcting `static_eval` in place — it is
+the value `storable_static_eval()` hands the TT, which must stay raw (D6).
+
+**Dead-draw evals are not corrected.** When the raw eval equals `draw_score(td)` — what
+`Evaluate()`'s `endgame_scale == 0` early-out returns, and the test `storable_static_eval()`
+already uses for the same reason — the correction is 0 and the frame does not update the table.
+A settled draw is not an estimate to correct, and pawnless dead draws all share the
+`(0, 0)` pawn slot. The rare real eval equal to the draw score loses its correction, as it
+already loses its TT eval.
+
+### D2: Update only where `static_eval_known`
+
+Pinned decision 2. No new `Evaluate()` calls. Code note on the triage's reasoning: the
+learning is not only from shallow nodes. A TT probe serves a stored eval at any depth
+(`static_eval_served`), so deep nodes revisiting a position that was once evaluated shallow also
+qualify, and carry the largest depth weight. That is wanted, not a defect: it is the most
+accurate evidence. The corrected eval for an updating frame that no consumer read is computed at
+the update, on the restored board.
+
+### D3: The update gate
+
+Pinned decision 3, sited at the end-of-node classification in `pvs()`, beside the common TT
+store, so it inherits the per-move abort guard and its `!any_exclusion` condition. A frame
+updates only when all hold:
+
+- `correction_history_enabled`, `static_eval_known`, raw eval ≠ `draw_score(td)` (D1);
+- `!in_check` and `!any_exclusion`;
+- for a frame that beat alpha, `best_move` is not a capture or promotion:
+  `bound == UPPER || ThreadData::is_quiet(best_move)`;
+- `|best_value| < Mate_Threshold`;
+- the bound agrees with the error's sign against the **corrected** eval: EXACT always; LOWER only
+  if `best_value > corrected_eval`; UPPER only if `best_value < corrected_eval`.
+
+**Refinement of pinned decision 3's wording, on code evidence (domain review finding 1).** At a
+fail-low, `best_move` proved nothing: `pvs()` sets it on `value > best_value`, so ties keep the first
+move searched, and ties at alpha are the norm (quiescence fails high at exactly its beta, reverse
+futility returns `beta`). The first move is the hash move or the best good capture, so testing
+`best_move` at UPPER frames would reject the fail-lows of nearly every position with a capture and
+bias the table positive. Stockfish's `bestMove` is set only on `value > alpha`, so its fail-lows
+always pass; the rule above matches that.
+
+Exits that never reach that site do not update: the TT cutoff, reverse futility's `return beta`,
+the null-move cutoff, singular multi-cut, the terminal (no legal move) store and the depth-2 LMP
+no-store return. All are either not a search of this node's moves or carry no best move.
+
+The floors that raise `best_value` before classification are the selective claims. Frontier's
+floor is `corrected_eval + margin`, above the corrected eval, under an UPPER bound, so the sign
+gate always rejects it: the table never learns from its own pruning. The LMP / quiet-SEE /
+capture-SEE floor sets `best_value = original_alpha` under UPPER; it updates only when alpha lies
+below the corrected eval, and then claims "the node is worth at most alpha", the same selective
+bound the TT stores from that frame. Rejected: excluding every frame with a skip, which would drop
+most shallow fail-lows (the frames the consumers prune at) for a bias the TT already accepts.
+
+### D4: Gravity update on the residual
+
+Pinned decision 4, with the error made explicit. **Departure, on code evidence:** the gravity rule
+`apply_history()` uses (`ThreadData.h`, `entry += delta - entry * |delta| / MAX`) has its fixed
+point where `E[delta - entry * |delta| / MAX] = 0`. Fed the **raw** error, a consistent bias of any
+converges to `MAX * E[d] / E|d|`, a signal-to-noise ratio of the bonuses, not the bias's size, and
+saturates when every sample has the same sign. Fed the **residual** `best_value - corrected_eval`, it
+integrates towards the bias with feedback (Stockfish does the same, against its corrected
+`staticEval`). The gravity term still shrinks it: the fixed point is `E[d] = (e / L) * E|d|`, so the
+correction settles near `bias / (1 + grain * E|r| / L)` — about 0.4 of the bias at a mean |residual|
+of 100 cp with D5's constants. So the ±64 cp cap rarely binds.
+
+`bonus = clamp((best_value - corrected_eval) * depth / kCorrectionBonusDivisor, -kCorrectionBonusMax, kCorrectionBonusMax)`,
+then gravity with `kCorrectionLimit`. `depth` is the frame's post-IIR depth, the one its TT
+entry claims. Rejected: a weighted moving average (another common form) — it needs a second
+constant and a different update shape for no shown gain, while the gravity shape is already in the
+tree and tested.
+
+### D5: Constants, compile-time
+
+| Constant | Value | Effect |
+|---|---|---|
+| `kCorrectionSlots` | 16384 per side | `int16_t [2][16384]` = 64 KiB, `PawnCache`'s size |
+| `kCorrectionLimit` | 1024 | `|entry| <= 1024`; gravity bound |
+| `kCorrectionBonusMax` | 256 | one update moves at most a quarter of the range |
+| `kCorrectionBonusDivisor` | 8 | a 100 cp residual at depth 3 is a bonus of 37 |
+| `kCorrectionGrain` | 16 | correction = `entry / 16`, truncated: at most ±64 cp |
+
+±64 cp is below the smallest margin it shifts (reverse futility's 100 cp at depth 1), so the
+correction can tip a decision near the margin but cannot by itself prune a node whose raw eval
+sits a full margin away. All products fit `int32_t` (`1024 * 256`). Tuning these is not this
+issue.
+
+### D6: Table, key and lifetime
+
+A small class `CorrectionHistory` in its own header `StratEngine/CorrectionHistory.h`, owned by
+`ThreadData` through `std::unique_ptr` beside `pawn_cache`, for the reason that comment gives (a
+`ThreadData` stays cheap to move; tests construct `AIPerplex` as a local). Interface:
+`int correction(eColor side, BITBOARD wp, BITBOARD bp) const` (centipawns),
+`void update(eColor side, BITBOARD wp, BITBOARD bp, int residual, int depth)`, `void clear()`.
+The gate in D3 is a free function, `correction_update_allowed(...)`, unit-tested directly as
+`should_try_null_move()` is.
+
+**Key:** the multiply-xor-multiply hash in `PawnCache::Slot()`, extracted to a free
+`pawn_structure_hash(wp, bp)` in `PawnCache.h` that both call; the slot is its top 14 bits. No tag:
+a collision shares a correction, which only blurs it. No `Board` change. Indexed
+`[side to move]` because `Evaluate()` is side-to-move-relative.
+
+**Lifetime** (pinned decision 5): zeroed at construction and in `reset_for_new_game()`; never aged;
+kept across searches within a game. Lazy SMP helpers get fresh `ThreadData` per game
+(`StartNewGame()` clears `helper_tds_`), so they start zeroed too. Not cleared on `SetTuning()`:
+the table holds eval error, not anything the old pruning produced.
+
+**Raw eval stays raw.** The TT stores and serves the uncorrected eval
+(`storable_static_eval()`); the correction is added after the read, every time.
+
+### D7: Flag
+
+Pinned decision 6. `TUNING_FLAG(correction_history_enabled, false, false, true, true,
+"CorrectionHistory", true)` in `SearchTuning.def`, beside the futility entries. Every table read and
+write sits behind it, so off is node-identical to `main`. On H1 the default flips to true and
+the flag stays as a runtime bool; otherwise the flag, class and call sites are deleted.
+
+## Assumptions I cannot verify from the code
+
+- **A1: the table learns pawn structure, not a common offset.** Volume is not the risk: every
+  non-PV depth 1–3 frame that reaches reverse futility evaluates. Content is. A depth-1 frame's
+  value is built from its children's raw stand-pats, mostly in the same pawn structure, so a
+  structural bias largely cancels; what remains is the mover's best-quiet gain (positive by
+  selection; `Eval.cpp` has no tempo term), clipped UPPER residuals and tactics. That predicts a
+  shared signed offset `c`, which acts as reverse futility margin −c and frontier margin +c — a
+  retune of margins #529 settled. Pawn and single-piece endings learn little (reverse futility
+  needs `zugzwang_safe`). Not verified; the flag-on table summary in Validation settles it before
+  the lab.
+- **A2: the mechanism's gain in other engines transfers.** Those engines correct more consumers
+  (stand-pat, null move, LMR) at higher eval-call density. A precedent, not a forecast; only the
+  SPRT verifies it.
+- **A3: the lab sends `ucinewgame` between games**, so the table resets per game. Not verified
+  here; if it does not, the table carries over like history does, the same exposure, and no
+  action follows.
+
+## Invariants
+
+- Flag off: node counts and best moves identical to `main` at `Threads=1`.
+- The TT's `static_eval` field never holds a corrected eval (its value field may hold frontier's
+  corrected floor, D1).
+- Within one frame, every consumer reads the same corrected value (D1).
+- An aborted frame writes nothing to the table (the update sits below the per-move guard).
+- `|entry| <= kCorrectionLimit` and `|correction| <= 64` always; the corrected eval stays out of
+  mate range.
+- The table is zero after `StartNewGame()`.
+
+## Validation
+
+Tier: search. Flag-off equivalence closes the default path; the lab closes the flag-on value.
+
+- `Compare-SearchEquivalence.ps1 -After <build>` at default: node-identical to `main`.
+- Unit tests: `correction_update_allowed()` for each gate term, both bound-sign cases and the
+  EXACT case, including an UPPER frame whose `best_move` is a capture, admitted when
+  `best_value < corrected_eval`; `CorrectionHistory` bound under repeated max bonuses of both signs and the
+  ±64 cp cap; zero after `reset_for_new_game()`; an injected abort (`SearchTestFixture`'s
+  abort injection) leaves the table unchanged; with the flag on, the TT entry's eval equals
+  `Evaluate()` after a search that changed the table.
+- Flag on: `Run-Bench.ps1` nps and profile-screen node deltas recorded in the PR. The tree
+  changes, so the nps delta is not a paired per-node cost.
+- Flag on, search-profile build, after a bench: a table summary — mean signed correction weighted
+  by reads, mean |correction|, share of non-zero slots — in the PR. If |mean| approaches mean
+  |correction|, the arm is a margin shift (A1); the owner sees that before committing lab time.
+- Lab SPRT [0, 3], flag on vs off, one binary, `Threads=1`. **Owner's go required.** Verdict to
+  `Measurements/`.
+
+## Cost
+
+- **Size:** 50–200 lines, ~6 files (`CorrectionHistory.h` new, `ThreadData.h`, `AIPerplex.cpp`,
+  `PawnCache.h`, `SearchTuning.def`, one test file).
+- **Blast radius:** search tier; `Docs/EngineContracts.md` gains one line.
+- **Review:** one code review plus this design's `search-reviewer` pass.
+- **Lab:** one SPRT, ~1–4 h of slots.
+- **Table summary** (Validation, A1): under 20 lines, search-profile build only, no Elo effect.
+
+## Harvest
+
+| Decision / rationale | Lands in |
+|---|---|
+| Raw eval stays raw; correction applied after the read | `Docs/EngineContracts.md` → Search internals, beside the `storable_static_eval()` line |
+| One cached corrected value per frame (D1) | source comment at the accessor in `pvs()` |
+| Residual, not raw error, and its ~0.4 shrinkage (D4); the sign gate and UPPER capture rule (D3) | source comments on `CorrectionHistory::update()` and `correction_update_allowed()` |
+| Constants and their ±64 cp bound (D5) | comment beside the constants |
+| Flag semantics | comment on the `SearchTuning.def` entry |
+| Lab verdict | `Measurements/` ledger, headline in `Docs/Changelog.md` |
