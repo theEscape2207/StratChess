@@ -58,9 +58,8 @@ TUNING_FLAG(null_move_enabled,   true, false, true,                            t
 // R >= depth already hands the null-move child to quiescence, so a larger base buys nothing.
 TUNING_FIELD(int,     null_move_reduction, 3,    1,     MAX_PLY,                         true, nullptr, true)
 TUNING_FIELD(int,     null_move_min_depth, 3,    1,     std::numeric_limits<int>::max(), true, nullptr, true)
-// R grows by depth / divisor, at most kNullMoveDepthReductionMax plies; 0 turns the term off. Off
-// pending its lab arm (#1012), whose candidate is 4: R 4 at depths 4-7, 5 at 8-11, 6 from 12. On a
-// pass the default becomes 4 and 0 stays the kill switch; otherwise the field is deleted.
+// The depth term's divisor in null_move_reduction(); 0 turns the term off. Off by default until a
+// lab run measures it; 4 is the candidate.
 TUNING_FIELD(int,     null_move_depth_divisor, 0, 0,    MAX_PLY,                         true, "NullMoveDepthDivisor", true)
 
 // Gates SEE pruning in quiescence only, never the SEE capture tiers in ScoreMoves, and turning it

@@ -33,9 +33,9 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
   deeper attempt is where a fixed R = 3 costs most. Off until its lab arm, `NullMoveDepthDivisor=4`,
   decides; a pass flips the default, a fail deletes the option. Risk accepted for the arm: a shallower
   null child misses more quiet threats.
-- Profile at depth 16 on the eight bench positions, divisor 4 against 0 (one tree per side,
-  mechanism only): non-endgame nodes −51.4%, failed-attempt share 24.6% → 10.7% of nodes; endgame
-  nodes +11.0%.
+- Profile at depth 16 on the six non-endgame bench positions, divisor 4 against 0 (one tree per
+  side, mechanism only): nodes −51.4%, failed-attempt share 24.6% → 10.7% of nodes. The endgames'
+  +11.0% is one position changing its best move late, not the term's cost.
 
 ### Changed
 

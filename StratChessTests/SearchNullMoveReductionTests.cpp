@@ -1,4 +1,4 @@
-// SearchNullMoveReductionTests.cpp -- null-move pruning's depth-dependent reduction (#1012).
+// SearchNullMoveReductionTests.cpp -- null-move pruning's depth-dependent reduction.
 //
 // null_move_reduction() is pure, so its bound and kill switch are asserted on it directly; one whole
 // search pins that pvs() reads the option.
@@ -29,15 +29,30 @@ TEST_CASE("Null-move reduction: R stays within the cap of the base and never shr
 	CHECK(null_move_reduction(MAX_PLY - 1, MAX_PLY, 1) == MAX_PLY + kNullMoveDepthReductionMax);
 }
 
-TEST_CASE("Null-move reduction: the lab candidate divisor 4 gives the design's R by depth", "[search][nullmove]")
+TEST_CASE("Null-move reduction: R is base plus depth / divisor, capped", "[search][nullmove]")
+{
+	// Restated without std::min, so a wrong breakpoint in the helper cannot also be in the oracle.
+	for (int divisor = 1; divisor <= MAX_PLY; ++divisor)
+		for (int depth = 0; depth < MAX_PLY; ++depth) {
+			const int term = depth / divisor;
+			const int expected = 3 + (term > kNullMoveDepthReductionMax ? kNullMoveDepthReductionMax : term);
+			REQUIRE(null_move_reduction(depth, 3, divisor) == expected);
+		}
+}
+
+TEST_CASE("Null-move reduction: R by depth at divisors 4 and 6", "[search][nullmove]")
 {
 	struct Row {
 		int depth;
-		int r;
+		int r4;
+		int r6;
 	};
-	for (const auto [depth, r] : {Row{3, 3}, Row{4, 4}, Row{7, 4}, Row{8, 5}, Row{11, 5}, Row{12, 6}, Row{40, 6}}) {
+	for (const auto [depth, r4, r6] :
+	     {Row{3, 3, 3}, Row{4, 4, 3}, Row{5, 4, 3}, Row{6, 4, 4}, Row{7, 4, 4}, Row{8, 5, 4}, Row{11, 5, 4},
+	      Row{12, 6, 5}, Row{17, 6, 5}, Row{18, 6, 6}, Row{40, 6, 6}}) {
 		INFO("depth " << depth);
-		CHECK(null_move_reduction(depth, 3, 4) == r);
+		CHECK(null_move_reduction(depth, 3, 4) == r4);
+		CHECK(null_move_reduction(depth, 3, 6) == r6);
 	}
 	// Depth 5 is the one depth whose child moves from the main search to quiescence.
 	CHECK(5 - 1 - null_move_reduction(5, 3, 0) == 1);

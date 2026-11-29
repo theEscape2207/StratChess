@@ -178,7 +178,7 @@ Tier: search change, default off.
 | Decision / rationale | Lands in |
 |---|---|
 | D1 formula, cap and kill switch; D3 quiescence hand-off | comment on `null_move_reduction()` and `kNullMoveDepthReductionMax` in `AIPerplex.h` |
-| D2 candidate and its R by depth, D5 ship outcome | `SearchTuning.def` comment on `null_move_depth_divisor`; `Docs/Changelog.md`; the PR body (lab command) |
+| D2 candidate and its R by depth, D5 ship outcome | `SearchTuning.def` comment on `null_move_depth_divisor` (candidate); R by depth in the `[nullmove]` test rows; `Docs/Changelog.md`; the PR body (lab command) |
 | D4 domain narrowing | `SearchTuning.def` comment on `null_move_reduction`; `Docs/Changelog.md` → Changed |
 | Flag-on mechanism numbers | `Docs/Changelog.md` entry; full table in the PR body |
 | Quiet-threat probe | PR body |
@@ -192,4 +192,6 @@ Tier: search change, default off.
 - The quiet-threat probe found one fixed-depth miss: in
   `r2qk2r/pb1p1ppp/1p2pn2/n1p5/1bPP4/PQN1PN2/1P2BPPP/R1B1K2R w KQkq - 1 9` divisor 4 plays Qa4
   (Stockfish −188) instead of Qc2 (−80) at depths 10–14 and finds Qc2 from depth 15; divisor 0 finds
-  it at depth 10. Reported, not a gate, as Validation states.
+  it at depth 10. Divisor 4 keeps Qa4 through about 1M nodes and finds Qc2 at 2.4M, against 62k for
+  divisor 0, so the miss holds at equal nodes, not only at fixed depth (diff review). Reported, not a
+  gate, as Validation states.

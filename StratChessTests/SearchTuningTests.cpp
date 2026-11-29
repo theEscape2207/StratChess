@@ -597,7 +597,12 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", "4", tuning));
 	expected.null_move_depth_divisor = 4;
 	CHECK(tuning == expected);
+	for (const int divisor : {0, MAX_PLY}) {
+		REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", std::to_string(divisor), tuning));
+		CHECK(tuning.null_move_depth_divisor == divisor);
+	}
 	CHECK(uci_rejection("NullMoveDepthDivisor", std::to_string(MAX_PLY + 1)) == Code::OutOfRange);
+	CHECK(uci_rejection("NullMoveDepthDivisor", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("SeePruningMargin", "200", tuning));
