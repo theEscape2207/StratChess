@@ -384,7 +384,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// should_try_null_move() centralises every guard (zugzwang, mate-score,
 	// consecutive-null, PV/in-check/depth) so it can be unit tested directly.
 	if (should_try_null_move(td, depth, beta, ply, is_pv_node, in_check, zugzwang_safe)) {
-		const int R = tuning_.null_move_reduction;
+		const int R = null_move_reduction(depth, tuning_.null_move_reduction, tuning_.null_move_depth_divisor);
 
 		// Search profile: the pass's child is expected to fail low, and a failed attempt's nodes exclude
 		// those already counted by failed attempts nested inside it.
