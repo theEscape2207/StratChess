@@ -396,9 +396,8 @@ struct PruningStats {
 	}
 };
 
-// Correction history at the comparisons that read it, by consumer and the node's depth (1 to 5 and 6+;
-// quiescence bins by its level instead): frames whose comparison read a corrected eval, how many of those read a non-zero
-// correction, and the sum and sum of squares of the correction read, in cp, for the read-weighted mean
+// Correction history at the comparisons that read it, by consumer and the node's depth (1 to 5 and
+// 6+): frames whose comparison read a corrected eval, how many of those read a non-zero correction, and the sum and sum of squares of the correction read, in cp, for the read-weighted mean
 // and spread. One count per frame and consumer, however many moves frontier tests; the training lookup
 // at the update is not a read. Prints only while correction_history_enabled has read something.
 struct CorrectionStats {

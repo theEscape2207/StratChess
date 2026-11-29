@@ -185,9 +185,9 @@ error. Unlike history, it is not aged between searches.
 
 Pinned decision 6. `TUNING_FLAG(correction_history_enabled, false, false, true, true,
 "CorrectionHistory", true)` in `SearchTuning.def`, beside the futility entries. Every table read and
-write sits behind it, so off is node-identical to `main`. Shipping needs an **H1 crossing**: a lab
-pass at the game cap without a crossing does not flip the default under this design. On H1 the
-default flips to true and the flag stays as a runtime bool.
+write sits behind it, so off is node-identical to `main`. For arm 1, shipping needed an **H1 crossing**:
+a lab pass at the game cap without a crossing did not flip the default. On H1 the default would have
+flipped to true, the flag staying as a runtime bool. Arm 2's rule is E5's.
 
 **Amended after arm 1 (owner, 2026-11-29).** Arm 1 missed H1 (Arm 1 result), and the code stays for
 arm 2 instead of being deleted. If arm 2 also fails its ship rule (E5), the flag, its sub-options, the
@@ -240,12 +240,15 @@ and PV frame without a served eval, a small share of nodes; bench it.
 `correction = entry / 8`, at most ±128 cp. At E|r| = 100 cp the D4 illustration moves from 0.39 to
 0.56 of the bias, and fewer entries truncate to 0. **D5's guarantee no longer holds:** 128 cp exceeds
 reverse futility's 100 cp depth-1 margin, so a correction can prune a node by itself. Accepted:
-that is the reach this arm is testing.
+that is the reach this arm is testing. With E1 on, the D4 illustration does not hold at all (search
+review): quiescence leaves carry the same slot's correction, so the residual stops shrinking as the
+entry grows and a steady bias can drive a slot to ±128 cp. The screen reports the spread to show it.
 
 ### E4: Options
 
 Three `SearchTuning.def` entries beside `CorrectionHistory`, each read only while it is true, so one
-binary carries both sides and `CorrectionHistory=false` stays node-identical to `main`:
+binary carries both sides and `CorrectionHistory=false` stays node-identical to `main`. The forced eval
+(E2) also skips exclusion frames, which the gate refuses anyway:
 
 | Entry | UCI name | Default | Range |
 |---|---|---|---|
@@ -262,7 +265,7 @@ binary carries both sides and `CorrectionHistory=false` stays node-identical to 
   Arm-1 settings (`CorrectionHistory=true`, sub-options at default) are node-identical to the merge base
   run with the same option.
 - Unit tests: stand-pat reads the corrected value while every quiescence TT store keeps the raw eval;
-  a forced eval at a depth-4 frame lets the gate update; the grain's cap at 4, 8 and 64; each
+  a forced eval at a PV frame, which no pruner evaluates, lets it teach the table; the grain's cap at 4, 8 and 64; each
   sub-option inert while `CorrectionHistory=false`.
 - Screen, descriptive, before the lab (owner's go): `Run-Bench.ps1` nps flag-on against flag-off, and
   the profile table summary extended with a quiescence consumer. Expect the non-zero share and the
@@ -274,7 +277,7 @@ binary carries both sides and `CorrectionHistory=false` stays node-identical to 
   merge. Verdict to `Measurements/ci-per-change.md`.
 - **Ship rule:** a fixed batch has no SPRT, so it passes on Elo − err > 0, the rule the owner set for
   earlier fixed batches (#944). On a pass, the four candidate values become the defaults and the
-  options stay as runtime values. Otherwise D7's amended rule deletes everything. An H1 ships the combination: which part earned
+  options stay as runtime values. Otherwise D7's amended rule deletes everything. A pass ships the combination: which part earned
   it is not attributed, unless the bench cost argues for dropping one.
 
 ## Assumptions I cannot verify from the code

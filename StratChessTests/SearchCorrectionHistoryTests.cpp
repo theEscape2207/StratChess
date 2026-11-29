@@ -2,8 +2,8 @@
 //
 // The table's bound, grain and lifetime, correction_update_allowed()'s gate one term at a time, pvs()
 // cases (a seeded correction moving each consumer, the frame's own frontier floor kept out of the table,
-// an abort keeping a qualifying frame's update out), and arm 2's quiescence stand-pat, forced eval and
-// inert sub-options. Flag-off node identity is
+// an abort keeping a qualifying frame's update out), quiescence's corrected stand-pat, the forced eval,
+// and the sub-options inert while the flag is off. Flag-off node identity is
 // Compare-SearchEquivalence's job, not a unit test's.
 
 #include <catch2/catch_test_macros.hpp>
@@ -54,7 +54,7 @@ namespace {
 
 	// The default grain, at which a correction is at most 64 cp.
 	const int kDefaultGrain = SearchTuning{}.correction_history_grain;
-	const int kDefaultMaxCorrection = CorrectionHistory::max_correction(kDefaultGrain);
+	const int kDefaultMaxCorrection = CorrectionHistory::kLimit / kDefaultGrain;
 
 	bool table_is_zero(const CorrectionHistory& table)
 	{
@@ -335,7 +335,7 @@ TEST_CASE("Correction history: an aborted frame writes nothing, a completed one 
 }
 
 // ============================================================================
-// Arm 2: quiescence stand-pat, forced eval, sub-options
+// Quiescence stand-pat, forced eval, sub-options
 // ============================================================================
 
 TEST_CASE("Correction history: quiescence's stand-pat reads the corrected eval; the TT keeps the raw one",
@@ -363,10 +363,30 @@ TEST_CASE("Correction history: quiescence's stand-pat reads the corrected eval; 
 	CHECK(run(/*qsearch=*/false) == -1);
 }
 
+TEST_CASE("Correction history: quiescence's best-move and end-of-node stores keep the raw eval", "[search][correction]")
+{
+	// Beta stands above the corrected stand-pat. In kMixedFen b8=Q clears it, so the node stores at the
+	// best-move cutoff; with beta out of reach it fails low and stores at the end of the node.
+	for (const int above_corrected : {50, 5'000}) {
+		AIPerlexTestFixture fix(kMixedFen);
+		fix.set_correction_history(true);
+		fix.set_correction_history_qsearch(true);
+		fix.saturate_correction(+1);
+		const int raw = fix.static_eval();
+		const int beta = raw + fix.correction() + above_corrected;
+		const int score = fix.quiesce_node(beta - 1, beta, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/1);
+		CHECK((score >= beta) == (above_corrected == 50));
+		const auto entry = fix.probe_tt(/*ply=*/1);
+		REQUIRE(entry.has_value());
+		CHECK(entry->static_eval == raw);
+	}
+}
+
 TEST_CASE("Correction history: a forced eval reaches a PV frame no pruner evaluates", "[search][correction]")
 {
-	// Neither futility pruner runs at a PV node, so without a forced eval this frame never evaluates and
-	// its TT entry carries none; with one it stores the raw eval, the value the update gate then reads.
+	// Neither futility pruner runs at a PV node, so without a forced eval this frame never evaluates: its TT
+	// entry carries no eval and the table stays zero. With one it stores the raw eval and the frame teaches
+	// the table; its children are quiescence, which never writes it.
 	const auto stored_eval = [](bool force_eval) {
 		AIPerlexTestFixture fix(kQuietFen);
 		fix.set_correction_history(true);
@@ -376,6 +396,7 @@ TEST_CASE("Correction history: a forced eval reaches a PV frame no pruner evalua
 		const auto entry = fix.probe_tt(/*ply=*/1);
 		REQUIRE(entry.has_value());
 		REQUIRE(entry->phase == SearchPhase::MAIN);
+		CHECK(table_is_zero(fix.correction_history()) == !force_eval);
 		return std::pair{static_cast<int>(entry->static_eval), fix.static_eval()};
 	};
 
@@ -384,11 +405,11 @@ TEST_CASE("Correction history: a forced eval reaches a PV frame no pruner evalua
 	CHECK(stored_eval(/*force_eval=*/false).first == kNoStaticEval);
 }
 
-TEST_CASE("Correction history: the arm-2 options do nothing while CorrectionHistory is false", "[search][correction]")
+TEST_CASE("Correction history: the sub-options do nothing while CorrectionHistory is false", "[search][correction]")
 {
-	const auto nodes = [](bool arm2) {
+	const auto nodes = [](bool sub_options) {
 		AIPerlexTestFixture fix(kQuietFen);
-		if (arm2) {
+		if (sub_options) {
 			fix.set_correction_history_qsearch(true);
 			fix.set_correction_history_force_eval(true);
 			fix.set_correction_history_grain(4);
@@ -397,5 +418,5 @@ TEST_CASE("Correction history: the arm-2 options do nothing while CorrectionHist
 		return std::pair{fix.mainnodes(), fix.qnodes()};
 	};
 
-	CHECK(nodes(/*arm2=*/true) == nodes(/*arm2=*/false));
+	CHECK(nodes(/*sub_options=*/true) == nodes(/*sub_options=*/false));
 }

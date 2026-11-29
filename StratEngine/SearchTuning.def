@@ -109,9 +109,8 @@ TUNING_FIELD(int,     frontier_futility_max_depth, 2,  1,     2,    true, "Front
 // Correction history (CorrectionHistory.h): reverse and frontier futility read the static eval plus a
 // per-thread correction, learnt online per pawn structure, of how far completed searches land from it.
 // Off is node-identical to a build without it, whatever the three entries below hold. Ships only on a
-// lab pass: the defaults then take the passing values and the entries stay as runtime values. Arm 1
-// (this flag alone) did not pass; if arm 2 (all three below, grain 8) also fails, every entry, the class
-// and its call sites are deleted.
+// lab pass, which sets the defaults to the passing values; otherwise every entry, the class and its call
+// sites are deleted.
 TUNING_FLAG(correction_history_enabled, false, false, true, true, "CorrectionHistory", true)
 // correction = entry / grain: at most 1024 / grain cp, 64 at the default.
 TUNING_FIELD(int,     correction_history_grain, 16, 4,    64,   true, "CorrectionHistoryGrain", true)

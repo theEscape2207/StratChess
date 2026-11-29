@@ -132,7 +132,9 @@ repeats the aborted-frame tripwire; change both together.
   `pvs()`'s `pruning_eval` is `corrected_static_eval(node_eval())`, computed once per frame and cached,
   and only reverse and frontier futility read it, plus quiescence's stand-pat with
   `CorrectionHistoryQsearch`, which keeps `raw_eval` for its stores. The TT's `static_eval` field never
-  holds it, though frontier's fail-low floor, stored as an UPPER value, does (`CorrectionHistory.h`).
+  holds it. Two stored *values* do: frontier's fail-low floor, stored as UPPER, and with
+  `CorrectionHistoryQsearch` quiescence's stand-pat cutoff (`beta` as LOWER) and a `best_value` the
+  corrected stand-pat set (`CorrectionHistory.h`).
 - **A probed TT entry may belong to another position** — through a key collision, or a slot whose
   two words racing Lazy SMP stores mixed. Its `best_move` is only a hint, matched against moves the
   engine generated; its `static_eval` is trusted like its value, at the same collision rate. The
