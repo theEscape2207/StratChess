@@ -23,6 +23,16 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-29: go infinite holds bestmove until stop (#991)
+
+### Fixed
+
+- `go infinite` could send `bestmove` before `stop` when the search ended on its own: an explicit
+  `depth`, a proven mate, the depth-50 cap or a root with no legal move. UCI forbids that. The launch
+  thread now holds `on_done` after an `infinite` `Search()` until `Stop()`, so one hold covers
+  every way a search ends. Every `StopAndWait()` caller releases it. `IsSearching()` already reads
+  false during the hold, so `position` and `setoption` are accepted then; the search has finished.
+
 ## 2026-11-24: Capture SEE pruning, default on (#944)
 
 ### Added

@@ -145,6 +145,7 @@ class UciHandlerTestFixture {
 		REQUIRE(handler.ai_->IsSearching());
 	}
 	void stop() { handler.ai_->StopAndWait(); }
+	bool is_searching() const { return handler.ai_->IsSearching(); }
 
 	// Reads threads_ off UCI's concretely-owned AIPerplex instance — proves
 	// the option reaches the search service.
