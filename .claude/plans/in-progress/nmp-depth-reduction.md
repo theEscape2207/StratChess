@@ -177,9 +177,19 @@ Tier: search change, default off.
 
 | Decision / rationale | Lands in |
 |---|---|
-| D1 formula, cap and kill switch | comment on `null_move_reduction()` in `AIPerplex.h` |
-| D2 candidate and its child-depth table, D5 ship rule | `SearchTuning.def` comment on the field; the PR body |
-| D3 quiescence hand-off | comment on `null_move_reduction()` |
-| D4 domain narrowing | `SearchTuning.def` comment |
-| Flag-on mechanism numbers and the quiet-threat probe | PR body; mechanism headline in `Docs/Changelog.md` |
-| The plan itself | `DesignRecords\1012 - nmp-depth-reduction.md`; moves to `in-progress/` at merge |
+| D1 formula, cap and kill switch; D3 quiescence hand-off | comment on `null_move_reduction()` and `kNullMoveDepthReductionMax` in `AIPerplex.h` |
+| D2 candidate and its R by depth, D5 ship outcome | `SearchTuning.def` comment on `null_move_depth_divisor`; `Docs/Changelog.md`; the PR body (lab command) |
+| D4 domain narrowing | `SearchTuning.def` comment on `null_move_reduction`; `Docs/Changelog.md` → Changed |
+| Flag-on mechanism numbers | `Docs/Changelog.md` entry; full table in the PR body |
+| Quiet-threat probe | PR body |
+| The plan itself | stays in `.claude/plans/in-progress/` until the lab and the ship-or-delete follow-up; copied to `DesignRecords\1012 - nmp-depth-reduction.md` |
+
+**Changed during implementation (minor, inside Scope):**
+
+- Validation's separate bench node totals are the profile run's node totals: the same eight
+  positions at depth 16, read from `Compare-SearchProfile.ps1` on two profile builds, the second
+  with the default temporarily set to 4 (never committed).
+- The quiet-threat probe found one fixed-depth miss: in
+  `r2qk2r/pb1p1ppp/1p2pn2/n1p5/1bPP4/PQN1PN2/1P2BPPP/R1B1K2R w KQkq - 1 9` divisor 4 plays Qa4
+  (Stockfish −188) instead of Qc2 (−80) at depths 10–14 and finds Qc2 from depth 15; divisor 0 finds
+  it at depth 10. Reported, not a gate, as Validation states.
