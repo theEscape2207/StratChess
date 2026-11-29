@@ -199,12 +199,12 @@ function Invoke-Search {
         [string]$Fen,
         [int]$SearchDepth,
         [int]$ThreadCount,
-        [AllowEmptyCollection()][string[]]$Options = @()
+        [AllowEmptyCollection()][string[]]$UciOption = @()
     )
 
     $out = Invoke-UciFixedDepthSearch -ExePath $ExePath -WorkDir $WorkDir -Position "fen $Fen" `
                                       -SearchDepth $SearchDepth -Threads $ThreadCount -Description $Fen `
-                                      -UciOptions $Options
+                                      -UciOption $UciOption
 
     ConvertTo-BenchResult -Output $out -Fen $Fen
 }
@@ -347,7 +347,7 @@ if ($SelfTest) {
         $env:STRAT_FAKE_UCI_MODE = 'refuse-option'
         Assert-Case 'Invoke-Search forwards -UciOption to the engine' (Test-Refuses -Match 'did not accept UCI option CorrectionHistory=true' {
             Invoke-Search -ExePath (Join-Path $PSScriptRoot 'FakeUciEngine.cmd') -WorkDir $PSScriptRoot -Fen 'startpos' `
-                -SearchDepth 2 -ThreadCount 1 -Options @('CorrectionHistory=true')
+                -SearchDepth 2 -ThreadCount 1 -UciOption @('CorrectionHistory=true')
         })
     } finally { $env:STRAT_FAKE_UCI_MODE = $priorFakeMode }
     Assert-Case 'a malformed -UciOption is refused before any engine starts' (Test-Refuses -Match "'CorrectionHistory' is not Name=Value" {
@@ -413,7 +413,7 @@ $contracts   = [System.Collections.Generic.HashSet[int]]::new()
 
 foreach ($p in $positionList) {
     $r = Invoke-Search -ExePath $exePath -WorkDir $workDir -Fen $p.Fen `
-                       -SearchDepth $Depth -ThreadCount $Threads -Options $UciOption
+                       -SearchDepth $Depth -ThreadCount $Threads -UciOption $UciOption
 
     $nps = if ($r.Ms -gt 0) { [int64]($r.Nodes * 1000 / $r.Ms) } else { 0 }
     $totalNodes += $r.Nodes

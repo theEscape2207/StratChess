@@ -1,4 +1,4 @@
-// SearchCorrectionHistoryTests.cpp — correction history (CorrectionHistory.h, #1011).
+// SearchCorrectionHistoryTests.cpp — correction history (CorrectionHistory.h).
 //
 // The table's bound and lifetime, correction_update_allowed()'s gate one term at a time, and three
 // pvs() cases: a seeded correction moving each consumer, the frame's own frontier floor kept out of
@@ -16,6 +16,9 @@ namespace {
 	// A rook and a pawn up, one half-move from the fifty-move limit: every king and rook move draws, and
 	// the two pawn pushes are frontier's only candidates (SearchFrontierFutilityTests.cpp).
 	constexpr const char* kFiftyMoveEdgeFen = "7k/8/8/8/8/8/P7/R3K3 w - - 99 1";
+
+	// Bare kings: Evaluate() returns the dead-draw score.
+	constexpr const char* kBareKingsFen = "8/8/8/4k3/8/8/8/4K3 w - - 0 1";
 
 	// Quiet middlegame position with two non-pawn pieces a side, so reverse futility is eligible.
 	constexpr const char* kQuietFen = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
@@ -115,6 +118,24 @@ TEST_CASE("Correction history: zero after a new game and after a tuning change",
 	CHECK(table_is_zero(fix.correction_history()));
 }
 
+TEST_CASE("Correction history: a tuning change clears every Lazy SMP helper's table too", "[search][correction][smp]")
+{
+	AIPerlexTestFixture fix(kQuietFen);
+	fix.ai->SetThreads(2);
+	(void)fix.search_to_depth(1); // allocates the helper
+	const auto helpers = fix.helper_correction_tables();
+	REQUIRE_FALSE(helpers.empty());
+	for (CorrectionHistory* table : helpers)
+		table->update(WHITE, 0, 0, 100'000, 8);
+	REQUIRE_FALSE(table_is_zero(*helpers.front()));
+
+	SearchTuning changed = AIPerlexTestFixture::tuning(*fix.ai);
+	changed.correction_history_enabled = !changed.correction_history_enabled;
+	REQUIRE_FALSE(fix.ai->SetTuning(changed).has_value());
+	for (CorrectionHistory* table : helpers)
+		CHECK(table_is_zero(*table));
+}
+
 // ============================================================================
 // The update gate
 // ============================================================================
@@ -201,14 +222,19 @@ TEST_CASE("Correction history: the frontier floor reads the corrected eval; the 
           "[search][correction]")
 {
 	// As frontier futility's own floor case: every searched move draws and both pawn pushes are skipped,
-	// so the node reports its floor. Seeded +64 cp at this node's own slot, the floor carries it.
+	// so the node reports its floor. Seeded below the bound at this node's own slot, the floor carries the
+	// correction. Below the bound, so a positive update would move the entry.
 	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
 	fix.set_frontier_futility(true);
 	fix.set_correction_history(true);
 	fix.arm_clock();
-	fix.saturate_correction(+1);
+	fix.seed_correction(+1, 2);
+	const int seeded = fix.correction_entry();
+	REQUIRE(seeded > 0);
+	REQUIRE(seeded < CorrectionHistory::kLimit);
 	const int raw = fix.static_eval();
-	const int floor = raw + 64 + fix.frontier_futility_margin();
+	const int floor = raw + fix.correction() + fix.frontier_futility_margin();
+	REQUIRE(fix.correction() > 0);
 	REQUIRE(raw != fix.draw_score());
 	fix.store_killer_uci(/*ply=*/1, "e1e2");
 
@@ -223,7 +249,45 @@ TEST_CASE("Correction history: the frontier floor reads the corrected eval; the 
 	CHECK(entry->static_eval == raw);
 	// The floor lies above the corrected eval under UPPER, so the sign gate kept the frame's own claim
 	// out of its slot; its children are quiescence, which never writes the table.
-	CHECK(fix.correction_entry() == CorrectionHistory::kLimit);
+	CHECK(fix.correction_entry() == seeded);
+}
+
+TEST_CASE("Correction history: frontier's skip test reads the corrected eval", "[search][correction]")
+{
+	// alpha sits between raw + margin and corrected + margin: the raw eval would skip both pawn pushes, the
+	// corrected one skips neither. A skip test on the raw eval with a floor on the corrected one would
+	// report a floor above the alpha it skipped under.
+	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
+	fix.set_frontier_futility(true);
+	fix.set_correction_history(true);
+	fix.arm_clock();
+	fix.seed_correction(+1, 2);
+	const int raw = fix.static_eval();
+	const int alpha = raw + fix.frontier_futility_margin() + fix.correction() / 2;
+	REQUIRE(raw + fix.frontier_futility_margin() <= alpha);
+	REQUIRE(raw + fix.correction() + fix.frontier_futility_margin() > alpha);
+	fix.store_killer_uci(/*ply=*/1, "e1e2");
+
+	(void)fix.search_node(/*depth=*/1, /*ply=*/1, alpha, alpha + 1, /*is_pv_node=*/false);
+
+	CHECK(fix.frontier_skips() == 0);
+}
+
+TEST_CASE("Correction history: a dead-draw eval takes no correction; a corrected eval stays out of mate range",
+          "[search][correction]")
+{
+	// Pawnless, so every bare-king ending shares the (0, 0) slot that is saturated here.
+	AIPerlexTestFixture fix(kBareKingsFen);
+	fix.saturate_correction(+1);
+	REQUIRE(fix.correction() == CorrectionHistory::kMaxCorrection);
+
+	CHECK(fix.corrected_static_eval(fix.draw_score()) == fix.draw_score());
+	CHECK(fix.corrected_static_eval(100) == 100 + CorrectionHistory::kMaxCorrection);
+	CHECK(fix.corrected_static_eval(GameValues::Mate_Threshold - 10) == GameValues::Mate_Threshold - 1);
+	fix.saturate_correction(-1);
+	fix.saturate_correction(-1);
+	REQUIRE(fix.correction() == -CorrectionHistory::kMaxCorrection);
+	CHECK(fix.corrected_static_eval(-(GameValues::Mate_Threshold - 10)) == -(GameValues::Mate_Threshold - 1));
 }
 
 TEST_CASE("Correction history: an aborted frame writes nothing, a completed one does", "[search][correction]")
@@ -245,14 +309,4 @@ TEST_CASE("Correction history: an aborted frame writes nothing, a completed one 
 
 	CHECK_FALSE(run(/*abort=*/false));
 	CHECK(run(/*abort=*/true));
-}
-
-TEST_CASE("Correction history: a frame aborted on entry writes nothing", "[search][correction]")
-{
-	AIPerlexTestFixture fix(kQuietFen);
-	fix.set_correction_history(true);
-	fix.store_eval_only_entry(static_cast<int16_t>(fix.static_eval() - 200));
-	fix.request_stop();
-	(void)fix.search_node(/*depth=*/3, /*ply=*/1);
-	CHECK(table_is_zero(fix.correction_history()));
 }

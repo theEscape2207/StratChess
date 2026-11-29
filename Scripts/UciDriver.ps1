@@ -99,10 +99,10 @@ function Invoke-UciFixedDepthSearch {
         # position. Each must come back as the engine's 'info string <Name> <Value>' acceptance
         # echo, or the search is refused: a rejected or unknown option would otherwise measure the
         # default arm. Only search-tuning options echo, so Hash or MultiPV cannot be passed here.
-        [AllowEmptyCollection()][string[]]$UciOptions = @()
+        [AllowEmptyCollection()][string[]]$UciOption = @()
     )
 
-    $requestedOptions = @(ConvertFrom-UciOptionList -Option $UciOptions)
+    $requestedOptions = @(ConvertFrom-UciOptionList -Option $UciOption)
     $commands = @(
         'uci'
         'isready'

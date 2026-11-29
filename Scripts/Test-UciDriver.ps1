@@ -58,7 +58,7 @@ function Invoke-DriverCase {
         [Parameter(Mandatory)][int]$TimeoutMs,
         # $null for the depth the fake engine completes.
         [AllowNull()][object]$Depth,
-        [AllowEmptyCollection()][string[]]$Options = @()
+        [AllowEmptyCollection()][string[]]$UciOption = @()
     )
 
     . $Driver   # defines the driver's functions in this function's scope
@@ -73,7 +73,7 @@ function Invoke-DriverCase {
     try {
         $out = Invoke-UciFixedDepthSearch -ExePath $FakeEngine -WorkDir $PSScriptRoot `
             -Position 'startpos moves e2e4' -SearchDepth ($Depth ?? 2) -Threads 3 `
-            -Description "fake engine, mode $Mode" -TimeoutMs $TimeoutMs -UciOptions $Options
+            -Description "fake engine, mode $Mode" -TimeoutMs $TimeoutMs -UciOption $UciOption
         return [pscustomobject]@{ Threw = $false; Message = [string]$out; ElapsedMs = $timer.ElapsedMilliseconds }
     } catch {
         return [pscustomobject]@{ Threw = $true; Message = $_.Exception.Message; ElapsedMs = $timer.ElapsedMilliseconds }
@@ -150,8 +150,7 @@ $cases = @(
 )
 
 foreach ($case in $cases) {
-    $caseOptions = if ($case.ContainsKey('Options')) { $case.Options } else { @() }
-    $r = Invoke-DriverCase -Driver $DriverPath -Mode $case.Mode -TimeoutMs $case.TimeoutMs -Depth $case['Depth'] -Options $caseOptions
+    $r = Invoke-DriverCase -Driver $DriverPath -Mode $case.Mode -TimeoutMs $case.TimeoutMs -Depth $case['Depth'] -UciOption $case['Options']
     Assert-Case $case.Name `
         (($r.Threw -eq $case.Throws) -and ($r.Message -match $case.Expect)) `
         "threw=$($r.Threw) message=$($r.Message -replace '\s+', ' ')"
@@ -249,8 +248,7 @@ foreach ($m in $mutations) {
         continue
     }
     try {
-        $mutantOptions = if ($m.ContainsKey('Options')) { $m.Options } else { @() }
-        $r = Invoke-DriverCase -Driver $mutant -Mode $m.Mode -TimeoutMs $m.TimeoutMs -Depth $m['Depth'] -Options $mutantOptions
+        $r = Invoke-DriverCase -Driver $mutant -Mode $m.Mode -TimeoutMs $m.TimeoutMs -Depth $m['Depth'] -UciOption $m['Options']
         # Most mutants break loudly; a missing check instead lets a bad result through.
         $broke = if ($m.ContainsKey('Returns')) { -not $r.Threw } else { $r.Threw }
         Assert-Case $m.Name ($broke -and ($r.Message -match $m.Expect)) `

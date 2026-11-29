@@ -633,18 +633,18 @@ function Invoke-ProfileRun {
         [string]$Directory = '',
         [string]$PositionsPath = '',
         # Name=Value strings per side; validated here, before the run directory is touched.
-        [System.Collections.IDictionary]$UciOptions = @{ before = @(); after = @() },
+        [System.Collections.IDictionary]$SideUciOption = @{ before = @(); after = @() },
         [scriptblock]$Search = {
             param($Request)
             Invoke-UciFixedDepthSearch -ExePath $Request.ExePath -WorkDir $Request.WorkDir -Position "fen $($Request.Fen)" `
                 -SearchDepth $Request.Depth -Threads 1 -Description "$($Request.Side) build, position $($Request.Name)" `
-                -UciOptions $Request.UciOptions
+                -UciOption $Request.UciOption
         }
     )
 
     $sideOptions = [ordered]@{}
     foreach ($side in @('before', 'after')) {
-        $sideOptions[$side] = @(ConvertFrom-UciOptionList -Option @($UciOptions[$side]) | ForEach-Object { "$($_.Name)=$($_.Value)" })
+        $sideOptions[$side] = @(ConvertFrom-UciOptionList -Option @($SideUciOption[$side]) | ForEach-Object { "$($_.Name)=$($_.Value)" })
     }
 
     $runPath = if ($Directory) { [System.IO.Path]::GetFullPath($Directory) } else {
@@ -710,7 +710,7 @@ function Invoke-ProfileRun {
                             Name = $position.Name
                             Index = $index
                             Seed = $actualSeed
-                            UciOptions = $sideOptions[$side]
+                            UciOption = $sideOptions[$side]
                         }
                     }
                     if (Test-Path -LiteralPath $checkpointPath) {
@@ -904,7 +904,7 @@ if ($SelfTest) {
         $fakeSearch = {
             param($Request)
             $calls.Add("$($Request.Index)/$($Request.Side)/$($Request.Seed)")
-            $optionCalls.Add("$($Request.Side):$(@($Request.UciOptions) -join ' ')")
+            $optionCalls.Add("$($Request.Side):$(@($Request.UciOption) -join ' ')")
             $expectedSeed = if ($Request.Seed -gt 0) { "$($Request.Seed)" } else { $null }
             if ($env:STRAT_PROFILE_TIEBREAK_SEED -ne $expectedSeed) { throw 'Wrong seed environment at search boundary.' }
             [System.IO.File]::WriteAllText((Join-Path $Request.WorkDir 'engine.log'), 'disposable')
@@ -917,7 +917,7 @@ if ($SelfTest) {
         }
         function Invoke-Fixture([string]$Path, [int]$N = 2, [object[]]$Set = $fixturePositions, [int]$D = 8, $Paths = $fixtureSides,
             [System.Collections.IDictionary]$Options = @{ before = @(); after = @() }) {
-            Invoke-ProfileRun -BinaryPaths $Paths -PositionList $Set -SearchDepth $D -SeedCount $N -Directory $Path -Search $fakeSearch -UciOptions $Options 6>$null
+            Invoke-ProfileRun -BinaryPaths $Paths -PositionList $Set -SearchDepth $D -SeedCount $N -Directory $Path -Search $fakeSearch -SideUciOption $Options 6>$null
         }
         $resumeDirectory = Join-Path $fixtureRoot 'resume run'
         $env:STRAT_PROFILE_TIEBREAK_SEED = '99'
@@ -982,7 +982,7 @@ if ($SelfTest) {
             @{ Name = 'added after-side UCI option'; Set = $fixturePositions; N = 2; D = 8; Options = @{ before = @(); after = @('CorrectionHistory=true') } }
         )
         foreach ($case in $mismatchCases) {
-            $caseOptions = if ($case.ContainsKey('Options')) { $case.Options } else { @{ before = @(); after = @() } }
+            $caseOptions = $case['Options'] ?? @{ before = @(); after = @() }
             Assert-Case "FALSIFY: $($case.Name) cannot reuse an experiment" (Test-Refuses -Match 'incompatible manifest' { Invoke-Fixture $resumeDirectory -N $case.N -Set $case.Set -D $case.D -Options $caseOptions })
         }
         $refusal = ''
@@ -1017,7 +1017,7 @@ if ($SelfTest) {
             $fakeEngine = Join-Path $PSScriptRoot 'FakeUciEngine.cmd'
             Assert-Case 'the default search forwards each side''s options to the engine' (Test-Refuses -Match 'did not accept UCI option CorrectionHistory=false' {
                 Invoke-ProfileRun -BinaryPaths ([ordered]@{ before = $fakeEngine; after = $fakeEngine }) -PositionList @($fixturePositions[0]) `
-                    -SearchDepth 2 -SeedCount 0 -Directory (Join-Path $fixtureRoot 'forwarding') -UciOptions $armOptions 6>$null })
+                    -SearchDepth 2 -SeedCount 0 -Directory (Join-Path $fixtureRoot 'forwarding') -SideUciOption $armOptions 6>$null })
         } finally { $env:STRAT_FAKE_UCI_MODE = $priorFakeMode }
 
         $singleDirectory = Join-Path $fixtureRoot 'single zero seed'
@@ -1107,7 +1107,7 @@ $setName = if ($Positions) { Split-Path -Leaf $Positions } else { 'builtin' }
 Write-Host "Depth   : $Depth    Threads: 1    Set: $setName sha $(Get-PositionSetHash -List $positionList)    Positions: $($positionList.Count)    Seeds: $Seeds"
 
 $records = Invoke-ProfileRun -BinaryPaths $sides -PositionList $positionList -SearchDepth $Depth -SeedCount $Seeds `
-    -Directory $RunDirectory -PositionsPath $Positions -UciOptions $sideOptionArgs
+    -Directory $RunDirectory -PositionsPath $Positions -SideUciOption $sideOptionArgs
 
 $screen = [ordered]@{
     'late-cut work (latenodes)' = { param($r) $r.Counters.ordering.latenodes }

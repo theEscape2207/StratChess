@@ -14,7 +14,7 @@
 
 // Per-thread correction history: how far completed main searches land from the static evaluation,
 // learnt online per [side to move][pawn structure] and added to the eval reverse futility and frontier
-// futility read. Default off (SearchTuning's correction_history_enabled); every read and write is behind it.
+// futility read. Every read and write is behind SearchTuning's correction_history_enabled.
 //
 // Its samples are search bounds the current pruning produced, not pure eval error, so the table is
 // cleared with a new game and on SetTuning(), never aged. No tag: a slot collision shares a

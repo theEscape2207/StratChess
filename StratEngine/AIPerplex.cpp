@@ -370,7 +370,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				td.telemetry.correction.record_read(consumer, depth, corrected_eval - static_eval);
 	};
 
-	// Reverse futility pruning. A shallow non-PV node whose static evaluation already stands
+	// Reverse futility pruning. A shallow non-PV node whose static evaluation (pruning_eval()) already stands
 	// a margin above beta is reported as a fail-high without being searched. A node the transposition
 	// table already resolved never reaches here, and in_check is available by now. The eligibility test
 	// leads so the Evaluate() call -- the feature's entire first-order cost -- is paid only on a
@@ -385,8 +385,9 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		// null-move child returns beta - 1, one below the cutoff that would otherwise store a
 		// LOWER bound. A fail-soft return would break all of that at once.
 		//
-		// A TT LOWER or EXACT value raises only this comparison, never static_eval: frontier futility's
-		// fail-low floor reports static_eval, and a raised one could exceed the alpha it skipped under.
+		// A TT LOWER or EXACT value raises only this comparison, never pruning_eval(): frontier futility's
+		// fail-low floor reports pruning_eval() + margin, and a raised one could exceed the alpha it skipped
+		// under.
 		// Any stored depth: an entry as deep as the pre-IIR depth that clears the margin has already cut
 		// off above, so refining entries are shallower -- or, after IIR, at the reduced depth. Read here,
 		// not in the probe, so a node that never reaches reverse futility pays nothing for it.
@@ -553,7 +554,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	int legal_moves_searched = 0;
 
 	// Frontier futility pruning: at a node within FrontierFutilityMaxDepth, a quiet move is skipped when
-	// the parent's static evaluation stands a margin below alpha. Node-level guards here, move-level ones
+	// the parent's static evaluation (pruning_eval()) stands a margin below alpha. Node-level guards here, move-level ones
 	// below. Each ply above 1 widens the margin by a pawn; the guard and the floor read the same value.
 	const bool frontier_node = frontier_futility_eligible(depth, alpha, is_pv_node, in_check, is_exclusion_frame);
 	const int frontier_margin = tuning_.frontier_futility_margin + kFrontierFutilityMarginPerPly * (depth - 1);
@@ -877,7 +878,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 	}
 
-	// A skipped move was not searched, only judged unable to beat static_eval + margin, so the node
+	// A skipped move was not searched, only judged unable to beat pruning_eval() + margin, so the node
 	// may claim no less. At depth 1 the children are quiescence, which fails high at exactly its beta,
 	// so a fail-low here is usually exactly alpha already; this binds when a searched child returned
 	// below alpha -- a draw, or a transposition hit whose stored value lies past the child's bound. At
@@ -989,7 +990,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	if (tuning_.correction_history_enabled && static_eval_known) {
 		const int frame_corrected_eval = pruning_eval();
 		if (correction_update_allowed(tuning_.correction_history_enabled, static_eval_known,
-		                              static_eval == draw_score(td), in_check, any_exclusion, bound, best_move,
+		                              is_dead_draw_eval(td, static_eval), in_check, any_exclusion, bound, best_move,
 		                              best_value, frame_corrected_eval)) {
 			const auto boards = td.board.GetBitBoards();
 			td.correction_history->update(side, boards[ePiece::WHITE_PAWN], boards[ePiece::BLACK_PAWN],
@@ -1033,16 +1034,18 @@ int AIPerplex::draw_score_for(eColor side_to_move) const noexcept
 // eval that happens to equal it only loses a hit.
 int16_t AIPerplex::storable_static_eval(const ThreadData& td, bool eval_known, int eval) const noexcept
 {
-	if (!eval_known || eval == draw_score(td))
+	if (!eval_known || is_dead_draw_eval(td, eval))
 		return kNoStaticEval;
 	return static_cast<int16_t>(eval);
 }
 
-// A dead-draw eval (equal to draw_score(), as storable_static_eval() tests) is a settled result, not an
-// estimate, so it takes no correction. The clamp keeps a corrected eval out of mate range.
+bool AIPerplex::is_dead_draw_eval(const ThreadData& td, int eval) const noexcept { return eval == draw_score(td); }
+
+// A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a
+// corrected eval out of mate range.
 int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept
 {
-	if (raw_eval == draw_score(td))
+	if (is_dead_draw_eval(td, raw_eval))
 		return raw_eval;
 	const auto boards = td.board.GetBitBoards();
 	const int correction = td.correction_history->correction(td.board.GetCurrentColor(), boards[ePiece::WHITE_PAWN],

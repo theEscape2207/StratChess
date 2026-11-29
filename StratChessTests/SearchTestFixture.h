@@ -275,13 +275,30 @@ class AIPerlexTestFixture {
 		return correction_history().entry(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
 		                                  boards[ePiece::BLACK_PAWN]);
 	}
-	// Drives the fixture board's own slot to its +kLimit / -kLimit bound, a correction of +-64 cp.
-	void saturate_correction(int sign) const
+	// Moves the fixture board's own slot by `updates` maximal bonuses of `sign`: 2 reach an entry of 448
+	// (a 28 cp correction), 64 its +-kLimit bound (+-64 cp).
+	void seed_correction(int sign, int updates) const
 	{
 		const auto boards = board_.GetBitBoards();
-		for (int i = 0; i < 64; ++i)
+		for (int i = 0; i < updates; ++i)
 			correction_history().update(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
 			                            boards[ePiece::BLACK_PAWN], sign * 100'000, 8);
+	}
+	void saturate_correction(int sign) const { seed_correction(sign, 64); }
+	int correction() const { return correction_entry() / CorrectionHistory::kGrain; }
+	// What pvs() reads for a raw eval on the fixture's board.
+	int corrected_static_eval(int raw_eval) const
+	{
+		ai->td_.board = board_;
+		return ai->corrected_static_eval(ai->td_, raw_eval);
+	}
+	// Every allocated Lazy SMP helper's table.
+	std::vector<CorrectionHistory*> helper_correction_tables() const
+	{
+		std::vector<CorrectionHistory*> tables;
+		for (const auto& helper : ai->helper_tds_)
+			tables.push_back(helper->correction_history.get());
+		return tables;
 	}
 
 	// --- Aspiration window pokes ---

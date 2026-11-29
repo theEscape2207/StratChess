@@ -129,7 +129,7 @@ repeats the aborted-frame tripwire; change both together.
   root-colour flip as well, so a GUI analysing both sides, or the tactical runner sweeping colours,
   discards the table each search: the guard working, not a TT bug.
 - **With `CorrectionHistory` on, the static eval stays raw; the correction is added after every read.**
-  `pvs()`'s `pruning_eval` adds `corrected_static_eval()` to `node_eval()` once per frame and caches it,
+  `pvs()`'s `pruning_eval` is `corrected_static_eval(node_eval())`, computed once per frame and cached,
   and only reverse and frontier futility read it. The TT's `static_eval` field never holds it, though
   frontier's fail-low floor, stored as an UPPER value, does (`CorrectionHistory.h`).
 - **A probed TT entry may belong to another position** — through a key collision, or a slot whose
