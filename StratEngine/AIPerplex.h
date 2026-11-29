@@ -71,6 +71,10 @@ inline constexpr int kLateMovePruningDepth3 = 3;
 // Frontier futility's margin grows by this per ply above depth 1, deliberately not tunable.
 inline constexpr int kFrontierFutilityMarginPerPly = 100;
 
+// The most null-move pruning's depth term adds to R, deliberately not tunable: the divisor alone
+// shapes the term.
+inline constexpr int kNullMoveDepthReductionMax = 3;
+
 // ln(i) for i in [1, MAX_PLY); slot 0 is unused. It covers every move number (MoveList::MAX_MOVES <
 // MAX_PLY) and every search depth, which resolve_limits() clamps to MAX_PLY - 1. Cached so the log
 // base pays no library call on the reduction path, where the sqrt base's calls are single instructions.
@@ -112,6 +116,18 @@ inline int lmr_reduction(int depth, int move_number, int ordering_score, int his
 	if (history_divisor == 0)
 		return base;
 	return std::clamp(base - ordering_score / history_divisor, 1, cap);
+}
+
+// The null-move reduction at depth: base plus depth / depth_divisor, the term capped at
+// kNullMoveDepthReductionMax; a divisor of 0 leaves R at base. The child searches depth - 1 - R and
+// pvs() hands any child depth <= 0 to quiescence, so a larger R only moves that hand-off up and needs
+// no clamp: at divisor 4, depth 5's child goes from 1 to 0.
+inline int null_move_reduction(int depth, int base, int depth_divisor) noexcept
+{
+	assert(depth >= 0 && base >= 1 && base <= MAX_PLY && depth_divisor >= 0);
+	if (depth_divisor == 0)
+		return base;
+	return base + std::min(depth / depth_divisor, kNullMoveDepthReductionMax);
 }
 
 struct AIPerplexConfig {

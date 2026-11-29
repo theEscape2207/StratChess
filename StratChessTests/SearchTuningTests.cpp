@@ -38,6 +38,7 @@ namespace {
 		int lmr_log_divisor;
 		int null_move_reduction;
 		int null_move_min_depth;
+		int null_move_depth_divisor;
 		int see_pruning_margin;
 		int singular_min_depth;
 		int singular_tt_depth_margin;
@@ -95,6 +96,7 @@ namespace {
 	SAME_MEMBER(null_move_enabled)
 	SAME_MEMBER(null_move_reduction)
 	SAME_MEMBER(null_move_min_depth)
+	SAME_MEMBER(null_move_depth_divisor)
 	SAME_MEMBER(see_pruning_enabled)
 	SAME_MEMBER(see_pruning_margin)
 	SAME_MEMBER(singular_extensions_enabled)
@@ -170,6 +172,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
+	CHECK(tuning.null_move_depth_divisor == 0);
 	CHECK(tuning.see_pruning_enabled);
 	CHECK(tuning.see_pruning_margin == 0);
 	CHECK(tuning.singular_extensions_enabled);
@@ -271,12 +274,23 @@ TEST_CASE("SearchTuning bounded fields accept their domain edges and reject beyo
 	CHECK(rejection("min_pv_ratio", -0.01) == Code::OutOfRange);
 	CHECK(rejection("min_pv_ratio", 1.01) == Code::OutOfRange);
 
-	for (const char* depth_key : {"lmr_min_depth", "null_move_reduction", "null_move_min_depth"}) {
+	for (const char* depth_key : {"lmr_min_depth", "null_move_min_depth"}) {
 		INFO(depth_key);
 		CHECK(accepts(depth_key, 1));
 		CHECK(accepts(depth_key, INT_MAX));
 		CHECK(rejection(depth_key, 0) == Code::OutOfRange);
 	}
+
+	// Capped so null_move_reduction() can add its depth term without overflow.
+	CHECK(accepts("null_move_reduction", 1));
+	CHECK(accepts("null_move_reduction", MAX_PLY));
+	CHECK(rejection("null_move_reduction", 0) == Code::OutOfRange);
+	CHECK(rejection("null_move_reduction", MAX_PLY + 1) == Code::OutOfRange);
+
+	CHECK(accepts("null_move_depth_divisor", 0));
+	CHECK(accepts("null_move_depth_divisor", MAX_PLY));
+	CHECK(rejection("null_move_depth_divisor", -1) == Code::OutOfRange);
+	CHECK(rejection("null_move_depth_divisor", MAX_PLY + 1) == Code::OutOfRange);
 
 	CHECK(accepts("reverse_futility_max_depth", 1));
 	CHECK(accepts("reverse_futility_max_depth", 4));
@@ -582,6 +596,17 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("LmrLogDivisor", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", "4", tuning));
+	expected.null_move_depth_divisor = 4;
+	CHECK(tuning == expected);
+	for (const int divisor : {0, MAX_PLY}) {
+		REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", std::to_string(divisor), tuning));
+		CHECK(tuning.null_move_depth_divisor == divisor);
+	}
+	CHECK(uci_rejection("NullMoveDepthDivisor", std::to_string(MAX_PLY + 1)) == Code::OutOfRange);
+	CHECK(uci_rejection("NullMoveDepthDivisor", "-1") == Code::InvalidType);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("SeePruningMargin", "200", tuning));
 	expected.see_pruning_margin = 200;
 	CHECK(tuning == expected);
@@ -681,6 +706,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
+	    "option name NullMoveDepthDivisor type spin default 0 min 0 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
 	    "option name SingularMinDepth type spin default 6 min 1 max 256",

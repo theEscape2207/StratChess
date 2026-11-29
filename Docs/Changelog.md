@@ -23,6 +23,25 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-29: Depth-dependent null-move reduction, default off (#1012)
+
+### Added
+
+- `NullMoveDepthDivisor` (default 0, off) adds `depth / divisor`, at most 3 plies, to null-move
+  pruning's R: `R = 3 + min(depth / divisor, 3)`. Eligibility and every guard are unchanged. Failed
+  null-move attempts held 24.6% of non-endgame nodes at depth 16, mostly at node depth 6 and above, so a
+  deeper attempt is where a fixed R = 3 costs most. Off until its lab arm, `NullMoveDepthDivisor=4`,
+  decides; a pass flips the default, a fail deletes the option. Risk accepted for the arm: a shallower
+  null child misses more quiet threats.
+- Profile at depth 16 on the six non-endgame bench positions, divisor 4 against 0 (one tree per
+  side, mechanism only): nodes −51.4%, failed-attempt share 24.6% → 10.7% of nodes. The endgames'
+  +11.0% is one position changing its best move late, not the term's cost.
+
+### Changed
+
+- `null_move_reduction`'s accepted range is now `[1, 256]` (was `[1, INT_MAX]`) so the depth term
+  cannot overflow it. No configuration sets it above 3.
+
 ## 2026-11-29: Correction history, default off (#1011)
 
 ### Added

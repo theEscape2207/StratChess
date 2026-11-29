@@ -929,6 +929,7 @@ class AIPerlexTestFixture {
 	}
 	void set_null_move_enabled(bool enabled) const { ai->tuning_.null_move_enabled = enabled; }
 	void set_null_move_min_depth(int depth) const { ai->tuning_.null_move_min_depth = depth; }
+	void set_null_move_depth_divisor(int divisor) const { ai->tuning_.null_move_depth_divisor = divisor; }
 	bool null_move_enabled() const { return ai->tuning_.null_move_enabled; }
 
 	bool search_is_aborted() const { return ai->control_.IsAborted(); }
