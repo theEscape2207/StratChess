@@ -67,6 +67,7 @@ namespace {
 		bool reverse_futility_enabled;
 		bool reverse_futility_tt_refine_enabled;
 		bool frontier_futility_enabled;
+		bool correction_history_enabled;
 		bool late_move_pruning_enabled;
 		bool late_move_pruning_depth2_store_upper;
 		bool late_move_pruning_depth3_enabled;
@@ -110,6 +111,7 @@ namespace {
 	SAME_MEMBER(frontier_futility_enabled)
 	SAME_MEMBER(frontier_futility_margin)
 	SAME_MEMBER(frontier_futility_max_depth)
+	SAME_MEMBER(correction_history_enabled)
 	SAME_MEMBER(late_move_pruning_enabled)
 	SAME_MEMBER(late_move_pruning_depth2_store_upper)
 	SAME_MEMBER(late_move_pruning_min_index)
@@ -718,6 +720,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name FrontierFutility type check default true",
 	    "option name FrontierFutilityMargin type spin default 200 min 0 max 1000",
 	    "option name FrontierFutilityMaxDepth type spin default 2 min 1 max 2",
+	    "option name CorrectionHistory type check default false",
 	    "option name LateMovePruning type check default true",
 	    "option name LateMovePruningMinIndex type spin default 8 min 1 max 64",
 	    "option name LateMovePruningDepth2StoreUpper type check default true",

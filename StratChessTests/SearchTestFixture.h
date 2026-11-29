@@ -265,6 +265,42 @@ class AIPerlexTestFixture {
 		return tally;
 	}
 
+	// --- Correction history pokes ---
+	void set_correction_history(bool enabled) const { ai->tuning_.correction_history_enabled = enabled; }
+	CorrectionHistory& correction_history() const { return *ai->td_.correction_history; }
+	// The fixture board's pawns and side to move: the slot its own frames read and write.
+	int correction_entry() const
+	{
+		const auto boards = board_.GetBitBoards();
+		return correction_history().entry(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
+		                                  boards[ePiece::BLACK_PAWN]);
+	}
+	// Moves the fixture board's own slot by `updates` maximal bonuses of `sign`: 2 reach an entry of 448
+	// (a 28 cp correction), 64 its +-kLimit bound (+-64 cp).
+	void seed_correction(int sign, int updates) const
+	{
+		const auto boards = board_.GetBitBoards();
+		for (int i = 0; i < updates; ++i)
+			correction_history().update(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
+			                            boards[ePiece::BLACK_PAWN], sign * 10'000, 8);
+	}
+	void saturate_correction(int sign) const { seed_correction(sign, 64); }
+	int correction() const { return correction_entry() / CorrectionHistory::kGrain; }
+	// What pvs() reads for a raw eval on the fixture's board.
+	int corrected_static_eval(int raw_eval) const
+	{
+		ai->td_.board = board_;
+		return ai->corrected_static_eval(ai->td_, raw_eval);
+	}
+	// Every allocated Lazy SMP helper's table.
+	std::vector<CorrectionHistory*> helper_correction_tables() const
+	{
+		std::vector<CorrectionHistory*> tables;
+		for (const auto& helper : ai->helper_tds_)
+			tables.push_back(helper->correction_history.get());
+		return tables;
+	}
+
 	// --- Aspiration window pokes ---
 	void set_aspiration(bool enabled) const { ai->tuning_.aspiration_enabled = enabled; }
 	void set_aspiration_initial_delta(int delta) const { ai->tuning_.aspiration_initial_delta = delta; }

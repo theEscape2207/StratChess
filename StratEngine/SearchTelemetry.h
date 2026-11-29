@@ -396,6 +396,56 @@ struct PruningStats {
 	}
 };
 
+// Correction history at the two pruning comparisons that read it, by consumer and the node's depth
+// (1 to 5 and 6+): frames whose comparison read a corrected eval, how many of those read a non-zero
+// correction, and the sum and sum of squares of the correction read, in cp, for the read-weighted mean
+// and spread. One count per frame and consumer, however many moves frontier tests; the training lookup
+// at the update is not a read. Prints only while correction_history_enabled has read something.
+struct CorrectionStats {
+	static constexpr bool compiled = kSearchProfileCompiled;
+
+	enum Consumer : uint8_t { ReverseFutility, FrontierFutility, kConsumers };
+
+	struct Bins {
+		std::array<int64_t, 6> reads{};
+		std::array<int64_t, 6> nonzero{};
+		std::array<int64_t, 6> sum{};
+		std::array<int64_t, 6> sum_squares{};
+	};
+	std::array<Bins, kConsumers> by_consumer{};
+
+	void record_read(Consumer consumer, int depth, int correction) noexcept
+	{
+		const auto bin = static_cast<size_t>(std::min(depth, 6) - 1);
+		Bins& b = by_consumer[consumer];
+		b.reads[bin]++;
+		b.nonzero[bin] += correction != 0;
+		b.sum[bin] += correction;
+		b.sum_squares[bin] += static_cast<int64_t>(correction) * correction;
+	}
+
+	void add(const CorrectionStats& other) noexcept
+	{
+		for (size_t c = 0; c < kConsumers; ++c) {
+			add_bins(by_consumer[c].reads, other.by_consumer[c].reads);
+			add_bins(by_consumer[c].nonzero, other.by_consumer[c].nonzero);
+			add_bins(by_consumer[c].sum, other.by_consumer[c].sum);
+			add_bins(by_consumer[c].sum_squares, other.by_consumer[c].sum_squares);
+		}
+	}
+
+	template <class Sink> void append_info(Sink&& sink) const
+	{
+		static constexpr const char* kNames[kConsumers] = {"rfp", "frontier"};
+		for (size_t c = 0; c < kConsumers; ++c) {
+			const Bins& b = by_consumer[c];
+			if (b.reads != std::array<int64_t, 6>{})
+				sink(std::string("correction ") + kNames[c] + " reads " + join_bins(b.reads) + " nonzero " +
+				     join_bins(b.nonzero) + " sum " + join_bins(b.sum) + " sumsq " + join_bins(b.sum_squares));
+		}
+	}
+};
+
 // Quiescence: roots are pvs() calls handed over at depth <= 0; delta and see are pseudo-legal moves
 // each pruner skipped; maxdepth is the deepest quiescence frame entered. The frame one past the budget
 // only evaluates, so maxdepth exceeds QSEARCH_BUDGET + 1 only through in-check chains. maxdepth
@@ -440,6 +490,7 @@ struct SearchTelemetry {
 	QSearchStats qsearch{};
 	QuietSeePruningStats quiet_see{};
 	CaptureSeePruningStats capture_see{};
+	CorrectionStats correction{};
 
 	void reset() noexcept
 	{
@@ -469,6 +520,8 @@ struct SearchTelemetry {
 			pruning = PruningStats{};
 		if constexpr (QSearchStats::compiled)
 			qsearch = QSearchStats{};
+		if constexpr (CorrectionStats::compiled)
+			correction = CorrectionStats{};
 	}
 
 	void add(const SearchTelemetry& other) noexcept
@@ -499,6 +552,8 @@ struct SearchTelemetry {
 			pruning.add(other.pruning);
 		if constexpr (QSearchStats::compiled)
 			qsearch.add(other.qsearch);
+		if constexpr (CorrectionStats::compiled)
+			correction.add(other.correction);
 	}
 
 	// Calls sink(std::string) once per payload, in the order UCI reports them.
@@ -530,5 +585,7 @@ struct SearchTelemetry {
 			pruning.append_info(sink);
 		if constexpr (QSearchStats::compiled)
 			qsearch.append_info(sink);
+		if constexpr (CorrectionStats::compiled)
+			correction.append_info(sink);
 	}
 };

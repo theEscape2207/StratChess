@@ -8,6 +8,13 @@
 #include <cstdint>
 #include <memory>
 
+// The pawn-structure hash PawnCache and CorrectionHistory both index by: multiply-xor-multiply, so
+// the top bits mix every pawn. Each takes its own top bits as the slot.
+constexpr uint64_t pawn_structure_hash(BITBOARD white_pawns, BITBOARD black_pawns) noexcept
+{
+	return (white_pawns ^ (black_pawns * 0x9E3779B97F4A7C15ULL)) * 0xD6E8FEB86659FD93ULL;
+}
+
 // Per-thread memo of the pawn-structure terms: eval_pawns without its blockade
 // adjustment, keyed on the two pawn bitboards, and each colour's eval_king_pawn_cover keyed
 // additionally on that colour's king square. A full tag compare makes a collision cost a miss,
@@ -98,7 +105,7 @@ class PawnCache {
 	// The one slot this structure can live in; the caller checks Matches().
 	Entry& Slot(BITBOARD white_pawns, BITBOARD black_pawns) noexcept
 	{
-		const uint64_t h = (white_pawns ^ (black_pawns * 0x9E3779B97F4A7C15ULL)) * 0xD6E8FEB86659FD93ULL;
+		const uint64_t h = pawn_structure_hash(white_pawns, black_pawns);
 		// Top `bits_` bits. Two shifts so bits_ == 0 never shifts by 64.
 		return table_[static_cast<std::size_t>((h >> (63 - bits_)) >> 1)];
 	}
