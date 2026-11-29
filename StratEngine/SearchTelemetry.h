@@ -396,15 +396,16 @@ struct PruningStats {
 	}
 };
 
-// Correction history at the two pruning comparisons that read it, by consumer and the node's depth
-// (1 to 5 and 6+): frames whose comparison read a corrected eval, how many of those read a non-zero
+// Correction history at the comparisons that read it, by consumer and the node's depth (1 to 5 and 6+;
+// quiescence bins by its level instead): frames whose comparison read a corrected eval, how many of those read a non-zero
 // correction, and the sum and sum of squares of the correction read, in cp, for the read-weighted mean
 // and spread. One count per frame and consumer, however many moves frontier tests; the training lookup
 // at the update is not a read. Prints only while correction_history_enabled has read something.
 struct CorrectionStats {
 	static constexpr bool compiled = kSearchProfileCompiled;
 
-	enum Consumer : uint8_t { ReverseFutility, FrontierFutility, kConsumers };
+	// QuiescenceStandPat bins by quiescence level (1 = the frame pvs() handed over), not by depth.
+	enum Consumer : uint8_t { ReverseFutility, FrontierFutility, QuiescenceStandPat, kConsumers };
 
 	struct Bins {
 		std::array<int64_t, 6> reads{};
@@ -436,7 +437,7 @@ struct CorrectionStats {
 
 	template <class Sink> void append_info(Sink&& sink) const
 	{
-		static constexpr const char* kNames[kConsumers] = {"rfp", "frontier"};
+		static constexpr const char* kNames[kConsumers] = {"rfp", "frontier", "qsearch"};
 		for (size_t c = 0; c < kConsumers; ++c) {
 			const Bins& b = by_consumer[c];
 			if (b.reads != std::array<int64_t, 6>{})

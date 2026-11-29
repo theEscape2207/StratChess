@@ -1,8 +1,9 @@
 // SearchCorrectionHistoryTests.cpp — correction history (CorrectionHistory.h).
 //
-// The table's bound and lifetime, correction_update_allowed()'s gate one term at a time, and three
-// pvs() cases: a seeded correction moving each consumer, the frame's own frontier floor kept out of
-// the table, and an abort keeping a qualifying frame's update out. Flag-off node identity is
+// The table's bound, grain and lifetime, correction_update_allowed()'s gate one term at a time, pvs()
+// cases (a seeded correction moving each consumer, the frame's own frontier floor kept out of the table,
+// an abort keeping a qualifying frame's update out), and arm 2's quiescence stand-pat, forced eval and
+// inert sub-options. Flag-off node identity is
 // Compare-SearchEquivalence's job, not a unit test's.
 
 #include <catch2/catch_test_macros.hpp>
@@ -51,6 +52,10 @@ namespace {
 		}
 	};
 
+	// The default grain, at which a correction is at most 64 cp.
+	const int kDefaultGrain = SearchTuning{}.correction_history_grain;
+	const int kDefaultMaxCorrection = CorrectionHistory::max_correction(kDefaultGrain);
+
 	bool table_is_zero(const CorrectionHistory& table)
 	{
 		const auto zero = std::make_unique<CorrectionHistory>();
@@ -73,14 +78,32 @@ TEST_CASE("Correction history: repeated maximal bonuses stay within the limit an
 		for (int i = 0; i < 200; ++i) {
 			table->update(WHITE, wp, bp, sign * 10'000, MAX_PLY);
 			REQUIRE(std::abs(table->entry(WHITE, wp, bp)) <= CorrectionHistory::kLimit);
-			REQUIRE(std::abs(table->correction(WHITE, wp, bp)) <= CorrectionHistory::kMaxCorrection);
+			REQUIRE(std::abs(table->correction(WHITE, wp, bp, kDefaultGrain)) <= kDefaultMaxCorrection);
 		}
 		// Gravity reaches the bound rather than stopping short of it.
 		CHECK(table->entry(WHITE, wp, bp) == sign * CorrectionHistory::kLimit);
-		CHECK(table->correction(WHITE, wp, bp) == sign * 64);
+		CHECK(table->correction(WHITE, wp, bp, kDefaultGrain) == sign * 64);
 	}
 	// Indexed by side to move: the other side's slot never moved.
 	CHECK(table->entry(BLACK, wp, bp) == 0);
+}
+
+TEST_CASE("Correction history: the grain sets the cap", "[search][correction]")
+{
+	const auto table = std::make_unique<CorrectionHistory>();
+	for (int i = 0; i < 200; ++i)
+		table->update(WHITE, 0, 0, 10'000, MAX_PLY);
+	REQUIRE(table->entry(WHITE, 0, 0) == CorrectionHistory::kLimit);
+	CHECK(table->correction(WHITE, 0, 0, 4) == 256);
+	CHECK(table->correction(WHITE, 0, 0, 8) == 128);
+	CHECK(table->correction(WHITE, 0, 0, 16) == 64);
+	CHECK(table->correction(WHITE, 0, 0, 64) == 16);
+
+	// corrected_static_eval() reads the tuned grain.
+	AIPerlexTestFixture fix(kQuietFen);
+	fix.saturate_correction(+1);
+	fix.set_correction_history_grain(8);
+	CHECK(fix.corrected_static_eval(100) == 100 + 128);
 }
 
 TEST_CASE("Correction history: the bonus is the depth-weighted residual over 8, clipped at 256", "[search][correction]")
@@ -279,14 +302,14 @@ TEST_CASE("Correction history: a dead-draw eval takes no correction; a corrected
 	// Pawnless, so every bare-king ending shares the (0, 0) slot that is saturated here.
 	AIPerlexTestFixture fix(kBareKingsFen);
 	fix.saturate_correction(+1);
-	REQUIRE(fix.correction() == CorrectionHistory::kMaxCorrection);
+	REQUIRE(fix.correction() == kDefaultMaxCorrection);
 
 	CHECK(fix.corrected_static_eval(fix.draw_score()) == fix.draw_score());
-	CHECK(fix.corrected_static_eval(100) == 100 + CorrectionHistory::kMaxCorrection);
+	CHECK(fix.corrected_static_eval(100) == 100 + kDefaultMaxCorrection);
 	CHECK(fix.corrected_static_eval(GameValues::Mate_Threshold - 10) == GameValues::Mate_Threshold - 1);
 	fix.saturate_correction(-1);
 	fix.saturate_correction(-1);
-	REQUIRE(fix.correction() == -CorrectionHistory::kMaxCorrection);
+	REQUIRE(fix.correction() == -kDefaultMaxCorrection);
 	CHECK(fix.corrected_static_eval(-(GameValues::Mate_Threshold - 10)) == -(GameValues::Mate_Threshold - 1));
 }
 
@@ -309,4 +332,70 @@ TEST_CASE("Correction history: an aborted frame writes nothing, a completed one 
 
 	CHECK_FALSE(run(/*abort=*/false));
 	CHECK(run(/*abort=*/true));
+}
+
+// ============================================================================
+// Arm 2: quiescence stand-pat, forced eval, sub-options
+// ============================================================================
+
+TEST_CASE("Correction history: quiescence's stand-pat reads the corrected eval; the TT keeps the raw one",
+          "[search][correction]")
+{
+	// The raw eval stands 30 cp short of beta and +64 cp of correction clears it, so the node cuts on its
+	// stand-pat. White's only capture, Nxe5, loses the knight, so the uncorrected node fails low.
+	const auto run = [](bool qsearch) {
+		AIPerlexTestFixture fix(kQuietFen);
+		fix.set_correction_history(true);
+		fix.set_correction_history_qsearch(qsearch);
+		fix.saturate_correction(+1);
+		const int raw = fix.static_eval();
+		const int beta = raw + 30;
+		const int score = fix.quiesce_node(beta - 1, beta, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/1);
+		const auto entry = fix.probe_tt(/*ply=*/1);
+		REQUIRE(entry.has_value());
+		CHECK(entry->static_eval == raw);
+		// Quiescence reads the table and never writes it.
+		CHECK(fix.correction_entry() == CorrectionHistory::kLimit);
+		return score < beta ? -1 : score == beta ? 0 : +1;
+	};
+
+	CHECK(run(/*qsearch=*/true) == 0);
+	CHECK(run(/*qsearch=*/false) == -1);
+}
+
+TEST_CASE("Correction history: a forced eval reaches a PV frame no pruner evaluates", "[search][correction]")
+{
+	// Neither futility pruner runs at a PV node, so without a forced eval this frame never evaluates and
+	// its TT entry carries none; with one it stores the raw eval, the value the update gate then reads.
+	const auto stored_eval = [](bool force_eval) {
+		AIPerlexTestFixture fix(kQuietFen);
+		fix.set_correction_history(true);
+		fix.set_correction_history_force_eval(force_eval);
+		fix.arm_clock();
+		(void)fix.search_node(/*depth=*/1, /*ply=*/1);
+		const auto entry = fix.probe_tt(/*ply=*/1);
+		REQUIRE(entry.has_value());
+		REQUIRE(entry->phase == SearchPhase::MAIN);
+		return std::pair{static_cast<int>(entry->static_eval), fix.static_eval()};
+	};
+
+	const auto [forced, raw] = stored_eval(/*force_eval=*/true);
+	CHECK(forced == raw);
+	CHECK(stored_eval(/*force_eval=*/false).first == kNoStaticEval);
+}
+
+TEST_CASE("Correction history: the arm-2 options do nothing while CorrectionHistory is false", "[search][correction]")
+{
+	const auto nodes = [](bool arm2) {
+		AIPerlexTestFixture fix(kQuietFen);
+		if (arm2) {
+			fix.set_correction_history_qsearch(true);
+			fix.set_correction_history_force_eval(true);
+			fix.set_correction_history_grain(4);
+		}
+		(void)fix.search_to_depth(6);
+		return std::pair{fix.mainnodes(), fix.qnodes()};
+	};
+
+	CHECK(nodes(/*arm2=*/true) == nodes(/*arm2=*/false));
 }

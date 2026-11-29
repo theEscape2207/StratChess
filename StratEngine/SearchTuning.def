@@ -108,9 +108,17 @@ TUNING_FIELD(int,     frontier_futility_max_depth, 2,  1,     2,    true, "Front
 
 // Correction history (CorrectionHistory.h): reverse and frontier futility read the static eval plus a
 // per-thread correction, learnt online per pawn structure, of how far completed searches land from it.
-// Off is node-identical to a build without it. Ships only on a lab H1 crossing: the default then flips
-// to true and the flag stays as a runtime bool; otherwise the flag, class and call sites are deleted.
+// Off is node-identical to a build without it, whatever the three entries below hold. Ships only on a
+// lab pass: the defaults then take the passing values and the entries stay as runtime values. Arm 1
+// (this flag alone) did not pass; if arm 2 (all three below, grain 8) also fails, every entry, the class
+// and its call sites are deleted.
 TUNING_FLAG(correction_history_enabled, false, false, true, true, "CorrectionHistory", true)
+// correction = entry / grain: at most 1024 / grain cp, 64 at the default.
+TUNING_FIELD(int,     correction_history_grain, 16, 4,    64,   true, "CorrectionHistoryGrain", true)
+// Quiescence's stand-pat reads the corrected eval too; quiescence never updates the table.
+TUNING_FLAG(correction_history_qsearch, false, false, true, true, "CorrectionHistoryQsearch", true)
+// Every main-search frame not in check computes its eval, so deep and PV frames teach the table.
+TUNING_FLAG(correction_history_force_eval, false, false, true, true, "CorrectionHistoryForceEval", true)
 
 // Late move pruning at depth 2 and, behind its own flag, depth 3 (constants in AIPerplex.h).
 // LateMovePruning=false turns off both. The index is zero-based over legal moves: 8 makes the ninth

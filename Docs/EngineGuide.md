@@ -290,7 +290,8 @@ info string correction rfp|frontier reads D1/../D6plus nonzero D1/../D6plus sum 
   only through checks. It combines across threads by max, not sum.
 - `correction` prints only with `CorrectionHistory=true`, one line per consumer that read a corrected eval:
   `reads` counts frames whose reverse- or frontier-futility comparison read it, by depth (one per frame,
-  however many moves frontier tests), `nonzero` those whose correction was not 0, and `sum` / `sumsq`
+  however many moves frontier tests); `qsearch` (`CorrectionHistoryQsearch=true`) counts stand-pats by
+  quiescence level instead, `nonzero` those whose correction was not 0, and `sum` / `sumsq`
   the correction in cp and its square, for the read-weighted mean and spread. `Compare-SearchProfile.ps1`
   does not parse it.
 

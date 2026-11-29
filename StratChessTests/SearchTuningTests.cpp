@@ -47,6 +47,7 @@ namespace {
 		int reverse_futility_margin;
 		int frontier_futility_margin;
 		int frontier_futility_max_depth;
+		int correction_history_grain;
 		int late_move_pruning_min_index;
 		int late_move_pruning_depth3_min_index;
 		int quiet_see_pruning_min_depth;
@@ -68,6 +69,8 @@ namespace {
 		bool reverse_futility_tt_refine_enabled;
 		bool frontier_futility_enabled;
 		bool correction_history_enabled;
+		bool correction_history_qsearch;
+		bool correction_history_force_eval;
 		bool late_move_pruning_enabled;
 		bool late_move_pruning_depth2_store_upper;
 		bool late_move_pruning_depth3_enabled;
@@ -112,6 +115,9 @@ namespace {
 	SAME_MEMBER(frontier_futility_margin)
 	SAME_MEMBER(frontier_futility_max_depth)
 	SAME_MEMBER(correction_history_enabled)
+	SAME_MEMBER(correction_history_grain)
+	SAME_MEMBER(correction_history_qsearch)
+	SAME_MEMBER(correction_history_force_eval)
 	SAME_MEMBER(late_move_pruning_enabled)
 	SAME_MEMBER(late_move_pruning_depth2_store_upper)
 	SAME_MEMBER(late_move_pruning_min_index)
@@ -721,6 +727,9 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name FrontierFutilityMargin type spin default 200 min 0 max 1000",
 	    "option name FrontierFutilityMaxDepth type spin default 2 min 1 max 2",
 	    "option name CorrectionHistory type check default false",
+	    "option name CorrectionHistoryGrain type spin default 16 min 4 max 64",
+	    "option name CorrectionHistoryQsearch type check default false",
+	    "option name CorrectionHistoryForceEval type check default false",
 	    "option name LateMovePruning type check default true",
 	    "option name LateMovePruningMinIndex type spin default 8 min 1 max 64",
 	    "option name LateMovePruningDepth2StoreUpper type check default true",

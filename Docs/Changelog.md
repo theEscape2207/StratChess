@@ -23,6 +23,20 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-29: Correction history arm 2 options, default off (#1011)
+
+### Added
+
+- Three options that act only while `CorrectionHistory` is true. `CorrectionHistoryQsearch` makes quiescence's
+  stand-pat read the corrected eval; every TT store keeps the raw one, and quiescence never updates the
+  table. `CorrectionHistoryForceEval` makes every main-search frame not in check compute its eval, so deep
+  and PV frames teach the table. `CorrectionHistoryGrain` (default 16, range 4-64) sets
+  correction = entry / grain, at most 1024 / grain cp. Arm 1 (the flag alone) moved few decisions:
+  its corrections averaged +3.5 cp, and 57% of reads were 0. Arm 2 is all three at grain 8. That grain
+  accepts a correction of up to 128 cp, which can prune a node by itself. The defaults reproduce arm 1,
+  and `CorrectionHistory=false` is node-identical to before.
+- A profile build's `info string correction` gains a `qsearch` line.
+
 ## 2026-11-29: Depth-dependent null-move reduction, default off (#1012)
 
 ### Added

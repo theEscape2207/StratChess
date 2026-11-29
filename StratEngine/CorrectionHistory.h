@@ -26,22 +26,24 @@ class CorrectionHistory {
 	static constexpr int32_t kLimit        = 1024;            // |entry| <= kLimit, the gravity bound
 	static constexpr int32_t kBonusMax     = 256;             // one update moves at most a quarter of the range
 	static constexpr int32_t kBonusDivisor = 8;               // a 100 cp residual at depth 3 is a bonus of 37
-	static constexpr int32_t kGrain        = 16;              // correction = entry / kGrain, truncated
-	static constexpr int     kMaxCorrection = kLimit / kGrain; // 64 cp
 	// clang-format on
-	// At the shipped margins ±64 cp is below the smallest margin it shifts (reverse futility's 100 cp at
-	// depth 1), so a correction can tip a decision near the margin but cannot by itself prune a node whose
-	// raw eval sits a full margin away. entry * |bonus| <= 1024 * 256 fits int32_t.
+	// The grain is SearchTuning's correction_history_grain: correction = entry / grain, truncated, so at
+	// most kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it shifts
+	// (reverse futility's 100 cp at depth 1); at 8 (128 cp) it can prune a node by itself.
+	// entry * |bonus| <= 1024 * 256 fits int32_t.
 	static constexpr std::size_t kSlots = std::size_t{1} << kSlotBits;
 	static_assert(kLimit <= INT16_MAX && kBonusMax <= kLimit);
 
-	// Centipawns to add to the side-to-move-relative static eval; |result| <= kMaxCorrection.
-	int correction(eColor side, BITBOARD white_pawns, BITBOARD black_pawns) const noexcept
+	static constexpr int max_correction(int grain) noexcept { return kLimit / grain; }
+
+	// Centipawns to add to the side-to-move-relative static eval; |result| <= max_correction(grain).
+	int correction(eColor side, BITBOARD white_pawns, BITBOARD black_pawns, int grain) const noexcept
 	{
-		return table_[side][slot(white_pawns, black_pawns)] / kGrain;
+		assert(grain >= 1);
+		return table_[side][slot(white_pawns, black_pawns)] / grain;
 	}
 
-	// The stored entry, |entry| <= kLimit; correction() is it divided by kGrain.
+	// The stored entry, |entry| <= kLimit; correction() is it divided by the grain.
 	int entry(eColor side, BITBOARD white_pawns, BITBOARD black_pawns) const noexcept
 	{
 		return table_[side][slot(white_pawns, black_pawns)];

@@ -190,8 +190,8 @@ pass at the game cap without a crossing does not flip the default under this des
 default flips to true and the flag stays as a runtime bool.
 
 **Amended after arm 1 (owner, 2026-11-29).** Arm 1 missed H1 (Arm 1 result), and the code stays for
-arm 2 instead of being deleted. If arm 2 also misses H1, the flag, its sub-options, the class and the
-call sites are deleted.
+arm 2 instead of being deleted. If arm 2 also fails its ship rule (E5), the flag, its sub-options, the
+class and the call sites are deleted.
 
 ## Arm 1 result
 
@@ -267,11 +267,14 @@ binary carries both sides and `CorrectionHistory=false` stays node-identical to 
 - Screen, descriptive, before the lab (owner's go): `Run-Bench.ps1` nps flag-on against flag-off, and
   the profile table summary extended with a quiescence consumer. Expect the non-zero share and the
   spread to rise well above arm 1's (43%, sd 8.5 cp). If they do not, report that before using lab time.
-- Lab SPRT [0, 3], cap 26,568 games, `Threads=1`, on the arm-2 revision against itself:
+- Lab: a **Night** batch (owner, 2026-11-29: CI is idle overnight), fixed 36,000 games, `-f games=36000
+  -f shards=20`, ±2.60, `Threads=1`, on the arm-2 revision against itself:
   `candidate_uci_options="CorrectionHistory=true CorrectionHistoryQsearch=true CorrectionHistoryForceEval=true CorrectionHistoryGrain=8"`,
-  `reference_uci_options="CorrectionHistory=false"`. Verdict to `Measurements/ci-per-change.md`.
-- **Ship rule:** on H1, the four candidate values become the defaults and the options stay as runtime
-  values. Otherwise D7's amended rule deletes everything. An H1 ships the combination: which part earned
+  `reference_uci_options="CorrectionHistory=false"`. Dispatched from the PR branch (`--ref`) before
+  merge. Verdict to `Measurements/ci-per-change.md`.
+- **Ship rule:** a fixed batch has no SPRT, so it passes on Elo − err > 0, the rule the owner set for
+  earlier fixed batches (#944). On a pass, the four candidate values become the defaults and the
+  options stay as runtime values. Otherwise D7's amended rule deletes everything. An H1 ships the combination: which part earned
   it is not attributed, unless the bench cost argues for dropping one.
 
 ## Assumptions I cannot verify from the code
