@@ -54,8 +54,13 @@ repeats the aborted-frame tripwire; change both together.
   is load-bearing, because an unwinding `Search()` would otherwise clear the fresh arm. A `Stop()` made
   after it returns is never lost, even before `Search()` initialises. `IsSearching()` turns false
   when `Search()` returns, before `on_done` runs, so a client that sends `position` the instant it reads
-  `bestmove` is accepted. `on_done` must not call `StartAsync`, `Wait`, `StopAndWait`, `SetHash`,
-  `SetThreads`, `SetTuning`, `StartNewGame` or destroy the service (Debug-asserted). Those methods
+  `bestmove` is accepted. An `infinite` launch that ends on its own (explicit depth, proven mate, the
+  depth cap, no legal move) holds `on_done` until `Stop()`, because UCI forbids `bestmove` before
+  `stop`; `IsSearching()` is already false during the hold, and `Wait()` returns only after a
+  `Stop()`. Every `StopAndWait()` caller (`stop`, `quit`, `go`, `ucinewgame`, `perft`, destruction)
+  releases it, so `bestmove` still goes out once. `on_done` must not call `StartAsync`, `Wait`,
+  `StopAndWait`, `SetHash`, `SetThreads`, `SetTuning`, `StartNewGame` or destroy the service
+  (Debug-asserted). Those methods
   come from one controlling thread; only `Stop()` and `IsSearching()` are callable from any thread.
 - **At `SetMultiPV(N > 1)` one iteration is the whole ranked set.** Each depth runs
   `min(N, legal root moves)` full root searches, rank k excluding ranks 1..k-1, then sorts the set

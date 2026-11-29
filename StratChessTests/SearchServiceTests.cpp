@@ -303,6 +303,34 @@ TEST_CASE("AIPerplex StartAsync: a Stop() before the search initialises is not l
 	CHECK_FALSE(ai.IsSearching());
 }
 
+TEST_CASE("AIPerplex StartAsync: an infinite launch that ends on its own holds on_done until Stop()",
+          "[search][service_api]")
+{
+	// UCI forbids bestmove after 'go infinite' until 'stop', however the search ended. A hold
+	// that is never released hangs every later join, so the deadline exits rather than asserting.
+	const Board board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+	std::promise<void> done;
+	std::future<void> finished = done.get_future();
+	AIPerplex ai(AIPerplexConfig{.hash_mb = 1, .verbose_logging = false});
+
+	SearchLimits limits = SearchLimits::infinite_search();
+	limits.depth = 1;
+	ai.StartAsync(board, limits, {}, [&](const SearchResult&) { done.set_value(); });
+
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+	while (ai.IsSearching() && std::chrono::steady_clock::now() < deadline)
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	REQUIRE_FALSE(ai.IsSearching());
+	CHECK(finished.wait_for(std::chrono::milliseconds(200)) == std::future_status::timeout);
+
+	ai.Stop();
+	if (finished.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+		std::fputs("FAILED: Stop() did not release a held infinite launch\n", stderr);
+		std::_Exit(1);
+	}
+	ai.Wait();
+}
+
 TEST_CASE("AIPerplex StartAsync: the launch searches a copy of the root, not the caller's board",
           "[search][service_api]")
 {

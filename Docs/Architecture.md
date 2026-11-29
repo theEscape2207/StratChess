@@ -205,6 +205,9 @@ sequenceDiagram
     M->>H: Stop and join
     M->>M: Aggregate counters and build result
     M->>A: Finish search lifecycle
+    opt infinite and no Stop() yet
+        M->>M: Hold until Stop()
+    end
     M->>W: on_done(result) emits bestmove
 ```
 

@@ -25,6 +25,7 @@ void AIPerplex::arm_search_launch() noexcept
 {
 	const std::lock_guard<std::mutex> lock(stop_mutex_);
 	stop_pending_ = false;
+	release_requested_ = false;
 	search_launch_active_ = true;
 }
 
@@ -34,7 +35,9 @@ void AIPerplex::Stop() noexcept
 		const std::lock_guard<std::mutex> lock(stop_mutex_);
 		if (search_launch_active_)
 			stop_pending_ = true;
+		release_requested_ = true;
 	}
+	release_cv_.notify_all();
 	control_.Stop();
 }
 
@@ -43,6 +46,12 @@ void AIPerplex::finish_search_launch() noexcept
 	const std::lock_guard<std::mutex> lock(stop_mutex_);
 	search_launch_active_ = false;
 	stop_pending_ = false;
+}
+
+void AIPerplex::await_release() noexcept
+{
+	std::unique_lock<std::mutex> lock(stop_mutex_);
+	release_cv_.wait(lock, [this] { return release_requested_; });
 }
 
 bool AIPerplex::IsSearching() const noexcept
@@ -67,6 +76,9 @@ void AIPerplex::StartAsync(const Board& root, const SearchLimits& limits, Iterat
 #endif
 			    // No catch: an exception escaping Search() terminates, as a lost bestmove would be worse.
 			    const SearchResult result = Search(root_copy, limits, std::move(observer));
+			    // After the search, not inside it: one hold covers every way it can end on its own.
+			    if (limits.infinite)
+				    await_release();
 			    // Search() has returned, so IsSearching() is already false here: a client reading the
 			    // bestmove that on_done sends can issue its next position at once.
 			    if (on_done) {

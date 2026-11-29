@@ -14,6 +14,7 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -54,7 +55,8 @@ struct IterationInfo {
 };
 
 using IterationObserver = std::function<void(const IterationInfo&)>;
-// Receives the finished search on the launch thread, after IsSearching() has turned false. It must
+// Receives the finished search on the launch thread, after IsSearching() has turned false; for an
+// `infinite` launch, only once Stop() has also been called. It must
 // not call StartAsync, Wait, StopAndWait, SetHash, SetThreads, SetTuning or StartNewGame, or destroy the service
 // (Debug-asserted): a join from the launch thread throws, and the rest race the controlling thread.
 using CompletionHandler = std::function<void(const SearchResult&)>;
@@ -178,6 +180,8 @@ class AIPerplex final {
 	// Runs Search() on a launch thread owned by this service and returns at once. Stops and joins
 	// any previous launch first; the root is copied, so the caller's board may change afterwards.
 	// A Stop() made after this returns stops the launched search, even before it initialises.
+	// An `infinite` launch that ends on its own (depth, mate, no legal move) holds on_done until
+	// Stop(), because UCI forbids bestmove before 'stop'; Wait() on it returns only after a Stop().
 	void StartAsync(const Board& root, const SearchLimits& limits, IterationObserver observer,
 	                CompletionHandler on_done);
 	void StopAndWait(); // Stop(), then join the launch thread
@@ -334,6 +338,8 @@ class AIPerplex final {
 	// Stop() arriving before Search() initialises is kept rather than reset.
 	void arm_search_launch() noexcept;
 	void finish_search_launch() noexcept;
+	// Blocks the launch thread until Stop() has been called since arm_search_launch().
+	void await_release() noexcept;
 
 	// Set on the launch thread while on_done runs; the entry points on_done must not call assert it
 	// is clear. Per thread, not per service, so it also flags a call into any other service.
@@ -348,6 +354,10 @@ class AIPerplex final {
 	mutable std::mutex stop_mutex_;
 	bool search_launch_active_{false};
 	bool stop_pending_{false};
+	// Unlike stop_pending_, survives finish_search_launch(): an infinite launch's hold reads it after
+	// Search() has returned. Armed with the launch; set by every Stop().
+	bool release_requested_{false};
+	std::condition_variable release_cv_;
 	uint64_t game_generation_{0};
 
 	// The side to move at the root of the CURRENT search. Written in Search() before any helper

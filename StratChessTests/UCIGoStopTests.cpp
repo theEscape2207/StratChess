@@ -2,6 +2,7 @@
 // Shared infrastructure is in UCITestFixture.h; session/administrative commands are in UCITests.cpp.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "UCITestFixture.h"
 #include "Board.h"
 
@@ -11,6 +12,7 @@
 #include <memory>
 #include <regex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -24,12 +26,7 @@ TEST_CASE("cmd_go: immediate stop cannot be lost before Search arms", "[uci][imm
 		fix.dispatch("stop"); // immediate: may arrive before Search arms its control
 	});
 
-	int bestmove_count = 0;
-	for (const std::string& line : split_lines(stopped_output)) {
-		if (line.starts_with("bestmove "))
-			++bestmove_count;
-	}
-	REQUIRE(bestmove_count == 1);
+	REQUIRE(count_bestmoves(stopped_output) == 1);
 
 	// A pending stop from the just-finished search must not poison the next
 	// command. This search has no stop command and must complete its fixed depth.
@@ -193,4 +190,93 @@ TEST_CASE("UciWriter: perft stops a running search before writing its divide tra
 	CHECK(divide_block[divide_block.size() - 2].empty());
 	CHECK(divide_block.back() == "Total nodes: " + std::to_string(total));
 	CHECK(total == 400);
+}
+
+// ---------------------------------------------------------------------------
+// go infinite: bestmove waits for stop even when the search ends on its own.
+// ---------------------------------------------------------------------------
+
+namespace {
+	// Polls rather than sleeping blind: IsSearching() clears when Search() returns, which is where
+	// the hold begins.
+	bool wait_until_search_returns(const UciHandlerTestFixture& fix, std::chrono::milliseconds timeout)
+	{
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		while (fix.is_searching()) {
+			if (std::chrono::steady_clock::now() >= deadline)
+				return false;
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+		return true;
+	}
+
+	// The search has returned without a stop; a bestmove arriving within the grace period is the bug.
+	void require_held(const UciHandlerTestFixture& fix)
+	{
+		REQUIRE(wait_until_search_returns(fix, std::chrono::seconds(10)));
+		REQUIRE_FALSE(fix.wait_for_output("bestmove", std::chrono::milliseconds(200)));
+	}
+} // namespace
+
+TEST_CASE("cmd_go: a go infinite that ends on its own holds bestmove until stop", "[uci][infinite_hold]")
+{
+	const auto [position, go, expected] = GENERATE(Catch::Generators::table<const char*, const char*, const char*>({
+	    {"position startpos", "go infinite depth 1", "bestmove "},                       // explicit depth
+	    {"position fen 7k/5Q2/6K1/8/8/8/8/8 w - - 0 1", "go infinite", "bestmove "},     // mate stop
+	    {"position fen 7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", "go infinite", "bestmove 0000"}, // no legal move
+	}));
+	INFO(position << " / " << go);
+	UciHandlerTestFixture fix;
+	fix.position(position);
+	fix.dispatch(go);
+	require_held(fix);
+
+	fix.dispatch("stop");
+	const std::string output = fix.output();
+	CHECK(count_bestmoves(output) == 1);
+	CHECK(output.find(expected) != std::string::npos);
+}
+
+TEST_CASE("cmd_go: every command that ends a search releases a held bestmove exactly once", "[uci][infinite_hold]")
+{
+	UciHandlerTestFixture fix;
+	fix.position("position startpos");
+	fix.dispatch("go infinite depth 1");
+	require_held(fix);
+
+	SECTION("a new go")
+	{
+		fix.dispatch("go depth 1");
+		fix.join_search();
+		CHECK(count_bestmoves(fix.output()) == 2);
+	}
+	SECTION("ucinewgame")
+	{
+		fix.ucinewgame();
+		CHECK(count_bestmoves(fix.output()) == 1);
+	}
+	SECTION("perft")
+	{
+		fix.perft("perft 1");
+		CHECK(count_bestmoves(fix.output()) == 1);
+	}
+	SECTION("quit")
+	{
+		CHECK_FALSE(fix.dispatch("quit"));
+		CHECK(count_bestmoves(fix.output()) == 1);
+	}
+}
+
+TEST_CASE("UciWriter: destroying the handler releases a held bestmove exactly once", "[uci][infinite_hold][writer]")
+{
+	auto [writer, sink] = make_capture_writer();
+	auto fixture =
+	    std::make_unique<UciHandlerTestFixture>(UciHandlerTestFixture::small_hash_config(), std::move(writer));
+	fixture->position("position startpos");
+	fixture->dispatch("go infinite depth 1");
+	REQUIRE(wait_until_search_returns(*fixture, std::chrono::seconds(10)));
+	REQUIRE_FALSE(sink->wait_for("bestmove", std::chrono::milliseconds(200)));
+
+	fixture.reset();
+	CHECK(count_bestmoves(sink->str()) == 1);
 }
