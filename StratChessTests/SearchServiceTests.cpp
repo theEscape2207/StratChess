@@ -306,7 +306,7 @@ TEST_CASE("AIPerplex StartAsync: a Stop() before the search initialises is not l
 TEST_CASE("AIPerplex StartAsync: an infinite launch that ends on its own holds on_done until Stop()",
           "[search][service_api]")
 {
-	// UCI forbids bestmove after 'go infinite' until 'stop', however the search ended (#991). A hold
+	// UCI forbids bestmove after 'go infinite' until 'stop', however the search ended. A hold
 	// that is never released hangs every later join, so the deadline exits rather than asserting.
 	const Board board("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 	std::promise<void> done;

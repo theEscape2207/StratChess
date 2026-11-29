@@ -439,3 +439,13 @@ inline std::string extract_bestmove(const std::string& output)
 	}
 	return {};
 }
+
+// How many bestmove lines the output carries; UCI allows exactly one per go.
+inline int count_bestmoves(const std::string& output)
+{
+	int count = 0;
+	for (const std::string& line : split_lines(output))
+		if (line.starts_with("bestmove "))
+			++count;
+	return count;
+}

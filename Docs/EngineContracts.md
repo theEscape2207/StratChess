@@ -58,8 +58,9 @@ repeats the aborted-frame tripwire; change both together.
   depth cap, no legal move) holds `on_done` until `Stop()`, because UCI forbids `bestmove` before
   `stop`; `IsSearching()` is already false during the hold, and `Wait()` returns only after a
   `Stop()`. Every `StopAndWait()` caller (`stop`, `quit`, `go`, `ucinewgame`, `perft`, destruction)
-  releases it, so `bestmove` still goes out once. `on_done` must not call `StartAsync`, `Wait`, `StopAndWait`, `SetHash`,
-  `SetThreads`, `SetTuning`, `StartNewGame` or destroy the service (Debug-asserted). Those methods
+  releases it, so `bestmove` still goes out once. `on_done` must not call `StartAsync`, `Wait`,
+  `StopAndWait`, `SetHash`, `SetThreads`, `SetTuning`, `StartNewGame` or destroy the service
+  (Debug-asserted). Those methods
   come from one controlling thread; only `Stop()` and `IsSearching()` are callable from any thread.
 - **At `SetMultiPV(N > 1)` one iteration is the whole ranked set.** Each depth runs
   `min(N, legal root moves)` full root searches, rank k excluding ranks 1..k-1, then sorts the set

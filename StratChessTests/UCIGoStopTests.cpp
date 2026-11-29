@@ -26,12 +26,7 @@ TEST_CASE("cmd_go: immediate stop cannot be lost before Search arms", "[uci][imm
 		fix.dispatch("stop"); // immediate: may arrive before Search arms its control
 	});
 
-	int bestmove_count = 0;
-	for (const std::string& line : split_lines(stopped_output)) {
-		if (line.starts_with("bestmove "))
-			++bestmove_count;
-	}
-	REQUIRE(bestmove_count == 1);
+	REQUIRE(count_bestmoves(stopped_output) == 1);
 
 	// A pending stop from the just-finished search must not poison the next
 	// command. This search has no stop command and must complete its fixed depth.
@@ -198,7 +193,7 @@ TEST_CASE("UciWriter: perft stops a running search before writing its divide tra
 }
 
 // ---------------------------------------------------------------------------
-// go infinite: bestmove waits for stop even when the search ends on its own (#991).
+// go infinite: bestmove waits for stop even when the search ends on its own.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -213,15 +208,6 @@ namespace {
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
 		return true;
-	}
-
-	int count_bestmoves(const std::string& output)
-	{
-		int count = 0;
-		for (const std::string& line : split_lines(output))
-			if (line.starts_with("bestmove "))
-				++count;
-		return count;
 	}
 
 	// The search has returned without a stop; a bestmove arriving within the grace period is the bug.
