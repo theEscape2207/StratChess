@@ -41,6 +41,12 @@ class CorrectionHistory {
 		return table_[side][slot(white_pawns, black_pawns)] / kGrain;
 	}
 
+	// The stored entry, |entry| <= kLimit; correction() is it divided by kGrain.
+	int entry(eColor side, BITBOARD white_pawns, BITBOARD black_pawns) const noexcept
+	{
+		return table_[side][slot(white_pawns, black_pawns)];
+	}
+
 	// residual is best_value minus the CORRECTED eval, not the raw one. Fed the raw error, gravity's fixed
 	// point E[delta - entry * |delta| / L] = 0 sits at L * E[d] / E|d|: a signal-to-noise ratio of the
 	// bonuses, not the bias's size, which saturates once every sample shares a sign. Fed the residual it

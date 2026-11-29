@@ -265,6 +265,25 @@ class AIPerlexTestFixture {
 		return tally;
 	}
 
+	// --- Correction history pokes ---
+	void set_correction_history(bool enabled) const { ai->tuning_.correction_history_enabled = enabled; }
+	CorrectionHistory& correction_history() const { return *ai->td_.correction_history; }
+	// The fixture board's pawns and side to move: the slot its own frames read and write.
+	int correction_entry() const
+	{
+		const auto boards = board_.GetBitBoards();
+		return correction_history().entry(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
+		                                  boards[ePiece::BLACK_PAWN]);
+	}
+	// Drives the fixture board's own slot to its +kLimit / -kLimit bound, a correction of +-64 cp.
+	void saturate_correction(int sign) const
+	{
+		const auto boards = board_.GetBitBoards();
+		for (int i = 0; i < 64; ++i)
+			correction_history().update(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
+			                            boards[ePiece::BLACK_PAWN], sign * 100'000, 8);
+	}
+
 	// --- Aspiration window pokes ---
 	void set_aspiration(bool enabled) const { ai->tuning_.aspiration_enabled = enabled; }
 	void set_aspiration_initial_delta(int delta) const { ai->tuning_.aspiration_initial_delta = delta; }
