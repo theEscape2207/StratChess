@@ -236,6 +236,12 @@ class AIPerplex final {
 	int draw_score_for(eColor side_to_move) const noexcept;
 	// The static_eval a TT store carries: the frame's evaluation if it has one, else kNoStaticEval.
 	int16_t storable_static_eval(const ThreadData& td, bool eval_known, int eval) const noexcept;
+	// Whether eval is what Evaluate()'s dead-draw early-out returns. A real eval equal to the draw score
+	// reads the same, which only costs it a TT eval and its correction.
+	bool is_dead_draw_eval(const ThreadData& td, int eval) const noexcept;
+	// raw_eval plus td's correction history at td.board, the eval reverse and frontier futility read while
+	// correction_history_enabled. Never stored: the TT keeps the raw eval.
+	int corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept;
 	// Hands the evaluator the drawn value for each side to move. Search() is the only production
 	// caller and calls it before any helper thread exists, which is the whole of the argument that
 	// Evaluator stays safe to share unsynchronized — see the contract in Eval.h.

@@ -23,6 +23,21 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-29: Correction history, default off (#1011)
+
+### Added
+
+- `CorrectionHistory` (default false): a per-thread table, keyed on side to move and pawn structure,
+  learns how far completed main searches land from the static eval and adds that correction (at most
+  ±64 cp) to the eval reverse futility and frontier futility read. One corrected value is cached per
+  frame, so frontier's skip test and its fail-low floor agree. The table learns at completed frames
+  whose eval was already known, against the corrected eval, with a sign gate on the bound; it never
+  forces an `Evaluate()`, never stores a corrected eval in the TT, and clears per game and on a tuning
+  change. Off is node-identical. It ships only on a lab H1 crossing, which is not yet run.
+- `Run-Bench.ps1 -UciOption` and `Compare-SearchProfile.ps1 -BeforeUciOption/-AfterUciOption` send
+  search-tuning options before each search, refusing a run whose option the engine does not echo as
+  accepted, so a screen can run a default-off arm. A profile build prints `info string correction`.
+
 ## 2026-11-29: go infinite holds bestmove until stop (#991)
 
 ### Fixed

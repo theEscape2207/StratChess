@@ -101,6 +101,12 @@ TUNING_FIELD(int,     frontier_futility_margin,  200,  0,     1000, true, "Front
 // reduces nearly every candidate there.
 TUNING_FIELD(int,     frontier_futility_max_depth, 2,  1,     2,    true, "FrontierFutilityMaxDepth", true)
 
+// Correction history (CorrectionHistory.h): reverse and frontier futility read the static eval plus a
+// per-thread correction, learnt online per pawn structure, of how far completed searches land from it.
+// Off is node-identical to a build without it. Ships only on a lab H1 crossing: the default then flips
+// to true and the flag stays as a runtime bool; otherwise the flag, class and call sites are deleted.
+TUNING_FLAG(correction_history_enabled, false, false, true, true, "CorrectionHistory", true)
+
 // Late move pruning at depth 2 and, behind its own flag, depth 3 (constants in AIPerplex.h).
 // LateMovePruning=false turns off both. The index is zero-based over legal moves: 8 makes the ninth
 // skippable. At least 1, so the first legal move is always
