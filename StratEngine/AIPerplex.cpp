@@ -345,6 +345,31 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		return static_eval;
 	};
 
+	// The eval reverse and frontier futility read: node_eval() plus this thread's correction history
+	// while correction_history_enabled, else node_eval() itself. Computed once and cached for the frame,
+	// and the cache is load-bearing: descendants with the same pawns and side to move write the same
+	// slot during the move loop, so a recomputed value could differ between frontier's skip test and its
+	// fail-low floor, and the floor could then exceed the alpha it skipped under. static_eval stays raw
+	// for the TT (storable_static_eval()). Same board rule as node_eval().
+	int corrected_eval = 0;
+	bool corrected_eval_known = false;
+	const auto pruning_eval = [&] {
+		if (!tuning_.correction_history_enabled)
+			return node_eval();
+		if (!corrected_eval_known) {
+			corrected_eval = corrected_static_eval(td, node_eval());
+			corrected_eval_known = true;
+		}
+		return corrected_eval;
+	};
+	// Search profile: one read per frame and consumer, at its pruning comparison only.
+	bool frontier_read_recorded = false;
+	const auto record_correction_read = [&](CorrectionStats::Consumer consumer) {
+		if constexpr (kSearchProfileCompiled)
+			if (tuning_.correction_history_enabled)
+				td.telemetry.correction.record_read(consumer, depth, corrected_eval - static_eval);
+	};
+
 	// Reverse futility pruning. A shallow non-PV node whose static evaluation already stands
 	// a margin above beta is reported as a fail-high without being searched. A node the transposition
 	// table already resolved never reaches here, and in_check is available by now. The eligibility test
@@ -365,7 +390,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		// Any stored depth: an entry as deep as the pre-IIR depth that clears the margin has already cut
 		// off above, so refining entries are shallower -- or, after IIR, at the reduced depth. Read here,
 		// not in the probe, so a node that never reaches reverse futility pays nothing for it.
-		int rfp_eval = node_eval();
+		int rfp_eval = pruning_eval();
+		record_correction_read(CorrectionStats::ReverseFutility);
 		if (tuning_.reverse_futility_tt_refine_enabled && tt_refines_reverse_futility(tt_entry))
 			rfp_eval = std::max(rfp_eval, static_cast<int>(tt_entry->value));
 		if (rfp_eval - tuning_.reverse_futility_margin * depth >= beta) {
@@ -532,6 +558,15 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	const bool frontier_node = frontier_futility_eligible(depth, alpha, is_pv_node, in_check, is_exclusion_frame);
 	const int frontier_margin = tuning_.frontier_futility_margin + kFrontierFutilityMarginPerPly * (depth - 1);
 	bool frontier_skipped = false;
+	const auto frontier_eval = [&] {
+		const int eval = pruning_eval();
+		if constexpr (kSearchProfileCompiled)
+			if (!frontier_read_recorded) {
+				record_correction_read(CorrectionStats::FrontierFutility);
+				frontier_read_recorded = true;
+			}
+		return eval;
+	};
 
 	// Late move pruning: at a depth-2 null-window node, or depth 3 behind its flag, a late quiet move is
 	// skipped outright. Depth is read after IIR's decrement, so a no-hash depth-4 frame searched at 3 counts.
@@ -610,7 +645,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		const bool frontier_candidate = frontier_node && legal_moves_searched >= 1 && !MoveHelper::IsCapture(move) &&
 		                                !MoveHelper::IsPromote(move) && move != td.killers[ply][0] &&
 		                                move != td.killers[ply][1] && move != hash_move &&
-		                                node_eval() + frontier_margin <= alpha &&
+		                                frontier_eval() + frontier_margin <= alpha &&
 		                                !(depth >= 2 && pawn_push_to_seventh(td.board, move, side));
 
 		// The pre-move half of the late-move guards. legal_moves_searched is the index this move takes
@@ -852,7 +887,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// Still <= alpha, so the bound stays UPPER. Like null move's stored bound it comes from a
 	// selective search and is not reproducible: a skipped move may later be a killer and searched.
 	if (frontier_skipped) {
-		const int frontier_floor = static_eval + frontier_margin;
+		const int frontier_floor = pruning_eval() + frontier_margin;
 		if constexpr (kSearchProfileCompiled)
 			if (frontier_floor > best_value)
 				td.telemetry.pruning.floor_binds++;
@@ -948,6 +983,20 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		node_type = is_pv_node ? NodeType::PV_NODE : NodeType::ALL_NODE;
 	}
 
+	// Correction history learns here, beside the common store, so it inherits the per-move abort guard
+	// and the exclusion test (correction_update_allowed()). An updating frame whose consumers never read
+	// the corrected eval computes it now, on the restored board.
+	if (tuning_.correction_history_enabled && static_eval_known) {
+		const int frame_corrected_eval = pruning_eval();
+		if (correction_update_allowed(tuning_.correction_history_enabled, static_eval_known,
+		                              static_eval == draw_score(td), in_check, any_exclusion, bound, best_move,
+		                              best_value, frame_corrected_eval)) {
+			const auto boards = td.board.GetBitBoards();
+			td.correction_history->update(side, boards[ePiece::WHITE_PAWN], boards[ePiece::BLACK_PAWN],
+			                              best_value - frame_corrected_eval, depth);
+		}
+	}
+
 	// Suppressed under exclusion, the mirror of the skipped probe: this result describes a
 	// search that was denied one legal move, and storing it under the position's own key
 	// would cache a partial move set as if it were the whole. A multi-PV rank after the first is
@@ -987,6 +1036,18 @@ int16_t AIPerplex::storable_static_eval(const ThreadData& td, bool eval_known, i
 	if (!eval_known || eval == draw_score(td))
 		return kNoStaticEval;
 	return static_cast<int16_t>(eval);
+}
+
+// A dead-draw eval (equal to draw_score(), as storable_static_eval() tests) is a settled result, not an
+// estimate, so it takes no correction. The clamp keeps a corrected eval out of mate range.
+int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept
+{
+	if (raw_eval == draw_score(td))
+		return raw_eval;
+	const auto boards = td.board.GetBitBoards();
+	const int correction = td.correction_history->correction(td.board.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
+	                                                         boards[ePiece::BLACK_PAWN]);
+	return std::clamp(raw_eval + correction, -(GameValues::Mate_Threshold - 1), GameValues::Mate_Threshold - 1);
 }
 
 int AIPerplex::adjust_score_for_game_state(ThreadData& td, bool move_found, int ply, int score)

@@ -1,5 +1,6 @@
 #pragma once
 #include "Board.h"
+#include "CorrectionHistory.h"
 #include "PVTable.h"
 #include "MoveHelper.h"
 #include "PawnCache.h"
@@ -100,6 +101,11 @@ struct ThreadData {
 	// function of its key, so a stale one cannot exist (PawnCache.h).
 	std::unique_ptr<PawnCache> pawn_cache = std::make_unique<PawnCache>();
 
+	// This thread's correction history (CorrectionHistory.h), read and written only while
+	// correction_history_enabled. On the heap like pawn_cache. Unlike it, cleared per game and on
+	// SetTuning(): its entries are search bounds, not pure functions of their key.
+	std::unique_ptr<CorrectionHistory> correction_history = std::make_unique<CorrectionHistory>();
+
 	// --- Cold tail: singular exclusion and telemetry ---
 	// Deliberately LAST. Everything above is touched on the hot path; these are not, and
 	// inserting them higher shifts the offsets of the members that are.
@@ -184,6 +190,7 @@ struct ThreadData {
 		clear_history();
 		clear_continuation_history();
 		clear_continuation_keys();
+		correction_history->clear();
 	}
 
 	void store_killer(int ply, const Move& move) noexcept

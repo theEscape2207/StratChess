@@ -131,6 +131,10 @@ std::optional<SearchTuningSchema::TuningError> AIPerplex::SetTuning(const Search
 	if (tuning != tuning_) {
 		tuning_ = tuning;
 		(void)tt_->clear();
+		// Correction history learns search bounds the old pruning produced, the same reason the TT goes.
+		td_.correction_history->clear();
+		for (const auto& helper : helper_tds_)
+			helper->correction_history->clear();
 		// The table is empty, so the contempt context describing its contents is stale. Without
 		// this the next Search() would compare against a pair for entries that no longer exist and
 		// clear an already-empty table. This is also why a contempt MAGNITUDE change cannot reach
