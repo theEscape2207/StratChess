@@ -22,8 +22,8 @@
     difference:
       - 'treenodes', the node split. A build predating it emits none,
         the normal case for an old baseline.
-      - 'ordering', 'lmr', 'lmrhistory', 'nodetypes', 'nullmove', 'pruning' and
-        'qsearch', the STRAT_SEARCH_PROFILE lines. A profile build then
+      - 'ordering', 'lmr', 'lmrhistory', 'nodetypes', 'nullmove', 'pruning',
+        'qsearch' and 'correction', the STRAT_SEARCH_PROFILE lines. A profile build then
         compares against a default build of the same commit, which proves node
         identity only; the tests pin those lines' wording.
 
@@ -232,16 +232,16 @@ function ConvertTo-ComparableLines {
 }
 
 # 'info string' keys compared only when both builds emit them; see the help above.
-$OptionalInfoKeys = @('treenodes', 'ordering', 'lmr', 'lmrhistory', 'nodetypes', 'nullmove', 'pruning', 'qsearch')
+$OptionalInfoKeys = @('treenodes', 'ordering', 'lmr', 'lmrhistory', 'nodetypes', 'nullmove', 'pruning', 'qsearch', 'correction')
 
 # The 'info string' keys a STRAT_SEARCH_PROFILE build adds: the first word of every sink() line in a
-# SearchTelemetry.h struct compiled under kSearchProfileCompiled. Read from the header so a new
-# profile line cannot be missed here.
+# SearchTelemetry.h struct compiled under kSearchProfileCompiled, whether the line starts as a literal
+# or as std::string("key ..."). Read from the header so a new profile line cannot be missed here.
 function Get-ProfileInfoKeys {
     param([Parameter(Mandatory)][string]$HeaderText)
     foreach ($block in ($HeaderText -split '(?m)^struct ')) {
         if ($block -notmatch 'compiled = kSearchProfileCompiled;') { continue }
-        $keyMatches = [regex]::Matches($block, 'sink\("(\w+) ')
+        $keyMatches = [regex]::Matches($block, 'sink\((?:std::string\()?"(\w+) ')
         # A sink this pattern cannot read (a built string, a bare key) must not drop the struct silently.
         if ($keyMatches.Count -eq 0) { throw "no literal sink key in profile struct '$(($block -split '\s')[0])'" }
         foreach ($m in $keyMatches) { $m.Groups[1].Value }
@@ -446,7 +446,7 @@ if ($SelfTest) {
     $noLmr = @(Remove-InfoStringLines $profiled 'lmr')
     Assert-Case 'lmr removal keeps other keys' ($noLmr.Count -eq 8 -and (Test-HasInfoString $noLmr 'lmrx')) "got $($noLmr.Count)"
     $profileKeys = @(Get-ProfileInfoKeys (Get-Content -Raw (Join-Path (Split-Path $PSScriptRoot -Parent) 'StratEngine/SearchTelemetry.h')))
-    Assert-Case 'profile keys are read from SearchTelemetry.h' ('lmrhistory' -in $profileKeys -and 'qsearch' -in $profileKeys -and 'singular' -notin $profileKeys) "got $($profileKeys -join ', ')"
+    Assert-Case 'profile keys are read from SearchTelemetry.h' ('lmrhistory' -in $profileKeys -and 'qsearch' -in $profileKeys -and 'correction' -in $profileKeys -and 'singular' -notin $profileKeys) "got $($profileKeys -join ', ')"
     $missingKeys = @(@('treenodes') + $profileKeys | Where-Object { $_ -notin $OptionalInfoKeys })
     Assert-Case 'optional keys cover the profile lines' ($missingKeys.Count -eq 0) "missing: $($missingKeys -join ', ')"
     Assert-Case 'a default transcript has no profile line' (@($profileKeys | Where-Object { Test-HasInfoString (ConvertTo-ComparableLines $sampleOut) $_ }).Count -eq 0)
