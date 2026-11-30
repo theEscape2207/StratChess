@@ -129,7 +129,7 @@ on both arms, with `NullMoveEvalGate` the only resolved option difference.
 H1, or no decision with Elo − err > 0 on the full 26,568 games: a follow-up PR flips the default to
 true and the field stays as the runtime kill switch. H0 or a failed fallback: a follow-up PR deletes
 the field and the gate. A discarded run, or one whose comparison does not match, gives neither and
-leaves D4 pending. After merge this plan moves to `.claude/plans/in-progress/` until that follow-up.
+leaves D4 pending. After merge this plan stays in `.claude/plans/in-progress/` until that follow-up.
 
 ## Assumptions I cannot verify from the code
 

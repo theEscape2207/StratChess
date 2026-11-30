@@ -362,10 +362,10 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 		return corrected_eval;
 	};
-	// The null-move eval gate's read: pruning_eval()'s value without filling its cache. At depth 4 and above
-	// nothing reads pruning_eval() before the move loop, so the correction-history update after the loop is
-	// its first read; caching it at the gate would move that read before the loop and change what every
-	// gated frame teaches. Same board rule as node_eval().
+	// The null-move eval gate's read: pruning_eval()'s value without filling its cache. Above
+	// ReverseFutilityMaxDepth nothing reads pruning_eval() before the move loop, so the correction-history
+	// update after the loop is its first read; caching it at the gate would move that read before the loop
+	// and change what every gated frame teaches. Same board rule as node_eval().
 	const auto gate_eval = [&] {
 		if (!tuning_.correction_history_enabled || corrected_eval_known)
 			return pruning_eval();
