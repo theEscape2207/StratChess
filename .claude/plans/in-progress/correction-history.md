@@ -280,6 +280,21 @@ binary carries both sides and `CorrectionHistory=false` stays node-identical to 
   options stay as runtime values. Otherwise D7's amended rule deletes everything. A pass ships the combination: which part earned
   it is not attributed, unless the bench cost argues for dropping one.
 
+## Arm 2 result
+
+Run `46321659604`, `affb8ff5` against itself, the four E5 values against `CorrectionHistory=false`:
+**+58.55 ± 2.73 Elo**, 36,000 games, interval [+55.8, +61.3], 20 of 20 shards for the candidate. It
+passes E5's rule, so the four values became the defaults (one combination, not attributed).
+
+- Flag-off cost: PR #1023's −0.37% Slowdown did not survive `New-OrderedBuildPair.ps1`. A 60-round
+  `-Control` series on the ordered pair read **No slowdown**, +0.49% [+0.37%, +0.61%] against the
+  geomean of both baseline copies (A/A itself +1.64%). The equivalence run's "newly out of line"
+  `node_eval` was a renumbered lambda (`lambda_0` → `lambda_1`, same body, same four call sites),
+  so nothing needed a fix.
+- Flag on, `Run-Bench.ps1` depth 14, 3 runs per arm: nps −0.4% against flag-off; nodes −0.3% and wall
+  clock −4% against the merge base (middlegames −25% to −34% nodes, both endgames +84% and +102%).
+  The tree changes, so the nps figure is not a per-node cost.
+
 ## Assumptions I cannot verify from the code
 
 - **A1: the table learns pawn structure, not a common offset.** Volume is not the risk: every
@@ -356,13 +371,13 @@ Tier: search. Flag-off equivalence closes the default path; the lab closes the f
 
 ## Harvest
 
-| Decision / rationale | Lands in |
-|---|---|
-| Raw eval stays raw; correction applied after the read | `Docs/EngineContracts.md` → Search internals, beside the `storable_static_eval()` line |
-| One cached corrected value per frame (D1) | source comment at the accessor in `pvs()` |
-| Residual, not raw error, and its illustrative ~0.39 shrinkage (D4); the sign gate, UPPER capture rule and frame-only guarantee (D3) | source comments on `CorrectionHistory::update()` and `correction_update_allowed()` |
-| Constants and their ±64 cp bound (D5) | comment beside the constants |
-| Flag semantics, H1-crossing ship rule (D7 as amended) | comment on the `SearchTuning.def` entry |
-| Arm 1 verdict and why it moved little; arm 2 rationale (E1–E3) | `Measurements/` row detail; source comments at each arm-2 site |
-| `-UciOption` passthrough | each script's `-?` help |
-| Lab verdict | `Measurements/` ledger, headline in `Docs/Changelog.md` |
+| Decision / rationale | Lands in | Landed |
+|---|---|---|
+| Raw eval stays raw; correction applied after the read | `Docs/EngineContracts.md` → Search internals, beside the `storable_static_eval()` line | EngineContracts "With `CorrectionHistory` on, the static eval stays raw" |
+| One cached corrected value per frame (D1) | source comment at the accessor in `pvs()` | `pruning_eval` comment "Computed once and cached for the frame" |
+| Residual, not raw error, and its illustrative ~0.39 shrinkage (D4); the sign gate, UPPER capture rule and frame-only guarantee (D3) | source comments on `CorrectionHistory::update()` and `correction_update_allowed()` | both comments in `CorrectionHistory.h` |
+| Constants and their ±64 cp bound (D5) | comment beside the constants | `CorrectionHistory.h` grain comment (64 cp at 16, 128 at 8) |
+| Flag semantics, H1-crossing ship rule (D7 as amended) | comment on the `SearchTuning.def` entry | `SearchTuning.def` "Off is node-identical"; the ship rule retired with the pass |
+| Arm 1 verdict and why it moved little; arm 2 rationale (E1–E3) | `Measurements/` row detail; source comments at each arm-2 site | ci-per-change arm 1 and arm 2 details; `raw_eval` comment in `quiescence()`, forced-eval comment in `pvs()` |
+| `-UciOption` passthrough | each script's `-?` help | `Run-Bench.ps1` and `Compare-SearchProfile.ps1` help |
+| Lab verdict | `Measurements/` ledger, headline in `Docs/Changelog.md` | ci-per-change 2026-11-30 row; Changelog "Correction history on by default" |

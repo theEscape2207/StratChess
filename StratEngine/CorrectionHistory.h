@@ -52,7 +52,8 @@ class CorrectionHistory {
 	// bonuses, not the bias's size, which saturates once every sample shares a sign. Fed the residual it
 	// integrates towards the bias with feedback, still shrunk by the gravity term: at fixed depth, no
 	// clipping and no rounding, the correction settles near bias / (1 + grain * E|r| / L), about 0.39 of
-	// the bias at a mean |residual| of 100 cp. Depth weights, the bonus clip, truncation and pvs()'s
+	// the bias at grain 16 and a mean |residual| of 100 cp, 0.56 at grain 8. With stand-pat correction on,
+	// quiescence leaves carry the same slot's correction and the residual stops shrinking it. Depth weights, the bonus clip, truncation and pvs()'s
 	// per-frame cache all move that, so it is an illustration, not a forecast. depth is the frame's
 	// post-IIR depth, the one its TT entry claims.
 	void update(eColor side, BITBOARD white_pawns, BITBOARD black_pawns, int residual, int depth) noexcept

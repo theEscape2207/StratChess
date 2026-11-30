@@ -52,7 +52,7 @@ namespace {
 		}
 	};
 
-	// The default grain, at which a correction is at most 64 cp.
+	// The default grain, at which a correction is at most 128 cp.
 	const int kDefaultGrain = SearchTuning{}.correction_history_grain;
 	const int kDefaultMaxCorrection = CorrectionHistory::kLimit / kDefaultGrain;
 
@@ -67,7 +67,7 @@ namespace {
 // The table
 // ============================================================================
 
-TEST_CASE("Correction history: repeated maximal bonuses stay within the limit and the 64 cp cap",
+TEST_CASE("Correction history: repeated maximal bonuses stay within the limit and the default grain's cap",
           "[search][correction]")
 {
 	const auto table = std::make_unique<CorrectionHistory>();
@@ -82,7 +82,7 @@ TEST_CASE("Correction history: repeated maximal bonuses stay within the limit an
 		}
 		// Gravity reaches the bound rather than stopping short of it.
 		CHECK(table->entry(WHITE, wp, bp) == sign * CorrectionHistory::kLimit);
-		CHECK(table->correction(WHITE, wp, bp, kDefaultGrain) == sign * 64);
+		CHECK(table->correction(WHITE, wp, bp, kDefaultGrain) == sign * kDefaultMaxCorrection);
 	}
 	// Indexed by side to move: the other side's slot never moved.
 	CHECK(table->entry(BLACK, wp, bp) == 0);
@@ -218,7 +218,7 @@ TEST_CASE("Correction history gate: a capture or promotion best move refuses onl
 
 TEST_CASE("Correction history: a seeded correction moves reverse futility's comparison", "[search][correction]")
 {
-	// The raw eval stands 40 cp short of the depth-1 cut (eval - 100 >= beta); +64 cp of correction clears it.
+	// The raw eval stands 40 cp short of the depth-1 cut (eval - 100 >= beta); a saturated correction clears it.
 	AIPerlexTestFixture fix(kQuietFen);
 	fix.arm_clock();
 	fix.set_reverse_futility(true);
@@ -233,6 +233,7 @@ TEST_CASE("Correction history: a seeded correction moves reverse futility's comp
 	CHECK(fix.mainnodes() == 0); // cut before any move was searched
 	// Off, the same node with the same table searches.
 	AIPerlexTestFixture off(kQuietFen);
+	off.set_correction_history(false);
 	off.arm_clock();
 	off.set_reverse_futility(true);
 	off.set_reverse_futility_margin(100);
@@ -341,7 +342,7 @@ TEST_CASE("Correction history: an aborted frame writes nothing, a completed one 
 TEST_CASE("Correction history: quiescence's stand-pat reads the corrected eval; the TT keeps the raw one",
           "[search][correction]")
 {
-	// The raw eval stands 30 cp short of beta and +64 cp of correction clears it, so the node cuts on its
+	// The raw eval stands 30 cp short of beta and a saturated correction clears it, so the node cuts on its
 	// stand-pat. White's only capture, Nxe5, loses the knight, so the uncorrected node fails low.
 	const auto run = [](bool qsearch) {
 		AIPerlexTestFixture fix(kQuietFen);
@@ -409,11 +410,10 @@ TEST_CASE("Correction history: the sub-options do nothing while CorrectionHistor
 {
 	const auto nodes = [](bool sub_options) {
 		AIPerlexTestFixture fix(kQuietFen);
-		if (sub_options) {
-			fix.set_correction_history_qsearch(true);
-			fix.set_correction_history_force_eval(true);
-			fix.set_correction_history_grain(4);
-		}
+		fix.set_correction_history(false);
+		fix.set_correction_history_qsearch(sub_options);
+		fix.set_correction_history_force_eval(sub_options);
+		fix.set_correction_history_grain(sub_options ? 4 : 16);
 		(void)fix.search_to_depth(6);
 		return std::pair{fix.mainnodes(), fix.qnodes()};
 	};
