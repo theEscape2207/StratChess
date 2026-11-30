@@ -3,12 +3,9 @@
 //
 // Each case drives one non-PV null-window frame at depth 3 with an empty TT on a fresh fixture. Reverse
 // futility, frontier futility and CorrectionHistoryQsearch are off, so the gate is the frame's only eval
-// reader before its move loop. The nullmove counters exist only in profile builds, so an attempt shows as a
-// node count different from the same frame with null move off. R is pinned to 1 so the null child is a
-// depth-1 main-search node, counted even when it fails low at once; a quiescence child that stands pat
-// adds no node, and a failed attempt would be invisible. Neither that child (a null move just played) nor
-// the depth-2 move children (below null_move_min_depth) can try one of their own, so a node delta is this
-// frame's attempt. Flag-off node identity is Compare-SearchEquivalence's job.
+// reader before its move loop. The null child goes to quiescence and the depth-2 move children are below
+// null_move_min_depth, so the search profile's attempt count (compiled into every test build) is this
+// frame's own: 1 or 0. Flag-off node identity is Compare-SearchEquivalence's job.
 
 #include <catch2/catch_test_macros.hpp>
 #include "SearchTestFixture.h"
@@ -21,7 +18,6 @@ namespace {
 
 	struct Frame {
 		bool gate = true;
-		bool null_move = true;
 		bool correction = true;
 		bool force_eval = true;
 		int seed_sign = 0; // saturates the frame's correction slot in this direction when nonzero
@@ -35,27 +31,19 @@ namespace {
 		fix.set_correction_history_qsearch(false);
 		fix.set_correction_history(frame.correction);
 		fix.set_correction_history_force_eval(frame.force_eval);
-		fix.set_null_move_enabled(frame.null_move);
-		fix.set_null_move_reduction(1);
-		fix.set_null_move_depth_divisor(0);
+		fix.set_null_move_enabled(true);
 		fix.set_null_move_eval_gate(frame.gate);
 		if (frame.seed_sign != 0)
 			fix.saturate_correction(frame.seed_sign);
 	}
 
-	int64_t frame_nodes(const Frame& frame, int beta)
+	bool null_tried(const Frame& frame, int beta)
 	{
 		AIPerlexTestFixture fix(kQuietFen);
 		configure(fix, frame);
 		(void)fix.search_node(kDepth, kPly, beta - 1, beta, /*is_pv_node=*/false);
-		return fix.mainnodes() + fix.qnodes();
-	}
-
-	bool null_tried(Frame frame, int beta)
-	{
-		const int64_t nodes = frame_nodes(frame, beta);
-		frame.null_move = false;
-		return nodes != frame_nodes(frame, beta);
+		REQUIRE(fix.null_move_tries() <= 1);
+		return fix.null_move_tries() == 1;
 	}
 
 	int raw_eval()

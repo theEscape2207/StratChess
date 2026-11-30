@@ -162,10 +162,8 @@ Tier: search change, default off.
 - Unit (`[nullmove]`), each case a fresh fixture driving one non-PV null-window frame at depth 3 with
   an empty TT, reverse futility, frontier futility and `CorrectionHistoryQsearch` off, so the gate is
   the only eval reader before the move loop. At the default R the null child goes straight to
-  quiescence and the move children (depth 2) cannot reach another null-eligible frame, so a node
-  delta is the root's. `nullmove.tried` exists only in profile builds, so node count is the
-  observable; "null tried" means the frame's node count differs from the same frame with
-  `null_move_enabled` off.
+  quiescence and the move children (depth 2) cannot reach another null-eligible frame, so the search
+  profile's `nullmove.tried` (compiled into every test build) counts the frame's own attempt, 1 or 0.
   - Gate off, forced eval off, non-draw raw eval: the frame's TT entry still has `kNoStaticEval`
     (fails for an eager read).
   - Gate on, `raw < beta <= corrected` under a positive seed: null tried; under a negative seed with
