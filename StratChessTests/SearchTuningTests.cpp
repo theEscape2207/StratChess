@@ -178,7 +178,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
-	CHECK(tuning.null_move_depth_divisor == 0);
+	CHECK(tuning.null_move_depth_divisor == 4);
 	CHECK(tuning.see_pruning_enabled);
 	CHECK(tuning.see_pruning_margin == 0);
 	CHECK(tuning.singular_extensions_enabled);
@@ -602,8 +602,8 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("LmrLogDivisor", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", "4", tuning));
-	expected.null_move_depth_divisor = 4;
+	REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", "6", tuning));
+	expected.null_move_depth_divisor = 6;
 	CHECK(tuning == expected);
 	for (const int divisor : {0, MAX_PLY}) {
 		REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", std::to_string(divisor), tuning));
@@ -712,7 +712,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
-	    "option name NullMoveDepthDivisor type spin default 0 min 0 max 256",
+	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
 	    "option name SingularMinDepth type spin default 6 min 1 max 256",
