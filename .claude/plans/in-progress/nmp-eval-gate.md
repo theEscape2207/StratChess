@@ -204,3 +204,14 @@ Tier: search change, default off.
 | Flag-on mechanism numbers | `Docs/Changelog.md` entry; full table in the PR body |
 | D4 lab command and ship rule | PR body; outcome later in `Measurements/ci-per-change.md` and the follow-up PR |
 | The plan itself | `.claude/plans/in-progress/` until the ship-or-delete follow-up; copy in `DesignRecords\1031 - nmp-eval-gate.md` |
+
+**Changed during implementation (minor, inside Scope):**
+
+- The unit tests read the search profile's `nullmove.tried` directly: the test build always compiles
+  the profile counters, so the node-count observable was unnecessary.
+- No test distinguishes the uncached read from a caching one: a candidate case could not be made to
+  fail against a caching read, so D1's uncached read rests on code review.
+- The flag-on forecast missed: at depth 16 on the bench set non-endgame nodes rose 2.6%, and a seeded
+  200-position screen (added) gave +0.7% ±1.9%. A same-tree diagnostic (temporary counter, not merged)
+  found the refused attempts hold 1.2% of nodes in failed work and cut 1.3% of the time; half of those
+  cuts are at frames with a TT LOWER or EXACT value at or above beta (D2's rejected refinement).

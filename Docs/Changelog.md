@@ -23,6 +23,19 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-30: Null-move static-eval gate, default off (#1031)
+
+### Added
+
+- `NullMoveEvalGate` (check, default false): null move is tried only where the node's corrected static
+  eval reaches beta. The gate tests the option before reading the eval, so the default search is
+  node-identical, and it reads the corrected eval without caching it, so correction history's update
+  after the move loop is unchanged. Off until its lab run.
+- Flag-on mechanism, profile build: attempts fall 37-42% and the cutoff rate rises from about 35% to
+  about 65%, but the tree does not shrink at fixed depth (200-position screen, depth 12, 8 seeds:
+  nodes +0.7% ±1.9%). On one tree (bench, depth 16, gate off), the attempts the gate would refuse
+  are 42% of attempts but hold only 1.2% of nodes in failed work, and 1.3% of them cut.
+
 ## 2026-11-30: Depth-dependent null-move reduction on by default (#1012)
 
 ### Changed
