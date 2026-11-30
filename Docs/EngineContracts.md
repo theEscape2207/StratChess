@@ -131,7 +131,9 @@ repeats the aborted-frame tripwire; change both together.
 - **With `CorrectionHistory` on, the static eval stays raw; the correction is added after every read.**
   `pvs()`'s `pruning_eval` is `corrected_static_eval(node_eval())`, computed once per frame and cached,
   and only reverse and frontier futility read it, plus quiescence's stand-pat with
-  `CorrectionHistoryQsearch`, which keeps `raw_eval` for its stores. The TT's `static_eval` field never
+  `CorrectionHistoryQsearch`, which keeps `raw_eval` for its stores. With `NullMoveEvalGate`, the
+  null-move gate reads the same value through `gate_eval`, which does not fill the cache: above depth 3
+  the correction update after the move loop must stay the frame's first cached read. The TT's `static_eval` field never
   holds it. Two stored *values* do: frontier's fail-low floor, stored as UPPER, and with
   `CorrectionHistoryQsearch` quiescence's stand-pat cutoff (`beta` as LOWER) and a `best_value` the
   corrected stand-pat set (`CorrectionHistory.h`).

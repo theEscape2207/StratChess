@@ -61,6 +61,9 @@ TUNING_FIELD(int,     null_move_min_depth, 3,    1,     std::numeric_limits<int>
 // The depth term's divisor in null_move_reduction(). 4 passed its lab run; 0 turns the term off and
 // is the kill switch.
 TUNING_FIELD(int,     null_move_depth_divisor, 4, 0,    MAX_PLY,                         true, "NullMoveDepthDivisor", true)
+// Try a null move only where the node's corrected static eval (pvs()'s gate_eval) reaches beta. Exactly
+// beta: a margin would be a later arm with its own field. Off until its lab run.
+TUNING_FLAG(null_move_eval_gate_enabled, false, false, true, true, "NullMoveEvalGate", true)
 
 // Gates SEE pruning in quiescence only, never the SEE capture tiers in ScoreMoves, and turning it
 // off must leave the search node-identical. The !in_check guard at the pruning site is
