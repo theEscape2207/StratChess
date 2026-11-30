@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-11-30 | 411278b, `NullMoveDepthDivisor=4`: null-move R = 3 + min(depth / 4, 3) (#1012; PR #1022 merged default-off, option-only run on `main`, run `46390624235`) | 411278b (same commit, divisor 0) | 6660 | 10+0.1 | **+17.18 +/- 6.13** (at stop) | gain (SPRT H1 [0, 3], LLR +4.82 at the first wave); default set to 4 |
 | 2026-11-30 | affb8ff, `CorrectionHistory=true CorrectionHistoryQsearch=true CorrectionHistoryForceEval=true CorrectionHistoryGrain=8`: correction history arm 2, stand-pat, every-node eval, grain 8 (#1011; run `46321659604`; PR #1023) | affb8ff (same commit, `CorrectionHistory=false`) | 36000 | 10+0.1 | **+58.55 +/- 2.73** | gain (fixed Night batch, Elo − err > 0); defaults set to the candidate values |
 | 2026-11-29 | d54e063, `CorrectionHistory=true`: pawn-keyed correction history read by reverse and frontier futility, arm 1 (#1011; run `46290859580`; PR #1021) | d54e063 (same commit, flag false) | 26568 | 10+0.1 | **-0.22 +/- 3.03** | inconclusive @ 26568 (SPRT [0, 3], LLR -2.16); default stays off, flag kept for arm 2 |
 | 2026-11-24 | 25f419b, `CaptureSeePruning=true CaptureSeePruningMargin=200`, arm B (#944; run `45389189332`; PR #1004) | 25f419b (same commit, flag false) | 20088 | 10+0.1 | **+3.55 +/- 3.47** | pass (fixed batch, owner gate exception); lower point estimate than arm A |
@@ -126,6 +127,14 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-11-30 -- 411278b, null-move depth term, divisor 4 (#1012) (6660 games)
+
+Ptnml [218, 700, 1235, 889, 288], interval [+11.05, +23.32]. The run stopped at its first wave, so
+the point estimate is biased upward; the bound that matters is the lower one. Both arms run with
+correction history on (#1011, the row below). PR #1022's mechanism profile was taken before that, on
+14632cf: at depth 16 the non-endgame nodes fell 51% and failed null-move attempts fell from 24.6% to
+10.7% of nodes.
 
 ### 2026-11-30 -- affb8ff, correction history, arm 2 (#1011) (36000 games)
 
