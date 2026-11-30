@@ -389,8 +389,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// Reverse futility pruning. A shallow non-PV node whose static evaluation (pruning_eval()) already stands
 	// a margin above beta is reported as a fail-high without being searched. A node the transposition
 	// table already resolved never reaches here, and in_check is available by now. The eligibility test
-	// leads so the Evaluate() call -- the feature's entire first-order cost -- is paid only on a
-	// node that could actually be cut.
+	// leads so that, with CorrectionHistoryForceEval off, the Evaluate() call -- the feature's entire
+	// first-order cost -- is paid only on a node that could actually be cut.
 	if (reverse_futility_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe)) {
 		// Fail-hard, and no transposition store. The evidence is one static evaluation and not
 		// a search, so storing it would let a speculative bound answer a later, deeper probe.

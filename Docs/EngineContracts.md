@@ -130,7 +130,8 @@ repeats the aborted-frame tripwire; change both together.
   discards the table each search: the guard working, not a TT bug.
 - **With `CorrectionHistory` on, the static eval stays raw; the correction is added after every read.**
   `pvs()`'s `pruning_eval` is `corrected_static_eval(node_eval())`, computed once per frame and cached,
-  and only reverse and frontier futility read it, plus quiescence's stand-pat with
+  and reverse futility, frontier futility and the correction update after the move loop read it, plus
+  quiescence's stand-pat with
   `CorrectionHistoryQsearch`, which keeps `raw_eval` for its stores. With `NullMoveEvalGate`, the
   null-move gate reads the same value through `gate_eval`, which does not fill the cache: above
   `ReverseFutilityMaxDepth` the correction update after the move loop must stay the frame's first
