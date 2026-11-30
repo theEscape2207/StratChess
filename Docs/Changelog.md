@@ -37,6 +37,11 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
   and `CorrectionHistory=false` is node-identical to before.
 - A profile build's `info string correction` gains a `qsearch` line.
 
+### Results
+
+- Lab arm 2 (all three at grain 8): +58.55 ±2.73, a fixed 36,000-game Night batch (ci-per-change).
+  It passes Elo − err > 0, so the four values become the defaults.
+
 ## 2026-11-29: Depth-dependent null-move reduction, default off (#1012)
 
 ### Added
