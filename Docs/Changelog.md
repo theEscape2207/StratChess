@@ -23,6 +23,18 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-30: Depth-dependent null-move reduction on by default (#1012)
+
+### Changed
+
+- `NullMoveDepthDivisor` defaults to 4, so null-move pruning's R is `3 + min(depth / 4, 3)`;
+  `NullMoveDepthDivisor=0` restores the fixed R = 3.
+
+### Results
+
+- Lab +17.18 ±6.13, SPRT H1 [0, 3] after 6,660 games (ci-per-change). It stopped at the first
+  wave, which biases the point estimate upward.
+
 ## 2026-11-30: Correction history on by default (#1011)
 
 ### Changed
