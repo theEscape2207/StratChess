@@ -53,10 +53,19 @@ Rejected: the raw `node_eval()`. #1012's triage (2026-11-29) proposed it to keep
 the measurement while #1011 was unmeasured; #1011 has since shipped, so raw would now be the departure
 needing a reason (#1027).
 
-The gate only reads the corrected eval; it adds no correction-history write. Correction history learns
-from a frame's final search result. A gated frame's result now comes from its move loop instead of a
-null-move cutoff, but the null-move cutoff already returns before the update, so the gate changes
-which frames teach, not how.
+**The gate reads without caching.** `pruning_eval()` caches its value for the frame, and at depth 4 or
+more nothing reads it before the move loop today: the first read is the correction-history update
+after the loop, which therefore uses the value computed on the restored board after descendants with
+the same pawns have updated the slot (#1011 D2). A gate calling `pruning_eval()` would move that read
+before the loop at every gate-eligible frame, changing how every such frame teaches correction history,
+a second variable credited to the gate (domain review, finding 1). So the gate takes the cached value
+when one exists (reverse futility at depth 3) and otherwise computes
+`corrected_static_eval(td, node_eval())` without storing it. Rejected: accepting the earlier cache as
+part of the arm. The pre-loop value may be the better update target, but that is its own experiment.
+
+The gate adds no correction-history write. A refused frame's result now comes from its move loop
+instead of a null-move cutoff, which returns before the update, so the gate changes which frames
+teach, not how.
 
 ### D2: No margin: `eval >= beta` exactly, as a Boolean option
 
@@ -73,11 +82,13 @@ attempts, mixes a second variable into the measurement, and can come later as it
 
 ```cpp
 if (should_try_null_move(td, depth, beta, ply, is_pv_node, in_check, zugzwang_safe) &&
-    null_move_eval_gate_passes(pruning_eval(), beta)) {
+    null_move_eval_gate_passes(gate_eval(), beta)) {
 ```
 
+`gate_eval()` is a frame-local lambda beside `pruning_eval()` returning D1's uncached read.
+
 `null_move_eval_gate_passes()` returns true when the option is off, else `eval >= beta`. The `&&`
-short-circuit reads `pruning_eval()` only at a node every existing guard has passed, so a node that
+short-circuit reads the eval only at a node every existing guard has passed, so a node that
 fails a guard pays nothing, and with the option off the eval is never read: the default search is
 untouched.
 
@@ -94,8 +105,13 @@ with correction history on, `CorrectionHistoryForceEval` on, not in check and no
 nodes and singular exclusion frames, and a multi-PV root exclusion frame is a PV node it also refuses,
 so every gated node already has its eval. The gate adds a correction-history lookup (one table read,
 no `Evaluate()`) where reverse futility has not already cached it, that is at depth above
-`ReverseFutilityMaxDepth` (3), plus a comparison. With either correction option off, the gate calls
-`Evaluate()` lazily at gated nodes only, a cost confined to non-default configurations.
+`ReverseFutilityMaxDepth` (3), plus a comparison. Gate-eligible frames are a small share of nodes,
+and those that reach the move loop already pay one lookup at the update; the uncached read (D1) adds
+a second there.
+
+With `CorrectionHistoryForceEval=false` (or correction history off), the gate calls `Evaluate()`
+lazily at gated frames. That marks the eval known, so those frames then also join the correction
+update and store their eval in the TT. A side effect of a non-default configuration, accepted.
 
 ### D4: Ship rule
 
@@ -123,8 +139,9 @@ follow-up.
 ## Invariants
 
 - At `NullMoveEvalGate=false` the search is node-identical to `origin/main`.
-- With the gate on, no null move is tried at a node whose `pruning_eval()` is below beta; every other
-  node is treated exactly as with it off.
+- With the gate on, no null move is tried at a node whose corrected eval is below beta; every other
+  node is treated exactly as with it off, and the correction-history update reads its eval at the same point
+  as with the gate off, after the move loop (D1). At default tuning the only difference is which attempts run.
 - Every `should_try_null_move()` guard and the cutoff's R, store and return are unchanged.
 - No write moves above the abort guard after the null child (EngineContracts tripwire).
 
@@ -134,9 +151,11 @@ Tier: search change, default off.
 
 - Unit (`[nullmove]`): the predicate with the option off returns true for any eval, and on returns
   true at `eval == beta` and false at `beta - 1`; a whole search's node count changes with the option
-  (falsified by reverting the call site); a seeded correction that moves the eval across beta decides
-  whether the null move is tried, showing the gate reads the corrected eval (falsified by passing
-  `node_eval()`). `SearchTuningTests`: the field's default, JSON and UCI round trip, and its option
+  (falsified by reverting the call site); with reverse futility, frontier futility and
+  `CorrectionHistoryQsearch` off so the gate is the only reader, a seeded correction that moves the
+  eval across beta changes the node count and one that does not cross beta leaves it unchanged, with
+  the gate on (falsified by passing `node_eval()`). `nullmove.tried` exists only in profile builds,
+  so node count is the observable. `SearchTuningTests`: the field's default, JSON and UCI round trip, and its option
   line.
 - `Compare-SearchEquivalence.ps1 -After <exe>` against the merge base: IDENTICAL.
 - `Compare-Bench` default build against the merge base: no slowdown (one Boolean test per attempt).
@@ -144,8 +163,9 @@ Tier: search change, default off.
   fast tier and the `[tactical_full]` suite pass.
 - Mechanism, one profile build, `Compare-SearchProfile.ps1 -AfterUciOption NullMoveEvalGate=true` at
   depth 16 over the eight bench positions: total nodes, `nullmove` tried, cutoffs, failed and
-  `failnodes` share, pooled and by endgame group. Recorded in the PR body and the `Docs/Changelog.md`
-  entry; not a gate.
+  `failnodes` share, pooled and by endgame group, plus cutoffs lost (off − on) against attempts
+  removed. Expected: non-endgame total nodes fall by at least 2%; less means the tree is not shrinking
+  and the prior is wrong. Recorded in the PR body and the `Docs/Changelog.md` entry; not a gate.
 - No quiet-threat probe: the gate only replaces passes with full searches (Assumptions).
 - No Elo match in this slice; D4's lab run is the gate and the owner's to schedule.
 
@@ -162,7 +182,7 @@ Tier: search change, default off.
 
 | Decision / rationale | Lands in |
 |---|---|
-| D1 corrected eval; D3 placement and the free-eval argument | comment on `null_move_eval_gate_passes()` and at the call site in `pvs()` |
+| D1 corrected eval and the uncached read; D3 placement and the free-eval argument | comment on `null_move_eval_gate_passes()`, `gate_eval` and the call site in `pvs()` |
 | D2 no margin, Boolean | `SearchTuning.def` comment on `null_move_eval_gate_enabled` |
 | Flag-on mechanism numbers | `Docs/Changelog.md` entry; full table in the PR body |
 | D4 lab command and ship rule | PR body; outcome later in `Measurements/ci-per-change.md` and the follow-up PR |
