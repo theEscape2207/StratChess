@@ -362,6 +362,13 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 		return corrected_eval;
 	};
+	// Without this, only frames reverse or frontier futility could prune (depth <= 3, non-PV) or a TT entry
+	// served would know their eval, and only they could teach correction history. Every frame not in check
+	// computes it here, so deep and PV frames teach it too, and the TT stores that eval as it would any
+	// other. An exclusion frame is skipped: the gate refuses it.
+	if (tuning_.correction_history_enabled && tuning_.correction_history_force_eval && !in_check && !any_exclusion)
+		(void)node_eval();
+
 	// Search profile: one read per frame and consumer, at its pruning comparison only.
 	bool frontier_read_recorded = false;
 	const auto record_correction_read = [&](CorrectionStats::Consumer consumer) {
@@ -1048,8 +1055,9 @@ int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval) const n
 	if (is_dead_draw_eval(td, raw_eval))
 		return raw_eval;
 	const auto boards = td.board.GetBitBoards();
-	const int correction = td.correction_history->correction(td.board.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
-	                                                         boards[ePiece::BLACK_PAWN]);
+	const int correction =
+	    td.correction_history->correction(td.board.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
+	                                      boards[ePiece::BLACK_PAWN], tuning_.correction_history_grain);
 	return std::clamp(raw_eval + correction, -(GameValues::Mate_Threshold - 1), GameValues::Mate_Threshold - 1);
 }
 
@@ -1277,25 +1285,36 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	// of it already beats beta, stored fail-hard as beta itself — owes nothing to a child.
 	// Whether the search is about to be aborted does not make a static evaluation any less true.
 	int best_value = -GameValues::Search_Init;
+	// raw_eval is what every TT store below keeps; stand_pat is what the node reads, the same value unless
+	// correction history corrects quiescence too. Quiescence never updates the table: its values are
+	// capture-only bounds, not the main-search evidence correction_update_allowed() gates.
+	int raw_eval = 0;
 	int stand_pat = 0;
 
 	if (!in_check) {
 		// The probed entry's eval, from either phase, is the one Evaluate() would return here.
 		if (entry && entry->static_eval != kNoStaticEval) {
-			stand_pat = entry->static_eval;
+			raw_eval = entry->static_eval;
 			if constexpr (kTTStatsCompiled)
 				++td.telemetry.tt.eval_served;
 		} else {
-			stand_pat = evaluator_.Evaluate(td.board, *td.pawn_cache);
+			raw_eval = evaluator_.Evaluate(td.board, *td.pawn_cache);
 			if constexpr (kTTStatsCompiled)
 				++td.telemetry.tt.eval_computed;
 		}
+		stand_pat = raw_eval;
+		if (tuning_.correction_history_enabled && tuning_.correction_history_qsearch) {
+			stand_pat = corrected_static_eval(td, raw_eval);
+			if constexpr (kSearchProfileCompiled)
+				td.telemetry.correction.record_read(CorrectionStats::QuiescenceStandPat,
+				                                    QSEARCH_BUDGET - qsearch_budget + 1, stand_pat - raw_eval);
+		}
 		if (stand_pat >= beta) {
 			// Store and cutoff
-			record_tt_store(td, tt.store(key, static_cast<int16_t>(beta), static_cast<int16_t>(qsearch_budget),
-			                             static_cast<int16_t>(ply), Move::EmptyMove(), BoundType::LOWER,
-			                             NodeType::CUT_NODE, SearchPhase::QUIESCENCE,
-			                             storable_static_eval(td, /*eval_known=*/true, stand_pat)));
+			record_tt_store(td,
+			                tt.store(key, static_cast<int16_t>(beta), static_cast<int16_t>(qsearch_budget),
+			                         static_cast<int16_t>(ply), Move::EmptyMove(), BoundType::LOWER, NodeType::CUT_NODE,
+			                         SearchPhase::QUIESCENCE, storable_static_eval(td, /*eval_known=*/true, raw_eval)));
 			return beta;
 		}
 		// stand-pat is the baseline (valid option: don't capture)
@@ -1389,7 +1408,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 		if (score >= beta) {
 			record_tt_store(td, tt.store(key, static_cast<int16_t>(beta), static_cast<int16_t>(qsearch_budget),
 			                             static_cast<int16_t>(ply), move, BoundType::LOWER, NodeType::CUT_NODE,
-			                             SearchPhase::QUIESCENCE, storable_static_eval(td, !in_check, stand_pat)));
+			                             SearchPhase::QUIESCENCE, storable_static_eval(td, !in_check, raw_eval)));
 			return beta;
 		}
 		if (score > best_value) {
@@ -1446,7 +1465,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 
 	record_tt_store(td, tt.store(key, static_cast<int16_t>(best_value), static_cast<int16_t>(qsearch_budget),
 	                             static_cast<int16_t>(ply), best_move, bound, node_type, SearchPhase::QUIESCENCE,
-	                             storable_static_eval(td, !in_check, stand_pat)));
+	                             storable_static_eval(td, !in_check, raw_eval)));
 	return best_value;
 }
 

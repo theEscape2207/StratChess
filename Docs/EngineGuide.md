@@ -256,7 +256,7 @@ info string nodetypes pv B/B/B cut B/B/B all B/B/B cutfaillow B/B/B
 info string nullmove tried N cutoffs N failed N failnodes N
 info string pruning rfp D1/D2/D3/D4/D5/D6plus floorbinds N
 info string qsearch roots N delta N see N maxdepth N
-info string correction rfp|frontier reads D1/../D6plus nonzero D1/../D6plus sum D1/../D6plus sumsq D1/../D6plus
+info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6plus sum D1/../D6plus sumsq D1/../D6plus
 ```
 
 - `cuts` are `pvs()` fail-highs below the root, singular verification frames excluded. `index` bins the cutting move's legal index.
@@ -291,7 +291,9 @@ info string correction rfp|frontier reads D1/../D6plus nonzero D1/../D6plus sum 
 - `correction` prints only with `CorrectionHistory=true`, one line per consumer that read a corrected eval:
   `reads` counts frames whose reverse- or frontier-futility comparison read it, by depth (one per frame,
   however many moves frontier tests), `nonzero` those whose correction was not 0, and `sum` / `sumsq`
-  the correction in cp and its square, for the read-weighted mean and spread. `Compare-SearchProfile.ps1`
+  the correction in cp and its square. The `qsearch` line (`CorrectionHistoryQsearch=true`) counts
+  stand-pats and bins them by quiescence level (1 = the frame `pvs()` handed over), not by depth. Both are
+  for the read-weighted mean and spread. for the read-weighted mean and spread. `Compare-SearchProfile.ps1`
   does not parse it.
 
 The counting code is compiled out of the default build. With the tie-break seed unset or zero,

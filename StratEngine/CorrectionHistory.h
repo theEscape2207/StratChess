@@ -13,8 +13,8 @@
 #include <cstdlib>
 
 // Per-thread correction history: how far completed main searches land from the static evaluation,
-// learnt online per [side to move][pawn structure] and added to the eval reverse futility and frontier
-// futility read. Every read and write is behind SearchTuning's correction_history_enabled.
+// learnt online per [side to move][pawn structure] and added to the eval reverse and frontier futility
+// read, and with correction_history_qsearch to quiescence's stand-pat. Every read and write is behind SearchTuning's correction_history_enabled.
 //
 // Its samples are search bounds the current pruning produced, not pure eval error, so the table is
 // cleared with a new game and on SetTuning(), never aged. No tag: a slot collision shares a
@@ -26,22 +26,22 @@ class CorrectionHistory {
 	static constexpr int32_t kLimit        = 1024;            // |entry| <= kLimit, the gravity bound
 	static constexpr int32_t kBonusMax     = 256;             // one update moves at most a quarter of the range
 	static constexpr int32_t kBonusDivisor = 8;               // a 100 cp residual at depth 3 is a bonus of 37
-	static constexpr int32_t kGrain        = 16;              // correction = entry / kGrain, truncated
-	static constexpr int     kMaxCorrection = kLimit / kGrain; // 64 cp
 	// clang-format on
-	// At the shipped margins ±64 cp is below the smallest margin it shifts (reverse futility's 100 cp at
-	// depth 1), so a correction can tip a decision near the margin but cannot by itself prune a node whose
-	// raw eval sits a full margin away. entry * |bonus| <= 1024 * 256 fits int32_t.
+	// The grain is SearchTuning's correction_history_grain: correction = entry / grain, truncated, so at
+	// most kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it shifts
+	// (reverse futility's 100 cp at depth 1); at 8 (128 cp) it can prune a node by itself.
+	// entry * |bonus| <= 1024 * 256 fits int32_t.
 	static constexpr std::size_t kSlots = std::size_t{1} << kSlotBits;
 	static_assert(kLimit <= INT16_MAX && kBonusMax <= kLimit);
 
-	// Centipawns to add to the side-to-move-relative static eval; |result| <= kMaxCorrection.
-	int correction(eColor side, BITBOARD white_pawns, BITBOARD black_pawns) const noexcept
+	// Centipawns to add to the side-to-move-relative static eval; |result| <= kLimit / grain.
+	int correction(eColor side, BITBOARD white_pawns, BITBOARD black_pawns, int grain) const noexcept
 	{
-		return table_[side][slot(white_pawns, black_pawns)] / kGrain;
+		assert(grain >= 1);
+		return table_[side][slot(white_pawns, black_pawns)] / grain;
 	}
 
-	// The stored entry, |entry| <= kLimit; correction() is it divided by kGrain.
+	// The stored entry, |entry| <= kLimit; correction() is it divided by the grain.
 	int entry(eColor side, BITBOARD white_pawns, BITBOARD black_pawns) const noexcept
 	{
 		return table_[side][slot(white_pawns, black_pawns)];
@@ -52,7 +52,8 @@ class CorrectionHistory {
 	// bonuses, not the bias's size, which saturates once every sample shares a sign. Fed the residual it
 	// integrates towards the bias with feedback, still shrunk by the gravity term: at fixed depth, no
 	// clipping and no rounding, the correction settles near bias / (1 + grain * E|r| / L), about 0.39 of
-	// the bias at a mean |residual| of 100 cp. Depth weights, the bonus clip, truncation and pvs()'s
+	// the bias at grain 16 and a mean |residual| of 100 cp, 0.56 at grain 8. With stand-pat correction on,
+	// quiescence leaves carry the same slot's correction and the residual stops shrinking it. Depth weights, the bonus clip, truncation and pvs()'s
 	// per-frame cache all move that, so it is an illustration, not a forecast. depth is the frame's
 	// post-IIR depth, the one its TT entry claims.
 	void update(eColor side, BITBOARD white_pawns, BITBOARD black_pawns, int residual, int depth) noexcept
@@ -100,7 +101,9 @@ class CorrectionHistory {
 //
 // The guarantee stops at the frame: a child pruned on its own correction returns a bound this frame
 // learns from, and quiescence can take a MAIN bound an earlier corrected search stored. The table
-// learns these policy-dependent bounds; the lab measures the combined heuristic.
+// learns these policy-dependent bounds; the lab measures the combined heuristic. With
+// correction_history_qsearch a child's corrected stand-pat also feeds this frame's best_value, so the
+// residual no longer shrinks as the entry grows, and a steady bias can drive a slot to its cap.
 inline bool correction_update_allowed(bool enabled, bool eval_known, bool raw_is_draw_score, bool in_check,
                                       bool any_exclusion, BoundType bound, const Move& best_move, int best_value,
                                       int corrected_eval) noexcept

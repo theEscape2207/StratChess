@@ -23,6 +23,29 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-11-30: Correction history on by default (#1011)
+
+### Changed
+
+- `CorrectionHistory`, `CorrectionHistoryQsearch` and `CorrectionHistoryForceEval` default to true and
+  `CorrectionHistoryGrain` to 8: lab arm 2's settings. The three parts ship as one combination; the
+  run does not say which earned the gain. `CorrectionHistory=false` is still node-identical to the
+  engine without it.
+
+### Added
+
+- Three options that act only while `CorrectionHistory` is true. `CorrectionHistoryQsearch` makes quiescence's
+  stand-pat read the corrected eval; every TT store keeps the raw one, and quiescence never updates the
+  table. `CorrectionHistoryForceEval` makes every main-search frame not in check compute its eval, so deep
+  and PV frames teach the table. `CorrectionHistoryGrain` (range 4-64) sets correction = entry / grain,
+  at most 1024 / grain cp. Arm 1 (the flag alone) moved few decisions: its corrections averaged +3.5 cp,
+  and 57% of reads were 0. Grain 8 accepts a correction of up to 128 cp, which can prune a node by itself.
+- A profile build's `info string correction` gains a `qsearch` line.
+
+### Results
+
+- Lab arm 2 (all three at grain 8): +58.55 ±2.73, a fixed 36,000-game Night batch (ci-per-change).
+
 ## 2026-11-29: Depth-dependent null-move reduction, default off (#1012)
 
 ### Added
@@ -56,6 +79,11 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
 - `Run-Bench.ps1 -UciOption` and `Compare-SearchProfile.ps1 -BeforeUciOption/-AfterUciOption` send
   search-tuning options before each search, refusing a run whose option the engine does not echo as
   accepted, so a screen can run a default-off arm. A profile build prints `info string correction`.
+
+### Results
+
+- Lab arm 1: -0.22 ±3.03 at the 26,568-game cap, no H1 (ci-per-change). The default stays off and the
+  flag stays for arm 2.
 
 ## 2026-11-29: go infinite holds bestmove until stop (#991)
 

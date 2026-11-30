@@ -267,6 +267,9 @@ class AIPerlexTestFixture {
 
 	// --- Correction history pokes ---
 	void set_correction_history(bool enabled) const { ai->tuning_.correction_history_enabled = enabled; }
+	void set_correction_history_qsearch(bool enabled) const { ai->tuning_.correction_history_qsearch = enabled; }
+	void set_correction_history_force_eval(bool enabled) const { ai->tuning_.correction_history_force_eval = enabled; }
+	void set_correction_history_grain(int grain) const { ai->tuning_.correction_history_grain = grain; }
 	CorrectionHistory& correction_history() const { return *ai->td_.correction_history; }
 	// The fixture board's pawns and side to move: the slot its own frames read and write.
 	int correction_entry() const
@@ -285,7 +288,7 @@ class AIPerlexTestFixture {
 			                            boards[ePiece::BLACK_PAWN], sign * 10'000, 8);
 	}
 	void saturate_correction(int sign) const { seed_correction(sign, 64); }
-	int correction() const { return correction_entry() / CorrectionHistory::kGrain; }
+	int correction() const { return correction_entry() / ai->tuning_.correction_history_grain; }
 	// What pvs() reads for a raw eval on the fixture's board.
 	int corrected_static_eval(int raw_eval) const
 	{

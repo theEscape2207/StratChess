@@ -11,6 +11,8 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-11-30 | affb8ff, `CorrectionHistory=true CorrectionHistoryQsearch=true CorrectionHistoryForceEval=true CorrectionHistoryGrain=8`: correction history arm 2, stand-pat, every-node eval, grain 8 (#1011; run `46321659604`; PR #1023) | affb8ff (same commit, `CorrectionHistory=false`) | 36000 | 10+0.1 | **+58.55 +/- 2.73** | gain (fixed Night batch, Elo − err > 0); defaults set to the candidate values |
+| 2026-11-29 | d54e063, `CorrectionHistory=true`: pawn-keyed correction history read by reverse and frontier futility, arm 1 (#1011; run `46290859580`; PR #1021) | d54e063 (same commit, flag false) | 26568 | 10+0.1 | **-0.22 +/- 3.03** | inconclusive @ 26568 (SPRT [0, 3], LLR -2.16); default stays off, flag kept for arm 2 |
 | 2026-11-24 | 25f419b, `CaptureSeePruning=true CaptureSeePruningMargin=200`, arm B (#944; run `45389189332`; PR #1004) | 25f419b (same commit, flag false) | 20088 | 10+0.1 | **+3.55 +/- 3.47** | pass (fixed batch, owner gate exception); lower point estimate than arm A |
 | 2026-11-24 | 25f419b, `CaptureSeePruning=true CaptureSeePruningMargin=100`, arm A (#944; run `45298012345`; PR #1004) | 25f419b (same commit, flag false) | 20088 | 10+0.1 | **+5.50 +/- 3.54** | pass (fixed batch, owner gate exception); arm B (margin 200) picks the default |
 | 2026-11-12 | 118d6ea, `ReverseFutilityTtRefine=true`: reverse futility compares `max(static eval, TT lower bound)` (#545; run `43297598872`; PR #982) | 7f16db4 | 19944 | 10+0.1 | **+5.07 +/- 3.49** (at stop) | gain (SPRT H1 [0, 3]); default set to true |
@@ -124,6 +126,18 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-11-30 -- affb8ff, correction history, arm 2 (#1011) (36000 games)
+
+Ptnml [773, 2927, 6388, 5341, 2571], interval [+55.82, +61.28]. The four options ship as one
+combination: the run does not attribute the gain among stand-pat correction, the forced eval and
+grain 8. Arm 1 (the flag alone, row below) read -0.22 +/- 3.03.
+
+### 2026-11-29 -- d54e063, correction history, arm 1 (#1011) (26568 games)
+
+Ptnml [989, 3072, 5164, 3085, 974], interval [-3.26, +2.81]. The flag-on table read a mean +3.5 cp
+correction, sd 8.5 cp, zero on 57% of reads (PR #1021), so few pruning decisions moved. The owner kept
+the code for arm 2 (stand-pat, every-node eval, grain 8; design doc → Arm 2) instead of deleting it.
 
 ### 2026-11-24 -- 25f419b, capture SEE pruning, margin 200, arm B (#944) (20088 games)
 
