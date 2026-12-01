@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-01 | 8de70ab, `CaptureSeePruningMargin=200` head-to-head against the shipped 100 (#1006; run `46712168345`) | 8de70ab (same commit, margin 100) | 19944 | 10+0.1 | **-1.79 +/- 3.55** (at stop) | no gain (SPRT H0 [0, 3]); default stays 100 |
 | 2026-12-01 | d636d04, `NullMoveEvalGate=true`: null move tried only where the corrected static eval reaches beta (#1031; PR #1032, never merged, run `46541861125`, 13 of 20 shards favour it) | d636d04 (same commit, flag false) | 36000 | 10+0.1 | **+1.78 +/- 2.64** | inconclusive @ 36000 (fixed Night batch); fails Elo − err > 0, PR closed unmerged |
 | 2026-11-30 | 411278b, `NullMoveDepthDivisor=4`: null-move R = 3 + min(depth / 4, 3) (#1012; PR #1022 merged default-off, option-only run on `main`, run `46390624235`) | 411278b (same commit, divisor 0) | 6660 | 10+0.1 | **+17.18 +/- 6.13** (at stop) | gain (SPRT H1 [0, 3], LLR +4.82 at the first wave); default set to 4 |
 | 2026-11-30 | affb8ff, `CorrectionHistory=true CorrectionHistoryQsearch=true CorrectionHistoryForceEval=true CorrectionHistoryGrain=8`: correction history arm 2, stand-pat, every-node eval, grain 8 (#1011; run `46321659604`; PR #1023) | affb8ff (same commit, `CorrectionHistory=false`) | 36000 | 10+0.1 | **+58.55 +/- 2.73** | gain (fixed Night batch, Elo − err > 0); defaults set to the candidate values |
@@ -128,6 +129,13 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-01 -- 8de70ab, capture SEE pruning, margin 200 vs 100 (#1006) (19944 games)
+
+Ptnml [783, 2351, 3792, 2278, 768], LLR -3.01 at wave 3. The reference is margin 100 with capture SEE
+pruning on, not the flag off, so this row compares the two #944 arms directly. Full run with
+`opening_offset=10044`, past the openings the #944 arms played; the owner chose Full over the Night
+batch the issue planned.
 
 ### 2026-11-30 -- 411278b, null-move depth term, divisor 4 (#1012) (6660 games)
 
