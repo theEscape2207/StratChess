@@ -258,7 +258,8 @@ class AIPerplex final {
 	// raw_eval plus td's correction history at td.board, the eval reverse and frontier futility (and with
 	// correction_history_qsearch quiescence's stand-pat) read while correction_history_enabled. Never
 	// stored as the TT's static_eval: that stays raw.
-	int corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept;
+	// td is non-const only for the profile build's non-pawn telemetry.
+	int corrected_static_eval(ThreadData& td, int raw_eval) const noexcept;
 	// Hands the evaluator the drawn value for each side to move. Search() is the only production
 	// caller and calls it before any helper thread exists, which is the whole of the argument that
 	// Evaluator stays safe to share unsynchronized — see the contract in Eval.h.

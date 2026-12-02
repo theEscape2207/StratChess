@@ -413,6 +413,29 @@ struct CorrectionStats {
 		std::array<int64_t, 6> sum_squares{};
 	};
 	std::array<Bins, kConsumers> by_consumer{};
+	// Admitted updates and their residual (best_value - corrected eval): with the non-pawn tables on, real
+	// learning lowers the mean |residual| against a weight-0 run on the same positions.
+	int64_t updates = 0;
+	int64_t update_abs_residual = 0;
+	// Reads at a non-zero non-pawn weight, and the non-pawn tables' share of each correction (the
+	// correction minus the pawn entry / grain). A signed mean near the mean |share| is a common offset,
+	// not structure.
+	int64_t non_pawn_reads = 0;
+	int64_t non_pawn_sum = 0;
+	int64_t non_pawn_abs = 0;
+
+	void record_update(int residual) noexcept
+	{
+		++updates;
+		update_abs_residual += std::abs(residual);
+	}
+
+	void record_non_pawn(int share) noexcept
+	{
+		++non_pawn_reads;
+		non_pawn_sum += share;
+		non_pawn_abs += std::abs(share);
+	}
 
 	void record_read(Consumer consumer, int depth, int correction) noexcept
 	{
@@ -432,6 +455,11 @@ struct CorrectionStats {
 			add_bins(by_consumer[c].sum, other.by_consumer[c].sum);
 			add_bins(by_consumer[c].sum_squares, other.by_consumer[c].sum_squares);
 		}
+		updates += other.updates;
+		update_abs_residual += other.update_abs_residual;
+		non_pawn_reads += other.non_pawn_reads;
+		non_pawn_sum += other.non_pawn_sum;
+		non_pawn_abs += other.non_pawn_abs;
 	}
 
 	template <class Sink> void append_info(Sink&& sink) const
@@ -443,6 +471,12 @@ struct CorrectionStats {
 				sink(std::string("correction ") + kNames[c] + " reads " + join_bins(b.reads) + " nonzero " +
 				     join_bins(b.nonzero) + " sum " + join_bins(b.sum) + " sumsq " + join_bins(b.sum_squares));
 		}
+		if (updates != 0)
+			sink("correction updates " + std::to_string(updates) + " absresidual " +
+			     std::to_string(update_abs_residual));
+		if (non_pawn_reads != 0)
+			sink("correction nonpawn reads " + std::to_string(non_pawn_reads) + " sum " + std::to_string(non_pawn_sum) +
+			     " abs " + std::to_string(non_pawn_abs));
 	}
 };
 

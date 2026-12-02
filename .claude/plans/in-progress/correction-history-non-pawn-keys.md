@@ -85,14 +85,14 @@ Engine-search tier.
 - **`Compare-SearchEquivalence.ps1` at defaults:** identical nodes and best moves (D4).
 - **Bench:** A3 as above, 12 rounds each. Informational; it does not gate the arm.
 - **A2:** the profile-build readings above, from one lab game's positions without clearing between them. If the residual does not fall, report it before dispatching the lab arm.
-- **Lab:** a Full run with `sprt=true` and `candidate_uci_options="CorrectionHistoryNonPawnWeight=64"` against the merge base. Ship rule as it stands: *H1 stops the run and the change passes; H0 stops it and the change does not pass; a run with no decision after wave 4 passes only if Elo − err > 0 on all 26,568 games.* On a pass, the default becomes 64 in the same PR. On a fail, a second arm at w = 32 is the owner's call before the option is deleted. The arm runs against main *after* #1024's attribution screen and anything it ships: #1024 can move the grain or drop stand-pat correction, and either would change what the non-pawn tables feed. If #1024 changes those defaults, re-check D3's weight against them before dispatch.
+- **Lab:** a Full run with `sprt=true` and `candidate_uci_options="CorrectionHistoryNonPawnWeight=64"` against the merge base. Ship rule as it stands: *H1 stops the run and the change passes; H0 stops it and the change does not pass; a run with no decision after wave 4 passes only if Elo − err > 0 on all 26,568 games.* On a pass, the default becomes 64 in the same PR. On a fail, a second arm at w = 32 is the owner's call before the option is deleted. The arm runs against current main. #1024's attribution screen is parked as an idle-lab run; if it later moves the grain or drops stand-pat correction, re-check D3's weight against the new defaults.
 
 ## Cost
 
 - **Size:** 50–200 lines in `CorrectionHistory.h`, `AIPerplex.cpp`, `SearchTuning.def` and the tests.
 - **Blast radius:** search tier. One new UCI option documented in `Docs/EngineGuide.md`.
 - **Review:** one code review, plus a `search-reviewer` pass on the diff.
-- **Measurement:** one lab SPRT, about 1–4 h on 18 of 20 slots, after #1024's screen.
+- **Measurement:** one lab SPRT, about 1–4 h on 18 of 20 slots.
 - **Optional, the A2 telemetry:** ~30 lines, profile build only. It is what separates real learning from an offset. Dropping it leaves only the lab's verdict.
 
 ## Harvest

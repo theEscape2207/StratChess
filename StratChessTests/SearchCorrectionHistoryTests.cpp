@@ -56,6 +56,15 @@ namespace {
 	const int kDefaultGrain = SearchTuning{}.correction_history_grain;
 	const int kDefaultMaxCorrection = CorrectionHistory::kLimit / kDefaultGrain;
 
+	// A board holding only these pawns: the pawn slot's key.
+	std::array<BITBOARD, ALL_BITBOARDS> pawns(BITBOARD white, BITBOARD black)
+	{
+		std::array<BITBOARD, ALL_BITBOARDS> boards{};
+		boards[ePiece::WHITE_PAWN] = white;
+		boards[ePiece::BLACK_PAWN] = black;
+		return boards;
+	}
+
 	bool table_is_zero(const CorrectionHistory& table)
 	{
 		const auto zero = std::make_unique<CorrectionHistory>();
@@ -76,28 +85,28 @@ TEST_CASE("Correction history: repeated maximal bonuses stay within the limit an
 
 	for (const int sign : {+1, -1}) {
 		for (int i = 0; i < 200; ++i) {
-			table->update(WHITE, wp, bp, sign * 10'000, MAX_PLY);
-			REQUIRE(std::abs(table->entry(WHITE, wp, bp)) <= CorrectionHistory::kLimit);
-			REQUIRE(std::abs(table->correction(WHITE, wp, bp, kDefaultGrain)) <= kDefaultMaxCorrection);
+			table->update(WHITE, pawns(wp, bp), sign * 10'000, MAX_PLY, 0);
+			REQUIRE(std::abs(table->pawn_entry(WHITE, pawns(wp, bp))) <= CorrectionHistory::kLimit);
+			REQUIRE(std::abs(table->correction(WHITE, pawns(wp, bp), kDefaultGrain, 0)) <= kDefaultMaxCorrection);
 		}
 		// Gravity reaches the bound rather than stopping short of it.
-		CHECK(table->entry(WHITE, wp, bp) == sign * CorrectionHistory::kLimit);
-		CHECK(table->correction(WHITE, wp, bp, kDefaultGrain) == sign * kDefaultMaxCorrection);
+		CHECK(table->pawn_entry(WHITE, pawns(wp, bp)) == sign * CorrectionHistory::kLimit);
+		CHECK(table->correction(WHITE, pawns(wp, bp), kDefaultGrain, 0) == sign * kDefaultMaxCorrection);
 	}
 	// Indexed by side to move: the other side's slot never moved.
-	CHECK(table->entry(BLACK, wp, bp) == 0);
+	CHECK(table->pawn_entry(BLACK, pawns(wp, bp)) == 0);
 }
 
 TEST_CASE("Correction history: the grain sets the cap", "[search][correction]")
 {
 	const auto table = std::make_unique<CorrectionHistory>();
 	for (int i = 0; i < 200; ++i)
-		table->update(WHITE, 0, 0, 10'000, MAX_PLY);
-	REQUIRE(table->entry(WHITE, 0, 0) == CorrectionHistory::kLimit);
-	CHECK(table->correction(WHITE, 0, 0, 4) == 256);
-	CHECK(table->correction(WHITE, 0, 0, 8) == 128);
-	CHECK(table->correction(WHITE, 0, 0, 16) == 64);
-	CHECK(table->correction(WHITE, 0, 0, 64) == 16);
+		table->update(WHITE, pawns(0, 0), 10'000, MAX_PLY, 0);
+	REQUIRE(table->pawn_entry(WHITE, pawns(0, 0)) == CorrectionHistory::kLimit);
+	CHECK(table->correction(WHITE, pawns(0, 0), 4, 0) == 256);
+	CHECK(table->correction(WHITE, pawns(0, 0), 8, 0) == 128);
+	CHECK(table->correction(WHITE, pawns(0, 0), 16, 0) == 64);
+	CHECK(table->correction(WHITE, pawns(0, 0), 64, 0) == 16);
 
 	// corrected_static_eval() reads the tuned grain.
 	AIPerlexTestFixture fix(kQuietFen);
@@ -109,15 +118,93 @@ TEST_CASE("Correction history: the grain sets the cap", "[search][correction]")
 TEST_CASE("Correction history: the bonus is the depth-weighted residual over 8, clipped at 256", "[search][correction]")
 {
 	const auto table = std::make_unique<CorrectionHistory>();
-	table->update(WHITE, 0, 0, 100, 3);
-	CHECK(table->entry(WHITE, 0, 0) == 37);
+	table->update(WHITE, pawns(0, 0), 100, 3, 0);
+	CHECK(table->pawn_entry(WHITE, pawns(0, 0)) == 37);
 	table->clear();
-	table->update(WHITE, 0, 0, -10'000, 1);
-	CHECK(table->entry(WHITE, 0, 0) == -CorrectionHistory::kBonusMax);
+	table->update(WHITE, pawns(0, 0), -10'000, 1, 0);
+	CHECK(table->pawn_entry(WHITE, pawns(0, 0)) == -CorrectionHistory::kBonusMax);
 	// A small residual at depth 1 truncates to no bonus at all.
 	table->clear();
-	table->update(WHITE, 0, 0, 7, 1);
-	CHECK(table->entry(WHITE, 0, 0) == 0);
+	table->update(WHITE, pawns(0, 0), 7, 1, 0);
+	CHECK(table->pawn_entry(WHITE, pawns(0, 0)) == 0);
+}
+
+TEST_CASE("Correction history: a non-pawn key reads only its own colour's pieces", "[search][correction]")
+{
+	const auto keys = [](const char* fen) {
+		const Board board(fen);
+		const auto boards = board.GetBitBoards();
+		return std::pair{CorrectionHistory::non_pawn_key(boards, WHITE),
+		                 CorrectionHistory::non_pawn_key(boards, BLACK)};
+	};
+	const auto start = keys(kQuietFen);
+	// A pawn move changes neither key.
+	const auto pawn_moved = keys("r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3");
+	CHECK(pawn_moved == start);
+	// A white knight move changes white's key only.
+	const auto knight_moved = keys("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/8/PPPPNPPP/RNBQKB1R b KQkq - 4 3");
+	CHECK(knight_moved.first != start.first);
+	CHECK(knight_moved.second == start.second);
+	// A black bishop move changes black's key only.
+	const auto bishop_moved = keys("r1bqk1nr/pppp1ppp/2n5/2b1p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 4 4");
+	CHECK(bishop_moved.first == start.first);
+	CHECK(bishop_moved.second != start.second);
+}
+
+TEST_CASE("Correction history: at non-pawn weight 0 only the pawn table is read or written", "[search][correction]")
+{
+	const auto table = std::make_unique<CorrectionHistory>();
+	const Board board(kQuietFen);
+	const auto boards = board.GetBitBoards();
+	table->update(WHITE, boards, 100, 3, 0);
+	CHECK(table->pawn_entry(WHITE, boards) == 37);
+	CHECK(table->non_pawn_entry(WHITE, WHITE, boards) == 0);
+	CHECK(table->non_pawn_entry(WHITE, BLACK, boards) == 0);
+	CHECK(table->correction(WHITE, boards, 8, 0) == 37 / 8);
+}
+
+TEST_CASE("Correction history: a non-zero weight moves every table by one bonus and keeps the cap",
+          "[search][correction]")
+{
+	const auto table = std::make_unique<CorrectionHistory>();
+	const Board board(kQuietFen);
+	const auto boards = board.GetBitBoards();
+	table->update(WHITE, boards, 100, 3, 64);
+	CHECK(table->pawn_entry(WHITE, boards) == 37);
+	CHECK(table->non_pawn_entry(WHITE, WHITE, boards) == 37);
+	CHECK(table->non_pawn_entry(WHITE, BLACK, boards) == 37);
+
+	// Saturated together, the weighted mean is the pawn-only cap at every weight.
+	for (int i = 0; i < 200; ++i)
+		table->update(WHITE, boards, 10'000, MAX_PLY, 64);
+	for (const int weight : {1, 64, CorrectionHistory::kMaxNonPawnWeight})
+		CHECK(table->correction(WHITE, boards, kDefaultGrain, weight) == kDefaultMaxCorrection);
+
+	table->clear();
+	CHECK(table_is_zero(*table));
+}
+
+TEST_CASE("Correction history: the read is the weighted mean of the three entries", "[search][correction]")
+{
+	const auto table = std::make_unique<CorrectionHistory>();
+	const Board board(kQuietFen);
+	const auto boards = board.GetBitBoards();
+	// Pawn entry at +kLimit, both non-pawn entries at 0.
+	for (int i = 0; i < 200; ++i)
+		table->update(WHITE, boards, 10'000, MAX_PLY, 0);
+	REQUIRE(table->pawn_entry(WHITE, boards) == CorrectionHistory::kLimit);
+	CHECK(table->correction(WHITE, boards, 8, 0) == 128);
+	// 64 * 1024 / (192 * 8) = 42.7, truncated.
+	CHECK(table->correction(WHITE, boards, 8, 64) == 42);
+	// 64 * 1024 / (320 * 8) = 25.6, truncated.
+	CHECK(table->correction(WHITE, boards, 8, 128) == 25);
+
+	// corrected_static_eval() reads the tuned weight.
+	AIPerlexTestFixture fix(kQuietFen);
+	fix.saturate_correction(+1);
+	fix.set_correction_history_grain(8);
+	fix.set_correction_history_non_pawn_weight(64);
+	CHECK(fix.corrected_static_eval(100) == 100 + 42);
 }
 
 TEST_CASE("Correction history: zero after a new game and after a tuning change", "[search][correction]")
@@ -149,7 +236,7 @@ TEST_CASE("Correction history: a tuning change clears every Lazy SMP helper's ta
 	const auto helpers = fix.helper_correction_tables();
 	REQUIRE_FALSE(helpers.empty());
 	for (CorrectionHistory* table : helpers)
-		table->update(WHITE, 0, 0, 10'000, 8);
+		table->update(WHITE, pawns(0, 0), 10'000, 8, 0);
 	REQUIRE_FALSE(table_is_zero(*helpers.front()));
 
 	SearchTuning changed = AIPerlexTestFixture::tuning(*fix.ai);

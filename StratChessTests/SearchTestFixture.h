@@ -270,22 +270,23 @@ class AIPerlexTestFixture {
 	void set_correction_history_qsearch(bool enabled) const { ai->tuning_.correction_history_qsearch = enabled; }
 	void set_correction_history_force_eval(bool enabled) const { ai->tuning_.correction_history_force_eval = enabled; }
 	void set_correction_history_grain(int grain) const { ai->tuning_.correction_history_grain = grain; }
+	void set_correction_history_non_pawn_weight(int weight) const
+	{
+		ai->tuning_.correction_history_non_pawn_weight = weight;
+	}
 	CorrectionHistory& correction_history() const { return *ai->td_.correction_history; }
 	// The fixture board's pawns and side to move: the slot its own frames read and write.
 	int correction_entry() const
 	{
-		const auto boards = board_.GetBitBoards();
-		return correction_history().entry(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
-		                                  boards[ePiece::BLACK_PAWN]);
+		return correction_history().pawn_entry(board_.GetCurrentColor(), board_.GetBitBoards());
 	}
 	// Moves the fixture board's own slot by `updates` maximal bonuses of `sign`: 2 reach an entry of 448
 	// (a 28 cp correction), 64 its +-kLimit bound (+-64 cp).
 	void seed_correction(int sign, int updates) const
 	{
-		const auto boards = board_.GetBitBoards();
 		for (int i = 0; i < updates; ++i)
-			correction_history().update(board_.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
-			                            boards[ePiece::BLACK_PAWN], sign * 10'000, 8);
+			correction_history().update(board_.GetCurrentColor(), board_.GetBitBoards(), sign * 10'000, 8,
+			                            ai->tuning_.correction_history_non_pawn_weight);
 	}
 	void saturate_correction(int sign) const { seed_correction(sign, 64); }
 	int correction() const { return correction_entry() / ai->tuning_.correction_history_grain; }

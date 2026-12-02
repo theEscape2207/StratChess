@@ -999,9 +999,11 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		if (correction_update_allowed(tuning_.correction_history_enabled, static_eval_known,
 		                              is_dead_draw_eval(td, static_eval), in_check, any_exclusion, bound, best_move,
 		                              best_value, frame_corrected_eval)) {
-			const auto boards = td.board.GetBitBoards();
-			td.correction_history->update(side, boards[ePiece::WHITE_PAWN], boards[ePiece::BLACK_PAWN],
-			                              best_value - frame_corrected_eval, depth);
+			const int residual = best_value - frame_corrected_eval;
+			td.correction_history->update(side, td.board.GetBitBoards(), residual, depth,
+			                              tuning_.correction_history_non_pawn_weight);
+			if constexpr (kSearchProfileCompiled)
+				td.telemetry.correction.record_update(residual);
 		}
 	}
 
@@ -1050,14 +1052,18 @@ bool AIPerplex::is_dead_draw_eval(const ThreadData& td, int eval) const noexcept
 
 // A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a
 // corrected eval out of mate range.
-int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept
+int AIPerplex::corrected_static_eval(ThreadData& td, int raw_eval) const noexcept
 {
 	if (is_dead_draw_eval(td, raw_eval))
 		return raw_eval;
+	const eColor side = td.board.GetCurrentColor();
 	const auto boards = td.board.GetBitBoards();
-	const int correction =
-	    td.correction_history->correction(td.board.GetCurrentColor(), boards[ePiece::WHITE_PAWN],
-	                                      boards[ePiece::BLACK_PAWN], tuning_.correction_history_grain);
+	const int weight = tuning_.correction_history_non_pawn_weight;
+	const int correction = td.correction_history->correction(side, boards, tuning_.correction_history_grain, weight);
+	if constexpr (kSearchProfileCompiled)
+		if (weight != 0)
+			td.telemetry.correction.record_non_pawn(correction - td.correction_history->pawn_entry(side, boards) /
+			                                                         tuning_.correction_history_grain);
 	return std::clamp(raw_eval + correction, -(GameValues::Mate_Threshold - 1), GameValues::Mate_Threshold - 1);
 }
 
