@@ -117,6 +117,9 @@ TUNING_FIELD(int,     correction_history_grain, 8, 4,     64,   true, "Correctio
 TUNING_FLAG(correction_history_qsearch, true, false, true, true, "CorrectionHistoryQsearch", true)
 // Every main-search frame not in check computes its eval, so deep and PV frames teach the table.
 TUNING_FLAG(correction_history_force_eval, true, false, true, true, "CorrectionHistoryForceEval", true)
+// Weight of the two non-pawn tables (each colour's pieces): each adds weight / 128 of its entry to the
+// pawn table's, under the pawn-only cap. 0 computes no non-pawn key: node-identical to pawn-only.
+TUNING_FIELD(int,     correction_history_non_pawn_weight, 32, 0, 128, true, "CorrectionHistoryNonPawnWeight", true)
 
 // Late move pruning at depth 2 and, behind its own flag, depth 3 (constants in AIPerplex.h).
 // LateMovePruning=false turns off both. The index is zero-based over legal moves: 8 makes the ninth

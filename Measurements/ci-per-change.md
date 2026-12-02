@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-02 | d0cef3e, `CorrectionHistoryNonPawnWeight=32`: two non-pawn correction tables added at weight 32/128 to the pawn table (#1026; PR #1036, run `46958214628`, 17 of 18 shards favour it) | 412d633 (`CorrectionHistoryNonPawnWeight=0`, no non-pawn tables) | 6660 | 10+0.1 | **+15.50 +/- 6.19** (at stop) | gain (SPRT H1 [0, 3], LLR +4.22 at the first wave); default set to 32 |
 | 2026-12-02 | 811acab, `NullMoveDepthDivisor=3` head-to-head against the shipped 4: null-move R = 3 + min(depth / 3, 3) (#1030; option-only run on `main`, run `46775941246`, 3 of 20 shards favour it) | 811acab (same commit, divisor 4) | 36000 | 10+0.1 | **-6.46 +/- 2.62** | loss (fixed Night batch, interval below 0); default stays 4 |
 | 2026-12-01 | 8de70ab, `CaptureSeePruningMargin=200` head-to-head against the shipped 100 (#1006; run `46712168345`) | 8de70ab (same commit, margin 100) | 19944 | 10+0.1 | **-1.79 +/- 3.55** (at stop) | no gain (SPRT H0 [0, 3]); default stays 100 |
 | 2026-12-01 | d636d04, `NullMoveEvalGate=true`: null move tried only where the corrected static eval reaches beta (#1031; PR #1032, never merged, run `46541861125`, 13 of 20 shards favour it) | d636d04 (same commit, flag false) | 36000 | 10+0.1 | **+1.78 +/- 2.64** | inconclusive @ 36000 (fixed Night batch); fails Elo − err > 0, PR closed unmerged |
@@ -130,6 +131,14 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-02 -- d0cef3e, correction history non-pawn tables, weight 32 (#1026) (6660 games)
+
+Ptnml [220, 708, 1280, 799, 323], interval [+9.31, +21.70]. The run stopped at its first wave, so
+the point estimate is biased upward. The weight is also a gain knob: with all three slots warm, one
+update moves the correction up to 1.5x as far as pawn-only, so the run does not separate the new keys
+from the faster loop. The pre-lab profile probe (6 games, depth 12, w=64) saw mean |residual| at
+update frames rise 25.86 -> 26.26 cp; the owner ran the lab at w=32 anyway (PR #1036).
 
 ### 2026-12-02 -- 811acab, null-move depth term, divisor 3 vs 4 (#1030) (36000 games)
 

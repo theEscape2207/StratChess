@@ -259,6 +259,9 @@ class AIPerplex final {
 	// correction_history_qsearch quiescence's stand-pat) read while correction_history_enabled. Never
 	// stored as the TT's static_eval: that stays raw.
 	int corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept;
+	// Search-profile builds only: one consumer's read, plus the non-pawn share at a non-zero weight.
+	void record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin,
+	                                  int correction) const noexcept;
 	// Hands the evaluator the drawn value for each side to move. Search() is the only production
 	// caller and calls it before any helper thread exists, which is the whole of the argument that
 	// Evaluator stays safe to share unsynchronized — see the contract in Eval.h.
