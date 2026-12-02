@@ -289,8 +289,14 @@ class AIPerlexTestFixture {
 			                            ai->tuning_.correction_history_non_pawn_weight);
 	}
 	void saturate_correction(int sign) const { seed_correction(sign, 64); }
-	// The pawn slot's correction: what pvs() reads while the non-pawn tables are off or empty.
-	int correction() const { return correction_entry() / ai->tuning_.correction_history_grain; }
+	// The correction pvs() reads on the fixture's board: the pawn slot plus, at a non-zero weight, the
+	// non-pawn ones.
+	int correction() const
+	{
+		return correction_history().correction(board_.GetCurrentColor(), board_.GetBitBoards(),
+		                                       ai->tuning_.correction_history_grain,
+		                                       ai->tuning_.correction_history_non_pawn_weight);
+	}
 	// What pvs() reads for a raw eval on the fixture's board.
 	int corrected_static_eval(int raw_eval) const
 	{
