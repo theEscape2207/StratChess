@@ -23,6 +23,19 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-02: Correction history non-pawn tables, default off (#1026)
+
+### Added
+
+- `CorrectionHistoryNonPawnWeight` (0-128, default 0): two more correction tables, keyed on each
+  colour's knights, bishops, rooks, queens and king. Each adds weight / 128 of its entry to the pawn
+  table's, clamped to the same cap, and all three learn from one shared residual. Additive, not a mean:
+  a non-pawn key changes with most piece moves, so its slot is often empty, and a mean diluted the
+  correction to about a third. The keys are recomputed from bitboards at each read rather than kept in
+  `Board`. Weight 0 computes no non-pawn key and is node-identical to the engine without it.
+- A profile build's `info string correction` gains `updates` (|residual|, and a pawn-only one on the
+  same frames) and, at a non-zero weight, `nonpawn` lines.
+
 ## 2026-11-30: Depth-dependent null-move reduction on by default (#1012)
 
 ### Changed
