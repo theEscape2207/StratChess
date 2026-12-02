@@ -174,7 +174,7 @@ TEST_CASE("Correction history: a non-zero weight moves every table by one bonus 
 	CHECK(table->non_pawn_entry(WHITE, WHITE, boards) == 37);
 	CHECK(table->non_pawn_entry(WHITE, BLACK, boards) == 37);
 
-	// Saturated together, the weighted mean is the pawn-only cap at every weight.
+	// Saturated together, the sum is clamped to the pawn-only cap at every weight.
 	for (int i = 0; i < 200; ++i)
 		table->update(WHITE, boards, 10'000, MAX_PLY, 64);
 	for (const int weight : {1, 64, CorrectionHistory::kMaxNonPawnWeight})
@@ -184,27 +184,39 @@ TEST_CASE("Correction history: a non-zero weight moves every table by one bonus 
 	CHECK(table_is_zero(*table));
 }
 
-TEST_CASE("Correction history: the read is the weighted mean of the three entries", "[search][correction]")
+TEST_CASE("Correction history: the non-pawn entries add to the pawn entry, clamped to the cap", "[search][correction]")
 {
 	const auto table = std::make_unique<CorrectionHistory>();
 	const Board board(kQuietFen);
 	const auto boards = board.GetBitBoards();
-	// Pawn entry at +kLimit, both non-pawn entries at 0.
+	// Pawn entry at +kLimit, both non-pawn entries empty: an empty slot leaves the pawn correction whole.
 	for (int i = 0; i < 200; ++i)
 		table->update(WHITE, boards, 10'000, MAX_PLY, 0);
 	REQUIRE(table->pawn_entry(WHITE, boards) == CorrectionHistory::kLimit);
-	CHECK(table->correction(WHITE, boards, 8, 0) == 128);
-	// 64 * 1024 / (192 * 8) = 42.7, truncated.
-	CHECK(table->correction(WHITE, boards, 8, 64) == 42);
-	// 64 * 1024 / (320 * 8) = 25.6, truncated.
-	CHECK(table->correction(WHITE, boards, 8, 128) == 25);
+	for (const int weight : {0, 64, CorrectionHistory::kMaxNonPawnWeight})
+		CHECK(table->correction(WHITE, boards, 8, weight) == 128);
+	CHECK(table->non_pawn_part(WHITE, boards, 8, 64) == 0);
 
-	// corrected_static_eval() reads the tuned weight.
+	// All three at +kLimit, then the pawn entry alone driven to -kLimit.
+	for (int i = 0; i < 200; ++i)
+		table->update(WHITE, boards, 10'000, MAX_PLY, 64);
+	for (int i = 0; i < 200; ++i)
+		table->update(WHITE, boards, -10'000, MAX_PLY, 0);
+	REQUIRE(table->pawn_entry(WHITE, boards) == -CorrectionHistory::kLimit);
+	REQUIRE(table->non_pawn_entry(WHITE, WHITE, boards) == CorrectionHistory::kLimit);
+	REQUIRE(table->non_pawn_entry(WHITE, BLACK, boards) == CorrectionHistory::kLimit);
+	// (128 * -1024 + w * 2048) / (128 * 8)
+	CHECK(table->correction(WHITE, boards, 8, 32) == -64);
+	CHECK(table->correction(WHITE, boards, 8, 64) == 0);
+	CHECK(table->correction(WHITE, boards, 8, 128) == 128);
+	CHECK(table->non_pawn_part(WHITE, boards, 8, 64) == 128);
+
+	// corrected_static_eval() reads the tuned weight: here the non-pawn tables are empty.
 	AIPerlexTestFixture fix(kQuietFen);
 	fix.saturate_correction(+1);
 	fix.set_correction_history_grain(8);
 	fix.set_correction_history_non_pawn_weight(64);
-	CHECK(fix.corrected_static_eval(100) == 100 + 42);
+	CHECK(fix.corrected_static_eval(100) == 100 + 128);
 }
 
 TEST_CASE("Correction history: zero after a new game and after a tuning change", "[search][correction]")

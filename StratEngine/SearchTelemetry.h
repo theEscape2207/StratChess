@@ -413,26 +413,31 @@ struct CorrectionStats {
 		std::array<int64_t, 6> sum_squares{};
 	};
 	std::array<Bins, kConsumers> by_consumer{};
-	// Admitted updates and their residual (best_value - corrected eval): with the non-pawn tables on, real
-	// learning lowers the mean |residual| against a weight-0 run on the same positions.
+	// Admitted updates, their |residual| (best_value - corrected eval) and, on the same frames, the
+	// |residual| the pawn table alone would leave (best_value - raw eval - pawn entry / grain). With the
+	// non-pawn tables on, the first below the second is what they add, read on one tree.
 	int64_t updates = 0;
 	int64_t update_abs_residual = 0;
-	// Reads at a non-zero non-pawn weight, and the non-pawn tables' share of each correction (the
-	// correction minus the pawn entry / grain). A signed mean near the mean |share| is a common offset,
-	// not structure.
+	int64_t update_abs_pawn_only_residual = 0;
+	// Consumer reads at a non-zero non-pawn weight and the non-pawn tables' share of each correction
+	// (CorrectionHistory::non_pawn_part()). A signed mean near the mean |share| is a common offset, not
+	// structure; nonzero is the share of reads that found a learnt slot.
 	int64_t non_pawn_reads = 0;
+	int64_t non_pawn_nonzero = 0;
 	int64_t non_pawn_sum = 0;
 	int64_t non_pawn_abs = 0;
 
-	void record_update(int residual) noexcept
+	void record_update(int residual, int pawn_only_residual) noexcept
 	{
 		++updates;
 		update_abs_residual += std::abs(residual);
+		update_abs_pawn_only_residual += std::abs(pawn_only_residual);
 	}
 
 	void record_non_pawn(int share) noexcept
 	{
 		++non_pawn_reads;
+		non_pawn_nonzero += share != 0;
 		non_pawn_sum += share;
 		non_pawn_abs += std::abs(share);
 	}
@@ -457,7 +462,9 @@ struct CorrectionStats {
 		}
 		updates += other.updates;
 		update_abs_residual += other.update_abs_residual;
+		update_abs_pawn_only_residual += other.update_abs_pawn_only_residual;
 		non_pawn_reads += other.non_pawn_reads;
+		non_pawn_nonzero += other.non_pawn_nonzero;
 		non_pawn_sum += other.non_pawn_sum;
 		non_pawn_abs += other.non_pawn_abs;
 	}
@@ -473,10 +480,11 @@ struct CorrectionStats {
 		}
 		if (updates != 0)
 			sink("correction updates " + std::to_string(updates) + " absresidual " +
-			     std::to_string(update_abs_residual));
+			     std::to_string(update_abs_residual) + " pawnonly " + std::to_string(update_abs_pawn_only_residual));
 		if (non_pawn_reads != 0)
-			sink("correction nonpawn reads " + std::to_string(non_pawn_reads) + " sum " + std::to_string(non_pawn_sum) +
-			     " abs " + std::to_string(non_pawn_abs));
+			sink("correction nonpawn reads " + std::to_string(non_pawn_reads) + " nonzero " +
+			     std::to_string(non_pawn_nonzero) + " sum " + std::to_string(non_pawn_sum) + " abs " +
+			     std::to_string(non_pawn_abs));
 	}
 };
 

@@ -353,12 +353,19 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// for the TT (storable_static_eval()). Same board rule as node_eval().
 	int corrected_eval = 0;
 	bool corrected_eval_known = false;
+	// Search profile only: the pawn slot's correction when corrected_eval was cached, so the update compares
+	// both against the entries pruning read, not ones this frame's descendants have since moved.
+	int pawn_only_correction = 0;
 	const auto pruning_eval = [&] {
 		if (!tuning_.correction_history_enabled)
 			return node_eval();
 		if (!corrected_eval_known) {
 			corrected_eval = corrected_static_eval(td, node_eval());
 			corrected_eval_known = true;
+			if constexpr (kSearchProfileCompiled)
+				pawn_only_correction =
+				    td.correction_history->pawn_entry(td.board.GetCurrentColor(), td.board.GetBitBoards()) /
+				    tuning_.correction_history_grain;
 		}
 		return corrected_eval;
 	};
@@ -374,7 +381,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	const auto record_correction_read = [&](CorrectionStats::Consumer consumer) {
 		if constexpr (kSearchProfileCompiled)
 			if (tuning_.correction_history_enabled)
-				td.telemetry.correction.record_read(consumer, depth, corrected_eval - static_eval);
+				record_correction_read_stats(td, consumer, depth, corrected_eval - static_eval);
 	};
 
 	// Reverse futility pruning. A shallow non-PV node whose static evaluation (pruning_eval()) already stands
@@ -1003,7 +1010,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 			td.correction_history->update(side, td.board.GetBitBoards(), residual, depth,
 			                              tuning_.correction_history_non_pawn_weight);
 			if constexpr (kSearchProfileCompiled)
-				td.telemetry.correction.record_update(residual);
+				td.telemetry.correction.record_update(residual, best_value - (static_eval + pawn_only_correction));
 		}
 	}
 
@@ -1052,18 +1059,24 @@ bool AIPerplex::is_dead_draw_eval(const ThreadData& td, int eval) const noexcept
 
 // A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a
 // corrected eval out of mate range.
-int AIPerplex::corrected_static_eval(ThreadData& td, int raw_eval) const noexcept
+// A consumer's read of the corrected eval, and at a non-zero non-pawn weight the non-pawn tables' share of
+// it. The update's own pruning_eval() call is no read, so it records nothing here.
+void AIPerplex::record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin,
+                                             int correction) const noexcept
+{
+	td.telemetry.correction.record_read(consumer, bin, correction);
+	if (const int weight = tuning_.correction_history_non_pawn_weight; weight != 0)
+		td.telemetry.correction.record_non_pawn(td.correction_history->non_pawn_part(
+		    td.board.GetCurrentColor(), td.board.GetBitBoards(), tuning_.correction_history_grain, weight));
+}
+
+int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept
 {
 	if (is_dead_draw_eval(td, raw_eval))
 		return raw_eval;
-	const eColor side = td.board.GetCurrentColor();
-	const auto boards = td.board.GetBitBoards();
-	const int weight = tuning_.correction_history_non_pawn_weight;
-	const int correction = td.correction_history->correction(side, boards, tuning_.correction_history_grain, weight);
-	if constexpr (kSearchProfileCompiled)
-		if (weight != 0)
-			td.telemetry.correction.record_non_pawn(correction - td.correction_history->pawn_entry(side, boards) /
-			                                                         tuning_.correction_history_grain);
+	const int correction =
+	    td.correction_history->correction(td.board.GetCurrentColor(), td.board.GetBitBoards(),
+	                                      tuning_.correction_history_grain, tuning_.correction_history_non_pawn_weight);
 	return std::clamp(raw_eval + correction, -(GameValues::Mate_Threshold - 1), GameValues::Mate_Threshold - 1);
 }
 
@@ -1312,8 +1325,8 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 		if (tuning_.correction_history_enabled && tuning_.correction_history_qsearch) {
 			stand_pat = corrected_static_eval(td, raw_eval);
 			if constexpr (kSearchProfileCompiled)
-				td.telemetry.correction.record_read(CorrectionStats::QuiescenceStandPat,
-				                                    QSEARCH_BUDGET - qsearch_budget + 1, stand_pat - raw_eval);
+				record_correction_read_stats(td, CorrectionStats::QuiescenceStandPat,
+				                             QSEARCH_BUDGET - qsearch_budget + 1, stand_pat - raw_eval);
 		}
 		if (stand_pat >= beta) {
 			// Store and cutoff

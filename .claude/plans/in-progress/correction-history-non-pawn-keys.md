@@ -8,7 +8,7 @@ Correction history learns the static eval's error online, keyed only by pawn str
 
 ## Review focus
 
-- **D3, how the tables combine.** The read is a weighted mean of the three entries, so the correction keeps today's step size and its 128 cp cap. The weight varies only which keys contribute, not the gain. All tables learn from one shared residual.
+- **D3, how the tables combine.** The non-pawn entries add to the pawn entry, clamped to the pawn-only cap. When the non-pawn slots are warm the correction reacts faster, which is the confound left in the arm.
 - **A2, does the non-pawn part learn real error?** The probe is the residual at admitted update frames, plus the non-pawn part's signed mean against its mean |·|. A rising share of non-zero reads proves nothing.
 - **D2, recomputing the key per read.** Is the cost low enough that incremental maintenance in `Board` isn't needed?
 
@@ -44,20 +44,19 @@ Memory: 64 KiB per table, 192 KiB per thread, still cleared at the same points (
 
 Rejected: an incremental Zobrist-style key in `Board`. It would add work to every DoMove/UndoMove, including the many nodes that never read a correction, and grow the undo record. If the bench (Validation) charges the recompute more than ~1% nps, the incremental key becomes a follow-up. It would not change this design's semantics.
 
-### D3: Normalised weighted mean, shared residual
+### D3: Additive, clamped to the pawn-only cap, shared residual
 
-`correction = (64·pawn + w·(np_white + np_black)) / ((64 + 2w)·grain)`, with `w = CorrectionHistoryNonPawnWeight` in [0, 128]. At w = 64 the three tables weigh equally. Every table gets the same bonus from the same residual, `best_value − corrected_eval`, where corrected_eval is this mean. A weighted mean of entries that all moved by one bonus moves by that bonus too, so:
+`correction = clamp((128·pawn + w·(np_white + np_black)) / (128·grain), ±kLimit/grain)`, with `w = CorrectionHistoryNonPawnWeight` in [0, 128]. At w = 128 a non-pawn table counts as much as the pawn table. Every table gets the same bonus from the same residual, `best_value − corrected_eval`. A bias the pawn slot already carries therefore leaves no residual for the others to learn.
 
-- the per-update step stays at most kBonusMax / grain (32 cp at grain 8);
-- the cap stays kLimit / grain (128 cp);
-- the effective grain stays the grain.
-
-The arm therefore tests key diversity alone. With the shared residual, a bias one table already carries is not learnt again by the others.
+- An empty non-pawn slot adds nothing, so the pawn correction stays whole wherever the placement keys are cold.
+- The clamp keeps the pawn-only cap, kLimit / grain (128 cp at grain 8).
+- Where all three slots are warm, one bonus moves the correction 1 + 2w/128 times as far as the pawn slot alone: twice at w = 64. This is the one confound left in the arm.
 
 Rejected:
-- **The un-normalised sum, `(pawn + w·(np_w + np_b)/64) / grain`** (domain review finding 1). It multiplies the loop gain and the cap by 1 + 2w/64: ×3 and 384 cp at w = 64, above every futility margin the correction shifts. That confounds the keys with a re-tune of the grain. A fail would then delete keys that might help at the right gain.
-- **A weight per non-pawn table.** White's and black's pieces are symmetric under colour flip, and one knob halves the arms.
-- **Updating each table with its own error** (residual + its own entry). Each table would learn the whole bias.
+- **A normalised weighted mean, `(64·pawn + w·(np_w + np_b)) / ((64 + 2w)·grain)`.** This was the reviewed design. The diff review found that a non-pawn key changes with most piece moves, so most of its reads hit an empty slot, and the mean cut the correction to about a third. Bench node counts at w = 64 matched w = 0 at grain 24, and qsearch correction rms fell from 21.9 to 13.5 cp. The arm would have tested a smaller correction, not the keys.
+- **An unclamped sum** (design domain review, finding 1). It raises the cap to 384 cp at w = 64, above every futility margin the correction shifts.
+- **A weight per non-pawn table.** White's and black's pieces are symmetric under colour flip.
+- **Updating each table with its own error** (residual + its own entry). Each table would then learn the whole bias.
 
 ### D4: Weight 0 is node-identical to main
 
@@ -66,7 +65,7 @@ At w = 0, no non-pawn key is computed and no non-pawn table is read or written. 
 ## Assumptions I cannot verify from the code
 
 - **A1: the gain other engines saw transfers here.** Not verified. The lab run is the verification.
-- **A2: the non-pawn tables learn real error, not a common offset.** Slot density comes from siblings, not from the two-ply window. The table is indexed by side to move, so black's key read at a white-to-move node and at a black-to-move node falls in different entries. But every non-capturing reply from black keeps white's key, so the children of one node share `np[WHITE][stm]`, and pawn moves keep both keys. Not verified. The profile build settles it on one lab game's positions with a warm table: the mean |best_value − corrected_eval| at admitted update frames, w = 64 against w = 0 (it must fall), and the non-pawn part's read-weighted signed mean against its mean |·| (a signed mean near the mean |·| means an offset, not structure). Both need two new `CorrectionStats` fields (Scope).
+- **A2: the non-pawn tables learn real error, not a common offset.** Slot density comes from siblings, not from the two-ply window. The table is indexed by side to move, so black's key read at a white-to-move node and at a black-to-move node falls in different entries. But every non-capturing reply from black keeps white's key, so the children of one node share `np[WHITE][stm]`, and pawn moves keep both keys. Not verified. The profile build settles it on one lab game's positions with a warm table: the mean |best_value − corrected_eval| at admitted update frames, w = 64 against w = 0 (it must fall), and the non-pawn part's read-weighted signed mean against its mean |·| (a signed mean near the mean |·| means an offset, not structure). Both need two new `CorrectionStats` fields (Scope). A pawn-only residual recorded on the same frames compares the two on one tree.
 - **A3: recomputing the keys is cheap enough to keep D2.** The cost is mostly two random loads per read into tables outside L1 (192 KiB per thread), and with stand-pat correction that is at every quiescence node not in check. Bench cannot settle 1%: the option reshapes the tree, and bench spread is ~2%. The lab Elo already includes the cost, so A3 does not gate the arm. A per-node nps drop past ~2% on `Run-Bench.ps1` (one binary, with and without `-UciOption CorrectionHistoryNonPawnWeight=64`) only opens the incremental-key follow-up.
 
 ## Invariants
@@ -99,7 +98,9 @@ Engine-search tier.
 
 | Decision / rationale | Lands in |
 |---|---|
-| D3, shared residual: why the sum is not capped and the tables don't double-count | `CorrectionHistory::update()` comment |
+| D3, additive with the clamp, and why not a mean | `CorrectionHistory::correction()` and `update()` comments |
+| D3 changed after the diff review: the normalised mean diluted the correction | PR body |
+| A2 probe results | PR body |
 | D2, recompute rather than incremental, and the bench figure | `non_pawn_hash()` comment; figure in the PR body |
 | D4, weight 0 = node-identical | `SearchTuning.def` entry comment |
 | Lab result | `Measurements/ci-per-change.md`, with a headline in `Docs/Changelog.md` |

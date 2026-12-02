@@ -294,10 +294,11 @@ info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6p
   the correction in cp and its square. The `qsearch` line (`CorrectionHistoryQsearch=true`) counts
   stand-pats and bins them by quiescence level (1 = the frame `pvs()` handed over), not by depth. Both are
   for the read-weighted mean and spread. `correction updates` counts admitted table updates and sums their
-  |residual| (best value − corrected eval). `correction nonpawn` prints only at a non-zero
-  `CorrectionHistoryNonPawnWeight`: per corrected read, the non-pawn tables' share (the correction minus
-  the pawn entry / grain), as a signed and an absolute sum. `Compare-SearchProfile.ps1` does not parse
-  either.
+  |residual| (best value − corrected eval), and as `pawnonly` the |residual| the pawn table alone would
+  have left on the same frames. `correction nonpawn` prints only at a non-zero
+  `CorrectionHistoryNonPawnWeight`: per consumer read (the update's own read is not counted), the non-pawn
+  tables' share of the correction, as reads that found it non-zero and a signed and an absolute sum.
+  `Compare-SearchProfile.ps1` does not parse either.
 
 The counting code is compiled out of the default build. With the tie-break seed unset or zero,
 profiling preserves the search tree. See [telemetry contracts](EngineContracts.md#telemetry-and-output)
