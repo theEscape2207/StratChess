@@ -87,9 +87,9 @@ cache key too, or the binary restores, the download is never attempted, and the 
 
 Each caching job keeps its own entry (`ccache-linux-gcc15-release`, `-debug`,
 `ccache-linux-gcc15-asan-ubsan-stdlibdebug`, `ccache-linux-gcc15-tsan`, `ccache-windows-clang-cl-release`,
-`-debug`) at `CCACHE_MAXSIZE=400M`, except `build-linux` at 500M and `sanitize-linux` at 800M: at 400M and 600M they ran at or over their caps with 28-70 cleanups and 46-60% hits a run. `actions/cache`
-entries are immutable, so **every PR run writes six new ones** and the store carries a generation per
-run until LRU trims it — an order of magnitude more than one generation, against a budget shared with
+`-debug`) at `CCACHE_MAXSIZE=400M`, except `build-linux` at 500M and `sanitize-linux` at 800M, each
+sized so one build fits: 3.0 GB per run in all. `actions/cache` entries are immutable, so **every PR
+run writes six new ones** and the store carries a generation per run until LRU trims it — an order of magnitude more than one generation, against a budget shared with
 the dependency-source cache. That sharing was the risk this change was gated on: churn evicting a
 deps entry costs a fresh clone, turning ccache net negative while every job still reports green.
 

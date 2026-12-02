@@ -130,9 +130,8 @@ jobs:
       fail-fast: false
       matrix:
         config: [Release, Debug]
-    # Per-configuration ccache cap; the six entries across the workflow total about
-    # 3.0 GB against the repository-wide 10 GB cache budget. At 400M both legs ran at
-    # their cap with 28-49 cleanups a run.
+    # Per-configuration ccache cap, sized so one build fits; the per-run total against the
+    # repository-wide 10 GB cache budget is in Docs/CI.md.
     env:
       CCACHE_MAXSIZE: 500M
     steps:
@@ -259,6 +258,7 @@ jobs:
     if: needs.classify.outputs.is_full == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # Above the other jobs' caps: instrumented objects are larger, and one build must fit.
     env:
       CCACHE_MAXSIZE: 800M
     steps:
@@ -452,8 +452,8 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    # Both legs cache, so the six entries across the workflow total about 3.0 GB against
-    # the repository-wide 10 GB budget shared with the dependency-source caches.
+    # Both legs cache; the per-run total against the repository-wide 10 GB budget is in
+    # Docs/CI.md.
     env:
       CCACHE_MAXSIZE: 400M
     steps:
