@@ -23,6 +23,15 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-03: Linux ccache caps raised
+
+### Changed
+
+- ccache caps: `sanitize-linux` 600M → 800M, `build-linux` (both legs) 400M → 500M, and the Nightly jobs
+  sharing those keys with them. Each ran at or over its cap with 28-70 cleanups and 46-60% hits a run,
+  so it evicted its own build. The repository cache store sits at its 10 GB limit, mostly superseded
+  generations that LRU trims; the six per-run entries' caps now total 3.0 GB.
+
 ## 2026-12-02: Correction history non-pawn tables (#1026)
 
 ### Added
