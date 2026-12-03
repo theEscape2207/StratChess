@@ -23,6 +23,18 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-03: Correction history non-pawn weight 64 (#1039)
+
+### Changed
+
+- `CorrectionHistoryNonPawnWeight` defaults to 64, up from 32: each non-pawn table adds half its entry,
+  not a quarter. A warm three-slot update now moves the correction up to 2× pawn-only's step (1.5× at 32).
+
+### Results
+
+- Lab +12.06 ±6.00 vs weight 32, SPRT H1 [0, 3] after 6,660 games (ci-per-change). It stopped at the
+  first wave, which biases the point estimate upward.
+
 ## 2026-12-03: ASan/UBSan leave the PR gate for Nightly (#1038)
 
 ### Changed
