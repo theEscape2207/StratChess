@@ -180,6 +180,24 @@ runs:
             exit 0
         }
 
+        # compiler_check is pinned to clang-cl's SHA-256 instead of ccache's default, mtime.
+        # Runner images reinstall VS, so the same clang-cl gets a new mtime on every image, and
+        # a leg on one image missed all 151 objects of a cache saved on another (#1043; probe
+        # PR #1044: identical SHA-256, mtimes six days apart). Hashed once per job here. vswhere
+        # -latest is the lookup build.ps1 makes, so this is the compiler the build runs. If it
+        # cannot be found the default stays: a full miss across images, never a wrong hit.
+        try {
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            $vsRoot = (& $vswhere -latest -property installationPath) | Select-Object -First 1
+            $clang = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+            $clangSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $clang -ErrorAction Stop).Hash
+            if (-not $clangSha) { throw 'empty hash' }
+            "CCACHE_COMPILERCHECK=string:$clangSha" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+            Write-Host "ccache compiler_check = string:$clangSha ($clang)"
+        } catch {
+            Write-Host "::warning::clang-cl not hashed ($_); ccache keeps compiler_check=mtime, so a runner-image change misses the whole cache."
+        }
+
         # CCACHE_DIR is pinned rather than left at its %LOCALAPPDATA% default so the cache
         # step below has a literal path to save, and one that matches the Linux entry's shape.
         $binDir | Out-File -Append -Encoding utf8 $env:GITHUB_PATH

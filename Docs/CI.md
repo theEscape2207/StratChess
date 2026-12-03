@@ -93,6 +93,11 @@ sized so one build fits. The sanitizer key is Nightly's alone; the five PR keys 
 the dependency-source cache. That sharing was the risk this change was gated on: churn evicting a
 deps entry costs a fresh clone, turning ccache net negative while every job still reports green.
 
+**On Windows, `compiler_check` is clang-cl's SHA-256, not ccache's default mtime** (#1043). Runner
+images reinstall VS, so an unchanged clang-cl gets a new mtime per image, and a leg landing on another
+image than the cache's saver missed every object while staying green. The action hashes the
+`vswhere -latest` clang-cl once per job; if that fails it warns and leaves mtime in place.
+
 **Nightly reuses two PR keys** (`-release`, `windows-clang-cl-release`) and owns
 `-asan-ubsan-stdlibdebug`, adding up to ~1.7 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
 wrong cached object cannot reach every build. Several Nightly jobs share `-release`, so all but one log "Unable to reserve cache"
