@@ -124,9 +124,9 @@ runs:
     # which utilities Git for Windows happens to ship.
     #
     # Every failure path warns and reports available=false, exactly as the Linux step does.
-    # $ErrorActionPreference stays at its default here on purpose: a throwing cmdlet must
-    # land in the catch below rather than terminating the step, which would fail the job
-    # over an accelerator.
+    # GitHub's pwsh wrapper sets $ErrorActionPreference to 'stop', so a failing cmdlet throws;
+    # it must land in a catch rather than terminating the step, which would fail the job over
+    # an accelerator.
     - name: Install ccache (Windows)
       id: install-windows
       if: runner.os == 'Windows'
