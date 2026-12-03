@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-03 | 24ca2d9, `CorrectionHistoryNonPawnWeight=64`: arm C, non-pawn correction weight doubled (#1039; option-only run on `main`, run `47085844843`, 14 of 18 shards favour it) | 24ca2d9 (same commit, defaults: weight 32, grain 8) | 6660 | 10+0.1 | **+12.06 +/- 6.00** (at stop) | gain (SPRT H1 [0, 3], LLR +3.39 at the first wave); default set to 64 |
 | 2026-12-03 | 6be8241, `CorrectionHistoryNonPawnWeight=0 CorrectionHistoryGrain=5`: arm B, pawn-only correction at roughly main's faster loop (#1039; option-only run on `main`, run `46998331779`, 1 of 20 shards favour it) | 6be8241 (same commit, defaults: weight 32, grain 8) | 36000 | 10+0.1 | **-8.41 +/- 2.67** | regression (fixed Night batch, interval below 0); attribution only, never ships; defaults stay |
 | 2026-12-02 | d0cef3e, `CorrectionHistoryNonPawnWeight=32`: two non-pawn correction tables added at weight 32/128 to the pawn table (#1026; PR #1036, run `46958214628`, 17 of 18 shards favour it) | 412d633 (`CorrectionHistoryNonPawnWeight=0`, no non-pawn tables) | 6660 | 10+0.1 | **+15.50 +/- 6.19** (at stop) | gain (SPRT H1 [0, 3], LLR +4.22 at the first wave); default set to 32 |
 | 2026-12-02 | 811acab, `NullMoveDepthDivisor=3` head-to-head against the shipped 4: null-move R = 3 + min(depth / 3, 3) (#1030; option-only run on `main`, run `46775941246`, 3 of 20 shards favour it) | 811acab (same commit, divisor 4) | 36000 | 10+0.1 | **-6.46 +/- 2.62** | loss (fixed Night batch, interval below 0); default stays 4 |
@@ -132,6 +133,12 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-03 -- 24ca2d9, correction history non-pawn weight 64, arm C (#1039) (6660 games)
+
+Ptnml [195, 749, 1290, 822, 274]. Weight 64 also speeds the loop (a warm three-slot update moves up to
+2× pawn-only's step, 1.5× at 32), so like #1036 this does not separate the keys from loop speed; arm A
+does.
 
 ### 2026-12-03 -- 6be8241, correction history pawn-only at grain 5, arm B (#1039) (36000 games)
 
