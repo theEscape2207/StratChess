@@ -115,6 +115,10 @@ jobs:
   setup:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    # actions: read lets the Nightly sanitizer gate below read nightly.yml's jobs.
+    permissions:
+      actions: read
+      contents: read
     outputs:
       rounds_per_shard: ${{ steps.plan.outputs.rounds_per_shard }}
       waves: ${{ steps.waves.outputs.waves }}
@@ -184,6 +188,19 @@ jobs:
           fi
           echo "Reference: $REFERENCE_REF -> $sha"
           echo "reference_sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # ASan/UBSan run only in Nightly, and what they catch is silent in this lab's
+      # Release build. A red sanitize-extended on main blocks a run whose candidate or
+      # reference contains a commit from the range it flags; the script's docstring
+      # gives the rule, and its error says how to clear it.
+      - name: Check the Nightly sanitizer verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFERENCE_SHA: ${{ steps.reference.outputs.reference_sha }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/nightly_sanitizer_gate.py --self-test
+          python3 .github/scripts/nightly_sanitizer_gate.py check --repo "$GITHUB_REPOSITORY" HEAD "$REFERENCE_SHA"
 
       # Per-shard concurrency has to be sized off PHYSICAL cores: a search
       # thread gains nothing from SMT sharing, and oversubscribing adds timing

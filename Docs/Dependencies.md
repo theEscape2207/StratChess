@@ -140,9 +140,10 @@ Select-String -Path build/dependency-update/tests-*.txt -Pattern 'All tests pass
 
 Record the resolved tag, test totals and identical engine hashes in the PR. A hash mismatch needs
 investigation before claiming the engine is unchanged. Local Release checks cover unity batches
-and warning handling; CI's Linux Debug, ASan/UBSan with libstdc++ debug mode, and Windows Release
-and Debug builds cover the remaining compatibility settings. Nightly's extended and sanitizer
-extended jobs provide the longer test runs after merge; they do not run on a pull request.
+and warning handling; CI's Linux Debug and Windows Release and Debug builds cover the remaining
+compatibility settings on the pull request. The ASan/UBSan and libstdc++ debug-mode build runs only in
+Nightly's `sanitize-extended`, after merge — for a Catch2 bump, run it locally first
+([`Workflow.md` → Reproducing a sanitizer finding](Workflow.md#reproducing-a-sanitizer-finding)).
 
 ## Tripwires per dependency
 
@@ -154,7 +155,7 @@ ones a new version can break:
 - **Catch2 SYSTEM includes.** They are copied from the `Catch2` target. If a new version declares
   its include directories on another target, warnings in its headers break the `/WX` build.
 - **Catch2 sanitizer and libstdc++-debug settings.** They are applied to `Catch2` and
-  `Catch2WithMain` by name. The Linux sanitizer jobs show whether they still apply.
+  `Catch2WithMain` by name. Nightly's `sanitize-extended` shows whether they still apply, or a local run of it before merge.
 - **Catch2 reporter/listener callbacks.** `StratChessTests/StratChessTests.cpp` registers
   `QuietConsoleLogListener`. Check reporter API changes and deprecations; exceptions must not
   escape callbacks (reporter constructors may throw).

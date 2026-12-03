@@ -97,7 +97,8 @@ cleaning up after a merge (`New-PullRequest.ps1`, `Remove-Worktree.ps1`,
 stated benefit that outweighs it: skill `measure-strength`.
 
 **CI is a gate** — `build-and-test-result` is required on `main` and a red run blocks the merge.
-Linux Debug + sanitizers is the primary correctness gate; Windows CI covers the shipping toolchain.
+Per PR, the Debug legs and TSan gate correctness; ASan/UBSan run in Nightly, and a red Nightly sanitizer
+blocks the strength lab (`Docs/Workflow.md` → What validates what). Windows CI covers the shipping toolchain.
 Changing a workflow: `Docs/CI.md`.
 
 **Threat model**: not network-facing, no privilege boundary, no attacker. External-input work aims at

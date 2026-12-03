@@ -217,7 +217,7 @@ option(STRAT_SANITIZE_RECOVER
 if(STRAT_SANITIZE AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     message(FATAL_ERROR
             "STRAT_SANITIZE is not supported on clang-cl. Build on Linux -- "
-            "the sanitize-linux job in .github/workflows/build-and-test.yml is the "
+            "the sanitize-extended job in .github/workflows/nightly.yml is the "
             "reference invocation.")
 endif()
 
@@ -258,7 +258,7 @@ endif()
 # _GLIBCXX_DEBUG changes the layout of both, and -fsanitize= selects runtime
 # libraries the link needs -- so a Catch2 built at the project's defaults linked
 # against test TUs built with either one produces a binary that compiles, links,
-# and then misbehaves inside Catch2's own string handling. The sanitize-linux job
+# and then misbehaves inside Catch2's own string handling. The sanitize-extended job
 # sets both at once, which is why this is not hypothetical. PRIVATE is the right
 # visibility: Catch2's own sources need the settings, and ours already have them
 # from strat_configure_target.

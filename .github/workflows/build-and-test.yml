@@ -150,6 +150,7 @@ jobs:
           python3 .github/scripts/summarize_cpu.py --self-test
           python3 .github/scripts/test_strength_workflow.py --self-test
           python3 .github/scripts/test_dependency_releases.py --self-test
+          python3 .github/scripts/nightly_sanitizer_gate.py --self-test
 
       # Keyed on the pinned dependency tags, matching the Windows job's approach.
       # Not matrix-scoped: dependency sources have no per-configuration content,
@@ -234,97 +235,6 @@ jobs:
         working-directory: Tests
         run: ../build/StratChessEvolved perft test
 
-  # ASan + UBSan over the fast tier. See issue #179.
-  #
-  # Why it earns a job of its own rather than a third leg of the matrix above:
-  # it is the only one that can catch a *silent* fault. The engine indexes raw
-  # fixed-size arrays with computed values everywhere -- the 64 x 4096 magic
-  # tables, the PSTs, ThreadData's killer/history tables, Board's mailbox -- and
-  # an out-of-bounds read there does not crash. It returns a wrong evaluation,
-  # which then gets credited to whatever change is under test.
-  #
-  # Debug, not Release: assert() and the #ifndef NDEBUG tripwires stay live and
-  # catch a different class of fault than the sanitizers do, so one Debug leg is
-  # worth more than one Release leg. Linux-only -- the GNU -fsanitize= spelling
-  # does not survive the MSVC driver, and CMakeLists.txt refuses it there rather
-  # than producing an uninstrumented binary that looks instrumented.
-  #
-  # Cost: one extra 1x job, seconds of test execution even at ASan's slowdown.
-  sanitize-linux:
-    needs: classify
-    # Same condition as build-linux, deliberately shared rather than narrowed to
-    # the Engine tier: a Build-tier change to CMakeLists.txt is exactly what can
-    # break the sanitizer wiring, and two conditions would eventually drift.
-    if: needs.classify.outputs.is_full == 'true'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
-    # Above the other jobs' caps: instrumented objects are larger, and one build must fit.
-    env:
-      CCACHE_MAXSIZE: 800M
-    steps:
-      - uses: actions/checkout@v7
-
-      # Same key as build-linux: dependency sources are identical whatever the
-      # build type or instrumentation, so this shares that job's cache entry.
-      - name: Cache dependency sources
-        uses: actions/cache@v6
-        with:
-          path: build/dep-sources
-          key: dep-sources-spdlog-v1.17.0-json-v3.12.0-catch2-v3.16.1
-
-      # ccache in front of the compiler. The install rationale, the bump policy and
-      # why the object cache is keyed per configuration all live in the composite
-      # action; the key below is this job's configuration.
-      - name: Set up ccache
-        id: ccache
-        uses: ./.github/actions/setup-ccache
-        with:
-          key: ccache-linux-gcc15-asan-ubsan-stdlibdebug
-
-      # STRAT_SANITIZE_RECOVER is left at its OFF default on purpose: sanitizers
-      # report and continue otherwise, which exits 0 and would turn this job green
-      # with the findings sitting in the log.
-      #
-      # STRAT_STDLIB_DEBUG adds libstdc++ debug mode: checked iterators and
-      # container preconditions, which _GLIBCXX_ASSERTIONS (bounds only) misses.
-      # The whole instrumented suite runs in ~25 s, so it is affordable on a
-      # required check.
-      #
-      # The launcher flag is dropped when the install above failed -- see D6 on
-      # build-linux's Configure step for why this is not optional cleanup.
-      - name: Configure
-        run: |
-          LAUNCHER=""
-          if [ "${{ steps.ccache.outputs.available }}" = "true" ]; then
-            LAUNCHER="-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
-          fi
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DSTRAT_SANITIZE=address,undefined \
-            -DSTRAT_STDLIB_DEBUG=ON \
-            $LAUNCHER
-
-      # Zeroed before the build for the same reason as build-linux's equivalent
-      # step: ccache's counters are cumulative and restored with the cache
-      # directory, so without this the hit rate printed after the build is not
-      # readable as a per-run figure.
-      - name: Zero ccache stats
-        if: steps.ccache.outputs.available == 'true'
-        run: ccache --zero-stats
-
-      - name: Build
-        run: cmake --build build --target StratChessTests --parallel
-
-      - name: Show ccache stats
-        if: steps.ccache.outputs.available == 'true'
-        run: ccache --show-stats
-
-      # Same '~[slow]' filter as every other leg. The fast tier already runs perft
-      # to depth 4 from the start position and depth 3 from Kiwipete, which is the
-      # densest exercise of move generation in the suite.
-      - name: Run fast tests
-        run: ./build/StratChessTests '~[slow]'
-
   # TSan covers the one thing ASan cannot: a data race in the Lazy SMP helpers
   # that has not yet corrupted anything. It is a separate job because TSan and
   # ASan cannot be combined at link time.
@@ -332,15 +242,15 @@ jobs:
   # This job deliberately does NOT run the Catch2 tier. The `[smp]` tests only
   # check SetThreads() clamping and the rest of the tier is single-threaded, so a
   # TSan run over it spawns no helpers and cannot fail for the reason this job
-  # exists -- and sanitize-linux already runs that tier under ASan/UBSan. Building
+  # exists -- and Nightly's sanitize-extended runs that tier under ASan/UBSan. Building
   # only the engine keeps this inside the wall-clock set by build-linux (Release),
   # so it costs runner minutes rather than PR feedback time.
   #
   # Survey, positive control and the cost measurements: .claude/plans/retained/tsan-lazy-smp.md.
   tsan-linux:
     needs: classify
-    # Same condition as build-linux and sanitize-linux, for the same reason: a
-    # Build-tier change to CMakeLists.txt is what breaks sanitizer wiring.
+    # Same condition as build-linux, for the same reason: a Build-tier change to
+    # CMakeLists.txt is what breaks sanitizer wiring.
     if: needs.classify.outputs.is_full == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -368,7 +278,7 @@ jobs:
       # process and fail the job, not print and exit 0.
       #
       # STRAT_STDLIB_DEBUG is deliberately absent. It changes the container ABI,
-      # and its value (checked iterators) is already covered by sanitize-linux;
+      # and its value (checked iterators) is covered by sanitize-extended in Nightly;
       # adding it here would only slow the instrumented build.
       #
       # The launcher flag is dropped when the install above failed -- see D6 on
@@ -635,7 +545,7 @@ jobs:
   # success on purpose -- a required check that never runs would block those PRs
   # forever.
   build-and-test-result:
-    needs: [classify, build-linux, sanitize-linux, tsan-linux, build-and-test, lint-linux]
+    needs: [classify, build-linux, tsan-linux, build-and-test, lint-linux]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -645,7 +555,6 @@ jobs:
         run: |
           echo "tier=${{ needs.classify.outputs.tier }}"
           echo "linux result=${{ needs.build-linux.result }}"
-          echo "sanitizer result=${{ needs.sanitize-linux.result }}"
           echo "tsan result=${{ needs.tsan-linux.result }}"
           echo "windows result=${{ needs.build-and-test.result }}"
           echo "lint result=${{ needs.lint-linux.result }}"
@@ -676,10 +585,6 @@ jobs:
           verdict "Linux" "${{ needs.build-linux.result }}" \
             "Linux build and tests passed." \
             "Linux build and tests did not pass." || exit 1
-
-          verdict "Sanitizers" "${{ needs.sanitize-linux.result }}" \
-            "ASan/UBSan build and tests passed." \
-            "ASan/UBSan reported a finding, or the instrumented build failed." || exit 1
 
           verdict "TSan" "${{ needs.tsan-linux.result }}" \
             "TSan multi-threaded search passed." \
