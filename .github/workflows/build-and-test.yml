@@ -402,6 +402,25 @@ jobs:
         if: steps.ccache.outputs.available == 'true'
         run: ccache --zero-stats
 
+      # PROBE #1043 -- throwaway diagnostic, not for merge. Logs what ccache's
+      # common hash depends on, so a leg that misses everything can be compared
+      # with one that hits.
+      - name: ccache probe (#1043)
+        if: steps.ccache.outputs.available == 'true'
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsRoot = (& $vswhere -latest -property installationPath) | Select-Object -First 1
+          $vsVer = (& $vswhere -latest -property catalog_productDisplayVersion) | Select-Object -First 1
+          $clang = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+          $ci = Get-Item $clang
+          $sha = (Get-FileHash -Algorithm SHA256 $clang).Hash.Substring(0, 16)
+          $vct = (Get-Content (Join-Path $vsRoot 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt')).Trim()
+          $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory | Select-Object -ExpandProperty Name) -join ','
+          Write-Host "CCACHE-PROBE image=$env:ImageVersion vs=$vsVer vctools=$vct sdk=$sdk"
+          Write-Host "CCACHE-PROBE clang-cl=$clang mtime=$($ci.LastWriteTimeUtc.ToString('o')) ctime=$($ci.CreationTimeUtc.ToString('o')) size=$($ci.Length) sha256=$sha"
+          & $clang --version | Select-Object -First 1 | ForEach-Object { Write-Host "CCACHE-PROBE $_" }
+          ccache --show-config
+
       # "all", not tests-only: INTERPROCEDURAL_OPTIMIZATION_RELEASE is set on the
       # StratChessEvolved target alone, so a tests-only build never performs the
       # ThinLTO link that ships.
@@ -425,11 +444,40 @@ jobs:
       - name: Build
         env:
           CMAKE_CXX_COMPILER_LAUNCHER: ${{ steps.ccache.outputs.available == 'true' && 'ccache' || '' }}
+          CCACHE_DEBUG: '1'
+          CCACHE_DEBUGDIR: ${{ runner.temp }}/ccache-debug
         run: .\build.ps1 all -Config ${{ matrix.config }}
 
       - name: Show ccache stats
         if: steps.ccache.outputs.available == 'true'
         run: ccache --show-stats
+
+      # PROBE #1043: the hash inputs minus the preprocessed text (-p, -text), which
+      # is megabytes per TU on a miss. Uploaded on every leg: a miss is read against a hit.
+      - name: Collect ccache debug (#1043)
+        if: always() && steps.ccache.outputs.available == 'true'
+        run: |
+          $d = "$env:RUNNER_TEMP/ccache-debug"
+          $out = "$env:RUNNER_TEMP/ccache-debug-slim"
+          if (Test-Path $d) {
+            $root = (Resolve-Path $d).Path
+            Get-ChildItem $d -Recurse -File | Where-Object { $_.Name -match '\.ccache-(log|input-c|input-d)$' } | ForEach-Object {
+              $dst = Join-Path $out $_.FullName.Substring($root.Length).TrimStart('\')
+              New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null
+              Copy-Item $_.FullName $dst
+            }
+          }
+          Write-Host "CCACHE-PROBE debug files: $((Get-ChildItem $out -Recurse -File -ErrorAction SilentlyContinue).Count)"
+          Get-Content "build/${{ matrix.config == 'Release' && 'windows-clang-cl' || 'windows-clang-cl-debug' }}/CMakeCache.txt" | Select-String 'CMAKE_CXX_COMPILER(_LAUNCHER)?:' | ForEach-Object { Write-Host "CCACHE-PROBE $_" }
+
+      - name: Upload ccache debug (#1043)
+        if: always() && steps.ccache.outputs.available == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ccache-debug-${{ matrix.config }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ccache-debug-slim
+          retention-days: 5
+          if-no-files-found: warn
 
       # Release only: the shipping image is the one whose layout is ever measured,
       # and this is the only job that builds it. Reads the linker map the build just
