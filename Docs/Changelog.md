@@ -23,6 +23,23 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-03: ASan/UBSan leave the PR gate for Nightly (#1038)
+
+### Changed
+
+- `sanitize-linux` is removed from `build-and-test.yml`, taking the slowest required job off every
+  Build/Engine PR's critical path. Nightly's `sanitize-extended` already runs the whole suite, fast
+  tier and `[slow]`, under the same ASan + UBSan + `_GLIBCXX_DEBUG` build, and is now the only run of it.
+- `strength.yml`'s `setup` refuses a run whose candidate or reference contains a commit
+  `sanitize-extended` failed on, until a later Nightly on `main` is green
+  (`.github/scripts/nightly_sanitizer_gate.py`). A sanitizer-class fault is silent in the lab's
+  Release build, so this is where a day's delay would cost.
+- Why: across ~1,200 PR runs the job found nothing that `build-linux` did not also fail on, and no
+  memory defect on record was found by a sanitizer. The Debug legs stay per PR and cover standard
+  containers: GCC 15 defines `_GLIBCXX_ASSERTIONS` at `-O0`, Windows Debug has
+  `_ITERATOR_DEBUG_LEVEL=2`. Accepted risk: a raw-array overrun, use-after-free read or UB reaches
+  `main` and is found up to ~30 h later, with at most a few merges to bisect.
+
 ## 2026-12-03: Linux ccache caps raised
 
 ### Changed

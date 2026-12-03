@@ -52,8 +52,8 @@ dependency sources only, at `build/dep-sources`; each workflow hands that path t
 through a workflow-level `STRAT_DEPS_SOURCE_CACHE`
 ([`Workflow.md` → Dependency cache](Workflow.md#dependency-cache)).
 
-**ccache fronts the compiler on every build job**: the four Linux ones (`build-linux` Release and
-Debug, `sanitize-linux`, `tsan-linux`) and Nightly's Linux builds via
+**ccache fronts the compiler on every build job**: the three Linux ones (`build-linux` Release and
+Debug, `tsan-linux`) and Nightly's Linux builds via
 `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache` on the configure line, and both `build-and-test` legs and
 Nightly's `lint-deep-windows` via the `CMAKE_CXX_COMPILER_LAUNCHER` environment variable —
 those go through `build.ps1`, which takes no pass-through for cache variables, and CMake reads the
@@ -87,14 +87,14 @@ cache key too, or the binary restores, the download is never attempted, and the 
 
 Each caching job keeps its own entry (`ccache-linux-gcc15-release`, `-debug`,
 `ccache-linux-gcc15-asan-ubsan-stdlibdebug`, `ccache-linux-gcc15-tsan`, `ccache-windows-clang-cl-release`,
-`-debug`) at `CCACHE_MAXSIZE=400M`, except `build-linux` at 500M and `sanitize-linux` at 800M, each
-sized so one build fits: 3.0 GB per run in all. `actions/cache` entries are immutable, so **every PR
-run writes six new ones** and the store carries a generation per run until LRU trims it — an order of magnitude more than one generation, against a budget shared with
+`-debug`) at `CCACHE_MAXSIZE=400M`, except `build-linux` at 500M and the sanitizer key at 800M, each
+sized so one build fits. The sanitizer key is Nightly's alone; the five PR keys total 2.2 GB per run.
+`actions/cache` entries are immutable, so **every PR run writes five new ones** and the store carries a generation per run until LRU trims it — an order of magnitude more than one generation, against a budget shared with
 the dependency-source cache. That sharing was the risk this change was gated on: churn evicting a
 deps entry costs a fresh clone, turning ccache net negative while every job still reports green.
 
-**Nightly reuses three of those keys** (`-release`, `-asan-ubsan-stdlibdebug`,
-`windows-clang-cl-release`), adding up to ~1.7 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
+**Nightly reuses two PR keys** (`-release`, `windows-clang-cl-release`) and owns
+`-asan-ubsan-stdlibdebug`, adding up to ~1.7 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
 wrong cached object cannot reach every build. Several Nightly jobs share `-release`, so all but one log "Unable to reserve cache"
 every night — a warning, not a failure. Each saved entry is a superset of what it restored, so a
 Nightly entry restored by the next PR only lacks objects when it itself started cold.
@@ -179,31 +179,32 @@ never shares, and overwrites, one cache.
 26.04 runs transparent huge pages in `madvise` mode, not 24.04's `always`; the engine advises its
 TT allocation itself, so a full-size table gets huge pages on either image.
 
-**`sanitize-linux`** builds the test binary with `-fsanitize=address,undefined` and
-`STRAT_STDLIB_DEBUG=ON` — libstdc++ debug mode, i.e. checked iterators and container preconditions,
-which `_GLIBCXX_ASSERTIONS` (bounds only) misses and MSVC covers with `_ITERATOR_DEBUG_LEVEL=2` — and
-runs the fast tier. It shares `build-linux`'s trigger exactly — Build and Engine tiers, on PRs and
-merges alike — deliberately, rather than being narrowed to Engine: a Build-tier change to `CMakeLists.txt` is
-precisely what can break the sanitizer wiring, and two conditions would eventually drift apart.
-It is the only job that can catch a *silent* fault: an
-out-of-bounds read of the magic tables, a PST, a killer/history table or the mailbox does not crash,
-it returns a wrong evaluation. Debug rather than Release, so `assert()` and the `#ifndef NDEBUG`
-tripwires stay live alongside the instrumentation. Linux-only — the GNU `-fsanitize=` spelling does
-not survive the MSVC driver, and `CMakeLists.txt` raises a configure error rather than letting a
-Windows build look instrumented when it is not.
+**ASan, UBSan and `_GLIBCXX_DEBUG` are not on the PR gate** (#1038). Per PR, the Debug legs keep
+`assert()` live and bounds-check standard containers: GCC 15 defines `_GLIBCXX_ASSERTIONS` at `-O0`,
+and Windows Debug gets `_ITERATOR_DEBUG_LEVEL=2`, which also checks iterators. What only the
+sanitizers see — out-of-bounds access to raw C arrays (PSTs, `g_iPieceValues`, killers, history),
+raw heap and stack overruns, use-after-free reads, UBSan's classes, leaks — runs in Nightly's
+`sanitize-extended` over the whole suite. In ~1,200 PR runs the per-PR job never caught one; every
+failure it reported, `build-linux` reported too. Those faults are *silent* in Release — a wrong
+evaluation, not a crash — so the strength lab refuses a run containing a commit Nightly's sanitizer
+job failed on ([Strength lab](#strength-lab-strengthyml)). Linux-only — the GNU `-fsanitize=`
+spelling does not survive the MSVC driver, and `CMakeLists.txt` raises a configure error rather
+than letting a Windows build look instrumented when it is not. Evidence:
+[#1038](https://github.com/theEscape2207/StratChess/issues/1038).
 
 **`tsan-linux`** builds `StratChessEvolved` with `-fsanitize=thread` and runs
 `.github/scripts/tsan_smp_drive.py`, which drives seven multi-threaded scenarios over UCI at
 `Threads=4`, `8` and `16` — including an externally requested `stop` and a time-managed `movetime`
 abort, the two paths where a search ends on something other than its own depth limit. The drive, not
 the build, is what the job costs; it runs under the longest Build-tier job either way, so it adds no
-wall-clock time to a PR. Same trigger as the two jobs above, for the same reason.
+wall-clock time to a PR. Same trigger as `build-linux`: a Build-tier change to `CMakeLists.txt` is
+what breaks the sanitizer wiring.
 
 It does **not** run the Catch2 tier, and that is the point of the job's design. The `[smp]` tests only
 check `SetThreads()` clamping and the rest of the tier is single-threaded, so a TSan run over it
 spawns no helper threads and cannot fail for the reason the job exists — while a second instrumented
 target plus 65 s of instrumented test execution would push the job past `build-linux (Release)`, the
-current critical path, and slow every full-tier PR. `sanitize-linux` already runs that tier.
+current critical path, and slow every full-tier PR. Nightly's `sanitize-extended` runs that tier.
 
 Two mechanics that are easy to get wrong, both of which produce a *falsely clean* run:
 `setarch $(uname -m) -R` disables ASLR, without which TSan dies with `unexpected memory mapping`
@@ -309,15 +310,17 @@ flakiness. The `[slow]` Catch2 tier runs in `extended-tests` and `sanitize-exten
 
 ## Nightly (`nightly.yml`)
 
-**`nightly.yml`** runs at 01:23 UTC and on `workflow_dispatch`, and gates nothing — it answers "is
-`main` still correct?", not "may this land?". Off the hour because GitHub delays top-of-hour
-schedules most. Its builds reuse `build-and-test.yml`'s ccache keys — see the ccache section above.
+**`nightly.yml`** runs at 01:23 UTC and on `workflow_dispatch`. It gates no merge — it answers "is
+`main` still correct?", not "may this land?" — but a red `sanitize-extended` blocks strength-lab
+runs containing its commit. Off the hour because GitHub delays top-of-hour schedules most; even so
+scheduled runs started between 05:42 and 22:48 UTC in Oct–Dec 2026, so a merge can wait ~30 h for
+its first Nightly. Its builds reuse `build-and-test.yml`'s ccache keys — see the ccache section above.
 
 | Job | What it adds over the per-PR gate |
 |---|---|
 | `deep-perft` | `perft(7)` from the start position (3,195,901,860 nodes) and `perft(6)` from Kiwipete (8,031,647,685), each compared against the known count. The fast tier stops at depth 4 |
 | `extended-tests` | The `[slow]` tier, Release and Debug |
-| `sanitize-extended` | That tier under ASan+UBSan plus `_GLIBCXX_DEBUG` |
+| `sanitize-extended` | The whole suite, fast tier and `[slow]`, under ASan+UBSan plus `_GLIBCXX_DEBUG` — the only run of them. Red blocks the strength lab |
 | `tactical-stability` | `tactical stability 100`, against the local run's 10 |
 | `lint-tree` | Failing clang-format and fast Gate over the whole tree, covering what the per-PR job's one-unit-per-header cover does not reach |
 | `lint-deep-linux` | Failing Deep profile over normalized shipping sources with Linux Clang |
@@ -353,6 +356,12 @@ Dispatch-only is not a stepping stone to be skipped past. A measurement harness 
 worse than none, because its output looks exactly like a measurement — so it stays manual, and its
 numbers are only trusted because the null test and the known-sign control were run first. Both are
 in `Measurements/ci-calibration.md`.
+
+**A red Nightly sanitizer blocks a run** (#1038). `setup` reads the newest `sanitize-extended`
+verdict on `main` (`.github/scripts/nightly_sanitizer_gate.py`); if it failed and the candidate or the
+reference contains that commit, the run stops before building. To clear it, merge the fix and
+dispatch `nightly.yml` (~7 min); the next green verdict unblocks. A branch forked before the failing
+commit is unaffected, and no verdict at all warns rather than blocks.
 
 **Jobs.** `setup` turns the requested game count into a shard plan and a wave plan
 (`.github/scripts/sprt.py plan`), and self-tests the pooling formula, comparison preflight and shard

@@ -307,16 +307,25 @@ without anyone noticing, a mitigation adopted because it sounded prudent. Mechan
 
 ## What validates what
 
-**Linux Debug plus the sanitizers is the primary correctness gate.** ASan, UBSan, TSan and
-`_GLIBCXX_DEBUG` — plus MSan (#189) as it lands — catch strictly more, and more
-precisely, than any Windows-side checking option. Cost is not a consideration: the repository is
-public, so standard-runner minutes are free.
+**Per PR, the Debug legs and TSan gate correctness; ASan, UBSan and `_GLIBCXX_DEBUG` run in
+Nightly** (#1038). Both Debug legs keep `assert()` and the `#ifndef NDEBUG` tripwires live and
+bounds-check standard containers — GCC 15 defines `_GLIBCXX_ASSERTIONS` at `-O0`, and Windows Debug
+gets `_ITERATOR_DEBUG_LEVEL=2`, which also checks iterators — while `tsan-linux` covers the Lazy SMP
+races. Nightly's `sanitize-extended` adds what only instrumentation sees: overruns of raw C arrays
+and raw heap or stack memory, use-after-free reads, UBSan's classes and leaks. MSan (#189) joins it
+when it lands.
 
-**Do not add a Windows Debug configuration to any gate.** It has no unique checks: clang-cl ignores
-`/RTC1` (below), and ASan and MSan find stack-frame corruption and uninitialised locals better than
-it would. `windows-clang-cl-debug` exists for interactive debugging, not for validation.
+Nightly is enough because every memory defect found so far came from a Debug assert, a crashing
+test, a match crash or static analysis — the per-PR sanitizer job caught nothing in ~1,200 runs. The
+cost of a day's delay lands on the strength lab, where a sanitizer-class fault is silent, so the lab
+refuses a run containing a commit Nightly's sanitizers failed on
+([`CI.md` → Strength lab](CI.md#strength-lab-strengthyml)). Runner minutes are free; what the
+per-PR job cost was PR latency, as the slowest required job.
 
-**Windows CI is not redundant, and does not become redundant when TSan and MSan land.** It covers a
+**The Windows Debug leg earns its place through the MSVC STL's debug checks** on the shipping
+compiler. `/RTC1` contributes nothing — clang-cl ignores it (below).
+
+**Windows CI is not redundant, and does not become redundant when MSan lands.** It covers a
 different axis — *toolchain*, not bug class — and Linux cannot cover it by construction:
 
 - clang-cl silently mistranslates or drops flags. Two of three spellings failed silently in #84, and
@@ -325,7 +334,8 @@ different axis — *toolchain*, not bug class — and Linux cannot cover it by c
 - The MSVC standard library, the `_MSC_VER`/`_WIN32` sites, and the lld-link ThinLTO link of the
   binary that actually ships exist nowhere else.
 
-So: Linux answers "is the code correct?", Windows answers "does the shipping toolchain build it?".
+So: Linux answers "is the code correct?", Windows answers "does the shipping toolchain build it?" —
+with its Debug leg's checked iterators as a second correctness check.
 
 **Two properties of the shipping image are asserted rather than assumed**, both because the failure
 is a green build (#513):
