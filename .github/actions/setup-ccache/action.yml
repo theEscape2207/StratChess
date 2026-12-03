@@ -181,20 +181,23 @@ runs:
         }
 
         # compiler_check is pinned to clang-cl's SHA-256 instead of ccache's default, mtime.
-        # Runner images reinstall VS, so the same clang-cl gets a new mtime on every image, and
-        # a leg on one image missed all 151 objects of a cache saved on another (#1043; probe
-        # PR #1044: identical SHA-256, mtimes six days apart). Hashed once per job here. vswhere
-        # -latest is the lookup build.ps1 makes, so this is the compiler the build runs. If it
-        # cannot be found the default stays: a full miss across images, never a wrong hit.
+        # Runner images reinstall VS, so an unchanged clang-cl gets a new mtime on every image,
+        # and a leg on one image then misses every object of a cache saved on another (evidence:
+        # draft PR #1044). This is the clang-cl build.ps1 runs: the same vswhere -latest lookup,
+        # and build.ps1 refuses any clang-cl outside that VS's LLVM directory (the image also
+        # carries a standalone LLVM). If hashing fails the default stays: misses, never a wrong hit.
         try {
             $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
             $vsRoot = (& $vswhere -latest -property installationPath) | Select-Object -First 1
+            if ($LASTEXITCODE -ne 0) { throw "vswhere exit $LASTEXITCODE" }
             $clang = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
             $clangSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $clang -ErrorAction Stop).Hash
             if (-not $clangSha) { throw 'empty hash' }
             "CCACHE_COMPILERCHECK=string:$clangSha" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
             Write-Host "ccache compiler_check = string:$clangSha ($clang)"
         } catch {
+            # The pwsh wrapper ends the step with `exit $LASTEXITCODE`; vswhere's must not leak there.
+            $global:LASTEXITCODE = 0
             Write-Host "::warning::clang-cl not hashed ($_); ccache keeps compiler_check=mtime, so a runner-image change misses the whole cache."
         }
 
