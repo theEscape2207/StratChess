@@ -23,6 +23,14 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-03: Windows ccache keys clang-cl by content, not mtime (#1043)
+
+### Fixed
+
+- The Windows CI legs set ccache's `compiler_check` to clang-cl's SHA-256. Runner images reinstall VS, so an
+  unchanged clang-cl had a new mtime on each image, and a leg on a different image from the cache's saver
+  missed all 151 objects while staying green. If clang-cl cannot be hashed, the action warns and keeps mtime.
+
 ## 2026-12-03: Correction history non-pawn weight 64 (#1039)
 
 ### Changed
