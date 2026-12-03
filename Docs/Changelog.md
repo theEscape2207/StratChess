@@ -23,12 +23,17 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
-## 2026-12-03: Correction history non-pawn weight up to 256 (#1039)
+## 2026-12-03: Correction history non-pawn weight 256 (#1039)
 
 ### Changed
 
-- `CorrectionHistoryNonPawnWeight` accepts up to 256, up from 128, so the lab can test a weight past the old
-  maximum. The default stays 128.
+- `CorrectionHistoryNonPawnWeight` defaults to 256, its new maximum, up from 128: each non-pawn table adds
+  twice its entry. A warm three-slot update now moves the correction up to 5× pawn-only's step (3× at 128).
+
+### Results
+
+- Lab +5.09 ±3.54 vs weight 128, SPRT H1 [0, 3] after 19,944 games (ci-per-change). It stopped at the
+  third wave, which biases the point estimate upward.
 
 ## 2026-12-03: Correction history non-pawn weight 128 (#1039)
 
