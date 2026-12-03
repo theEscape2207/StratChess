@@ -23,6 +23,18 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-03: Correction history non-pawn weight 128 (#1039)
+
+### Changed
+
+- `CorrectionHistoryNonPawnWeight` defaults to 128, its maximum, up from 64: each non-pawn table adds its full
+  entry. A warm three-slot update now moves the correction up to 3× pawn-only's step (2× at 64).
+
+### Results
+
+- Lab +10.70 ±4.31 vs weight 64, SPRT H1 [0, 3] after 13,284 games (ci-per-change). It stopped at the
+  second wave, which biases the point estimate upward.
+
 ## 2026-12-03: Windows ccache keys clang-cl by content, not mtime (#1043)
 
 ### Fixed
