@@ -189,10 +189,10 @@ jobs:
           echo "Reference: $REFERENCE_REF -> $sha"
           echo "reference_sha=$sha" >> "$GITHUB_OUTPUT"
 
-      # ASan/UBSan run only in Nightly (#1038), and what they catch is silent in this
-      # lab's Release build. A red sanitize-extended on main blocks any run whose
-      # candidate or reference contains the failing commit; the script says how to
-      # clear it.
+      # ASan/UBSan run only in Nightly, and what they catch is silent in this lab's
+      # Release build. A red sanitize-extended on main blocks a run whose candidate or
+      # reference contains a commit from the range it flags; the script's docstring
+      # gives the rule, and its error says how to clear it.
       - name: Check the Nightly sanitizer verdict
         env:
           GH_TOKEN: ${{ github.token }}

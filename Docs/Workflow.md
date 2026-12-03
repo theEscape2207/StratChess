@@ -318,7 +318,7 @@ when it lands.
 Nightly is enough because every memory defect found so far came from a Debug assert, a crashing
 test, a match crash or static analysis — the per-PR sanitizer job caught nothing in ~1,200 runs. The
 cost of a day's delay lands on the strength lab, where a sanitizer-class fault is silent, so the lab
-refuses a run containing a commit Nightly's sanitizers failed on
+refuses to measure commits a red Nightly sanitizer verdict flags
 ([`CI.md` → Strength lab](CI.md#strength-lab-strengthyml)). Runner minutes are free; what the
 per-PR job cost was PR latency, as the slowest required job.
 
@@ -819,13 +819,17 @@ reuse the attachment.
 ## Reproducing a sanitizer finding
 
 There is no preset and no `build.ps1` verb: `-fsanitize=` is refused on clang-cl, so this
-only ever runs on Linux. On WSL, the export-and-extract route in the CI job's image:
+only ever runs on Linux. On WSL, the export-and-extract route, with Nightly's `sanitize-extended`
+configuration:
 
 ```
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSTRAT_SANITIZE=address,undefined
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSTRAT_SANITIZE=address,undefined -DSTRAT_STDLIB_DEBUG=ON
 cmake --build build --target StratChessTests --parallel
-./build/StratChessTests '~[slow]'
+./build/StratChessTests            # the whole suite, as Nightly runs it; '~[slow]' for the fast tier
 ```
+
+Run it before merging a change to the sanitizer or Catch2 wiring in `CMakeLists.txt`: no PR job
+builds this configuration any more.
 
 `STRAT_SANITIZE_RECOVER=ON` is the one deliberate exception to that invocation. It drops
 `-fno-sanitize-recover=all`, so the run reports everything it finds instead of aborting on the first

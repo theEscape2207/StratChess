@@ -30,9 +30,9 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
 - `sanitize-linux` is removed from `build-and-test.yml`, taking the slowest required job off every
   Build/Engine PR's critical path. Nightly's `sanitize-extended` already runs the whole suite, fast
   tier and `[slow]`, under the same ASan + UBSan + `_GLIBCXX_DEBUG` build, and is now the only run of it.
-- `strength.yml`'s `setup` refuses a run whose candidate or reference contains a commit
-  `sanitize-extended` failed on, until a later Nightly on `main` is green
-  (`.github/scripts/nightly_sanitizer_gate.py`). A sanitizer-class fault is silent in the lab's
+- `strength.yml`'s `setup` refuses a run whose candidate or reference contains a commit a red
+  `sanitize-extended` flags (any since the previous green verdict), until it also contains the
+  green verdict that followed (`.github/scripts/nightly_sanitizer_gate.py`). A sanitizer-class fault is silent in the lab's
   Release build, so this is where a day's delay would cost.
 - Why: across ~1,200 PR runs the job found nothing that `build-linux` did not also fail on, and no
   memory defect on record was found by a sanitizer. The Debug legs stay per PR and cover standard

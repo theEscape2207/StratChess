@@ -133,10 +133,10 @@ jobs:
         run: ./build/StratChessTests
 
   # The only ASan+UBSan plus libstdc++ debug mode run: the whole suite, fast tier and
-  # [slow]. It left the PR gate in #1038 -- zero findings in ~1,200 PR runs, while the
-  # Debug legs' asserts and bounds checks stay per-PR. A fault it catches is silent in
-  # a Release build, so strength.yml refuses a run containing a commit this job
-  # failed on (.github/scripts/nightly_sanitizer_gate.py reads this job by name).
+  # [slow]. Why it is not on the PR gate: Docs/Workflow.md -> What validates what. A
+  # fault it catches is silent in a Release build, so strength.yml refuses to measure
+  # commits a red verdict here flags; .github/scripts/nightly_sanitizer_gate.py reads
+  # this job by name.
   sanitize-extended:
     runs-on: ubuntu-26.04
     timeout-minutes: 30

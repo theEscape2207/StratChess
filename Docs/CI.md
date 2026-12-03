@@ -184,13 +184,13 @@ TT allocation itself, so a full-size table gets huge pages on either image.
 and Windows Debug gets `_ITERATOR_DEBUG_LEVEL=2`, which also checks iterators. What only the
 sanitizers see — out-of-bounds access to raw C arrays (PSTs, `g_iPieceValues`, killers, history),
 raw heap and stack overruns, use-after-free reads, UBSan's classes, leaks — runs in Nightly's
-`sanitize-extended` over the whole suite. In ~1,200 PR runs the per-PR job never caught one; every
-failure it reported, `build-linux` reported too. Those faults are *silent* in Release — a wrong
-evaluation, not a crash — so the strength lab refuses a run containing a commit Nightly's sanitizer
-job failed on ([Strength lab](#strength-lab-strengthyml)). Linux-only — the GNU `-fsanitize=`
+`sanitize-extended` over the whole suite; why that is enough: [`Workflow.md` → What validates
+what](Workflow.md#what-validates-what). Those faults are *silent* in Release — a wrong evaluation,
+not a crash — so the strength lab refuses to measure commits a red verdict flags
+([Strength lab](#strength-lab-strengthyml)). A `CMakeLists.txt` change that breaks the sanitizer
+wiring also surfaces only there, up to ~30 h after merge, unless reproduced locally first. Linux-only — the GNU `-fsanitize=`
 spelling does not survive the MSVC driver, and `CMakeLists.txt` raises a configure error rather
-than letting a Windows build look instrumented when it is not. Evidence:
-[#1038](https://github.com/theEscape2207/StratChess/issues/1038).
+than letting a Windows build look instrumented when it is not.
 
 **`tsan-linux`** builds `StratChessEvolved` with `-fsanitize=thread` and runs
 `.github/scripts/tsan_smp_drive.py`, which drives seven multi-threaded scenarios over UCI at
@@ -320,7 +320,7 @@ its first Nightly. Its builds reuse `build-and-test.yml`'s ccache keys — see t
 |---|---|
 | `deep-perft` | `perft(7)` from the start position (3,195,901,860 nodes) and `perft(6)` from Kiwipete (8,031,647,685), each compared against the known count. The fast tier stops at depth 4 |
 | `extended-tests` | The `[slow]` tier, Release and Debug |
-| `sanitize-extended` | The whole suite, fast tier and `[slow]`, under ASan+UBSan plus `_GLIBCXX_DEBUG` — the only run of them. Red blocks the strength lab |
+| `sanitize-extended` | The whole suite, fast tier and `[slow]`, under ASan+UBSan plus `_GLIBCXX_DEBUG` — the only run of them, ~3–6 min. Red blocks the strength lab |
 | `tactical-stability` | `tactical stability 100`, against the local run's 10 |
 | `lint-tree` | Failing clang-format and fast Gate over the whole tree, covering what the per-PR job's one-unit-per-header cover does not reach |
 | `lint-deep-linux` | Failing Deep profile over normalized shipping sources with Linux Clang |
@@ -357,11 +357,12 @@ worse than none, because its output looks exactly like a measurement — so it s
 numbers are only trusted because the null test and the known-sign control were run first. Both are
 in `Measurements/ci-calibration.md`.
 
-**A red Nightly sanitizer blocks a run** (#1038). `setup` reads the newest `sanitize-extended`
-verdict on `main` (`.github/scripts/nightly_sanitizer_gate.py`); if it failed and the candidate or the
-reference contains that commit, the run stops before building. To clear it, merge the fix and
-dispatch `nightly.yml` (~7 min); the next green verdict unblocks. A branch forked before the failing
-commit is unaffected, and no verdict at all warns rather than blocks.
+**A red Nightly sanitizer blocks a run** (#1038). A red `sanitize-extended` verdict flags every
+commit since the previous green one. `setup` stops a run before building when the candidate or the
+reference contains a flagged commit but not the green verdict that followed
+(`.github/scripts/nightly_sanitizer_gate.py`). To clear it, merge the fix, dispatch `nightly.yml`
+(~7 min), and rebase a branch that forked inside the flagged range. A branch forked before the
+range is unaffected; no verdict at all, or an API failure, warns rather than blocks.
 
 **Jobs.** `setup` turns the requested game count into a shard plan and a wave plan
 (`.github/scripts/sprt.py plan`), and self-tests the pooling formula, comparison preflight and shard
