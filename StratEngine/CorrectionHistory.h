@@ -34,7 +34,7 @@ class CorrectionHistory {
 	static constexpr int32_t kBonusMax       = 256;           // one update moves at most a quarter of the range
 	static constexpr int32_t kBonusDivisor   = 8;             // a 100 cp residual at depth 3 is a bonus of 37
 	static constexpr int32_t kNonPawnScale   = 128;           // a non-pawn table at weight 128 counts as much as the pawn table
-	static constexpr int32_t kMaxNonPawnWeight = 128;         // SearchTuning's upper bound
+	static constexpr int32_t kMaxNonPawnWeight = 256;         // SearchTuning's upper bound
 	// clang-format on
 	// The grain is SearchTuning's correction_history_grain: correction = entry sum / grain, truncated and
 	// clamped to kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it

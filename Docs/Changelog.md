@@ -23,6 +23,13 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-03: Correction history non-pawn weight up to 256 (#1039)
+
+### Changed
+
+- `CorrectionHistoryNonPawnWeight` accepts up to 256, up from 128, so the lab can test a weight past the old
+  maximum. The default stays 128.
+
 ## 2026-12-03: Correction history non-pawn weight 128 (#1039)
 
 ### Changed
