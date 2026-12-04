@@ -112,7 +112,7 @@ TUNING_FIELD(int,     frontier_futility_max_depth, 2,  1,     2,    true, "Front
 // entries below hold.
 TUNING_FLAG(correction_history_enabled, true, false, true, true, "CorrectionHistory", true)
 // correction = entry / grain: at most 1024 / grain cp, 256 at the default.
-TUNING_FIELD(int,     correction_history_grain, 4, 4,     64,   true, "CorrectionHistoryGrain", true)
+TUNING_FIELD(int,     correction_history_grain, 4, 2,     64,   true, "CorrectionHistoryGrain", true)
 // Quiescence's stand-pat reads the corrected eval too; quiescence never updates the table.
 TUNING_FLAG(correction_history_qsearch, true, false, true, true, "CorrectionHistoryQsearch", true)
 // Every main-search frame not in check computes its eval, so deep and PV frames teach the table.

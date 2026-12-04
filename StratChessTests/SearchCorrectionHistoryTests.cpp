@@ -103,6 +103,7 @@ TEST_CASE("Correction history: the grain sets the cap", "[search][correction]")
 	for (int i = 0; i < 200; ++i)
 		table->update(WHITE, pawns(0, 0), 10'000, MAX_PLY, 0);
 	REQUIRE(table->pawn_entry(WHITE, pawns(0, 0)) == CorrectionHistory::kLimit);
+	CHECK(table->correction(WHITE, pawns(0, 0), 2, 0) == 512);
 	CHECK(table->correction(WHITE, pawns(0, 0), 4, 0) == 256);
 	CHECK(table->correction(WHITE, pawns(0, 0), 8, 0) == 128);
 	CHECK(table->correction(WHITE, pawns(0, 0), 16, 0) == 64);
