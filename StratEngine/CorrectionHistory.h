@@ -38,8 +38,8 @@ class CorrectionHistory {
 	// clang-format on
 	// The grain is SearchTuning's correction_history_grain: correction = entry sum / grain, truncated and
 	// clamped to kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it
-	// shifts (reverse futility's 100 cp at depth 1); at 8 (128 cp) or the default 4 (256 cp) it can prune a
-	// node by itself.
+	// shifts (reverse futility's 100 cp at depth 1); at 8 (128 cp) it can prune a node by itself, and at
+	// the default 4 (256 cp) it also exceeds quiescence's 200 cp delta margin.
 	// entry * |bonus| <= 1024 * 256 and kLimit * (kNonPawnScale + 2 * kMaxNonPawnWeight) fit int32_t.
 	static constexpr std::size_t kSlots = std::size_t{1} << kSlotBits;
 	static_assert(kLimit <= INT16_MAX && kBonusMax <= kLimit);
@@ -86,10 +86,9 @@ class CorrectionHistory {
 	// clipping and no rounding, the correction settles near bias / (1 + grain * E|r| / L), about 0.39 of
 	// the bias at grain 16 and a mean |residual| of 100 cp, 0.56 at grain 8, 0.72 at grain 4. With
 	// stand-pat correction on, quiescence leaves carry the same slot's correction and the residual stops
-	// shrinking it. Depth
-	// weights, the bonus clip, truncation and pvs()'s per-frame cache all move that, so it is an
-	// illustration, not a forecast. depth is the frame's
-	// post-IIR depth, the one its TT entry claims.
+	// shrinking it. Depth weights, the bonus clip, truncation and pvs()'s per-frame cache all move that,
+	// so it is an illustration, not a forecast. depth is the frame's post-IIR depth, the one its TT entry
+	// claims.
 	//
 	// With a non-zero weight every table takes this same bonus. The tables then share one error rather
 	// than each learning all of it: a bias the pawn slot already carries leaves no residual for the
