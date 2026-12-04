@@ -60,6 +60,21 @@ later.
 | 2026-10-18 | 39128458652 | 3d0e053, staged killer stage (#839) | 9b3d416 | 19980 | 12.24 | 12.22 | +0.018 [+0.014, +0.021] |
 | 2026-10-18 | 39162362280 | d7b7939, `LmrImprovingOffset=1` (#848) | 719af11 | 19980 | 12.11 | 12.01 | +0.080 [+0.077, +0.084] |
 | 2026-10-19 | 39208302248 | 6b24787, `LmrImprovingRelief=1` (#848) | 719af11 | 19980 | 11.93 | 12.14 | −0.225 [−0.229, −0.221] |
+| 2026-10-21 | 39689240396 | cd78e8d, `LateMovePruningMinIndex=8` (#869) | 1a36927 | 28800 | 12.19 | 12.14 | +0.047 [+0.044, +0.050] |
+| 2026-10-22 | 39737797949 | d865270, internal iterative reduction at depth 4 (#96) | a9b4e60 | 26640 | 12.43 | 12.21 | +0.251 [+0.248, +0.254] |
+| 2026-10-23 | 39928078074 | f1956c5, `StabilityTimeFloor=50` (#103) | 866ced1 | 26640 | 12.24 | 12.31 | −0.175 [−0.178, −0.171] |
+| 2026-11-02 | 41434576766 | 352954f, quiet SEE pruning on (#399) | 352954f, flag off | 26640 | 12.50 | 12.43 | +0.088 [+0.085, +0.091] |
+| 2026-11-03 | 41631693815 + 41669865683 | b38fa3a, depth-3 late move pruning (#895) | b38fa3a, flag off | 26640 | 12.54 | 12.41 | +0.147 [+0.144, +0.150] |
+| 2026-11-10 | 42849368403 | cae205d, depth-2 LMP fail-lows store UPPER (#972) | cae205d, flag false | 13284 | 12.49 | 12.52 | −0.031 [−0.035, −0.027] |
+| 2026-11-12 | 43231859344 | 23ed0a0, `FrontierFutilityMaxDepth=2` (#634) | 0ec5048 | 19944 | 12.54 | 12.49 | +0.039 [+0.035, +0.042] |
+| 2026-11-12 | 43297598872 | 118d6ea, reverse futility refined by the TT bound (#545) | 7f16db4 | 19944 | 12.56 | 12.52 | +0.048 [+0.044, +0.051] |
+| 2026-11-24 | 45298012345 | 25f419b, capture SEE pruning, margin 100 (#944) | 25f419b, flag off | 20088 | 12.68 | 12.63 | +0.065 [+0.062, +0.068] |
+| 2026-11-29 | 46321659604 | affb8ff, correction history with stand-pat, every-node eval, grain 8 (#1011) | affb8ff, `CorrectionHistory=false` | 36000 | 12.46 | 12.49 | +0.015 [+0.012, +0.018] |
+| 2026-11-30 | 46390624235 | 411278b, `NullMoveDepthDivisor=4` (#1012) | 411278b, divisor 0 | 6660 | 12.86 | 12.50 | +0.445 [+0.437, +0.453] |
+| 2026-12-02 | 46958214628 | d0cef3e, non-pawn correction tables, weight 32 (#1026) | 412d633, weight 0 | 6660 | 12.75 | 12.76 | +0.000 [−0.007, +0.007] |
+| 2026-12-03 | 47085844843 | 24ca2d9, non-pawn correction weight 64 (#1039) | 24ca2d9, weight 32 | 6660 | 12.79 | 12.78 | +0.013 [+0.007, +0.020] |
+| 2026-12-03 | 47112888436 | 95ab87c, non-pawn correction weight 128 (#1039) | 95ab87c, weight 64 | 13284 | 12.84 | 12.83 | +0.007 [+0.003, +0.012] |
+| 2026-12-03 | 47150220759 | f69d6b3, non-pawn correction weight 256 (#1039) | f69d6b3, weight 128 | 19944 | 12.82 | 12.83 | −0.012 [−0.016, −0.008] |
 
 ## Row detail
 
@@ -102,3 +117,21 @@ larger tree to a shallower depth, and multi-cut (#795) reads +0.17 at +8.4. The 
 (#651) and the king PST (#97 PR 4) are −0.01 and +0.01. The 2026-08-07 and 2026-08-09 runs are on
 an older engine, 10.1-10.3 plies against 11.5 and up from 2026-08-27, so compare them only to
 their own reference.
+
+**Trend, 2026-10-19 to 2026-12-03.** Reference mean depth rose from 12.14 to 12.83, about +0.7
+plies, which wins back the singular-extension cost: 12.8 was last read on 2026-09-29. Pruning and
+reduction carry it: null-move divisor (#1012) +0.45 / +17.2, IIR (#96) +0.25 / +9.2, depth-3 LMP
+(#895) +0.15 / +12.5, quiet SEE (#399) +0.09 / +8.8, capture SEE (#944) +0.07 / +5.5. The stability
+time floor (#103) is the one step back.
+
+**The correction-history gain is not depth.** #1011 arm 2 read +0.015 at +58.6 Elo, and the four
+non-pawn steps (#1026, #1039), each an SPRT H1, read −0.01 to +0.01. The tree it reshapes, through
+the corrected eval feeding reverse and frontier futility, comes out the same size; the Elo comes
+from better evaluation and pruning decisions at the same depth.
+
+**39928078074 is time, not speed:** the floor shortens the search once the root move holds, so early
+moves read shallower (−0.42 at own moves 0-9) and the banked clock buys depth later (+0.13 at 40+).
+
+**41631693815** lost shard 6 and failed; the row pools its 17 shards with the replay
+41669865683. **46390624235, 46958214628 and 47085844843** stopped at the first SPRT wave, 6660
+games, so their intervals are the widest in the table.
