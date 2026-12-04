@@ -23,6 +23,13 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-04: Correction history grain accepts 2 (#1024)
+
+### Changed
+
+- `CorrectionHistoryGrain` accepts down to 2, from 4, so the lab can test a grain past the old minimum. The
+  default stays 4.
+
 ## 2026-12-04: Correction history grain 4 (#1024)
 
 ### Changed
