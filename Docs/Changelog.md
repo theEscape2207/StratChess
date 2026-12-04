@@ -23,6 +23,18 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-04: Correction history grain 4 (#1024)
+
+### Changed
+
+- `CorrectionHistoryGrain` defaults to 4, its minimum, down from 8: correction = entry / 4, so each entry
+  moves the eval twice as far and the cap rises from 128 cp to 256 cp.
+
+### Results
+
+- Lab +12.51 ±4.29 vs grain 8, SPRT H1 [0, 3] after 13,284 games (ci-per-change). It stopped at the
+  second wave, which biases the point estimate upward.
+
 ## 2026-12-03: Correction history non-pawn weight 256 (#1039)
 
 ### Changed

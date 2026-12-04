@@ -52,7 +52,7 @@ namespace {
 		}
 	};
 
-	// The default grain, at which a correction is at most 128 cp.
+	// The default grain, at which a correction is at most 256 cp.
 	const int kDefaultGrain = SearchTuning{}.correction_history_grain;
 	const int kDefaultMaxCorrection = CorrectionHistory::kLimit / kDefaultGrain;
 
