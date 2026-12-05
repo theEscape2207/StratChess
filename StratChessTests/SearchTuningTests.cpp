@@ -36,6 +36,7 @@ namespace {
 		int lmr_history_divisor;
 		int lmr_log_base;
 		int lmr_log_divisor;
+		int lmr_cap_slack;
 		int null_move_reduction;
 		int null_move_min_depth;
 		int null_move_depth_divisor;
@@ -96,6 +97,7 @@ namespace {
 	SAME_MEMBER(lmr_history_divisor)
 	SAME_MEMBER(lmr_log_base)
 	SAME_MEMBER(lmr_log_divisor)
+	SAME_MEMBER(lmr_cap_slack)
 	SAME_MEMBER(null_move_enabled)
 	SAME_MEMBER(null_move_reduction)
 	SAME_MEMBER(null_move_min_depth)
@@ -175,6 +177,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.lmr_history_divisor == 64);
 	CHECK(tuning.lmr_log_base == 100);
 	CHECK(tuning.lmr_log_divisor == 150);
+	CHECK(tuning.lmr_cap_slack == 0);
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
@@ -602,6 +605,13 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("LmrLogDivisor", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("LmrCapSlack", "1", tuning));
+	expected.lmr_cap_slack = 1;
+	CHECK(tuning == expected);
+	CHECK(uci_rejection("LmrCapSlack", "2") == Code::OutOfRange);
+	CHECK(uci_rejection("LmrCapSlack", "-1") == Code::InvalidType);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", "6", tuning));
 	expected.null_move_depth_divisor = 6;
 	CHECK(tuning == expected);
@@ -712,6 +722,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
+	    "option name LmrCapSlack type spin default 0 min 0 max 1",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",

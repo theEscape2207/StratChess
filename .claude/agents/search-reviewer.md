@@ -61,7 +61,7 @@ Work through every item that the change could reach, and name the ones it cannot
 - **Quiescence passes `Move::EmptyMove()` as the hash move** in both phases.
 - **The `ScoreMoves` capture tiers**: moving SEE < 0 captures below the quiets is blocking without a
   measurement.
-- `sizeof(Move) == 2`; LMR keeps `depth - 1 - R >= 1`; `in_check` comes from the position before the
+- `sizeof(Move) == 2`; LMR keeps `depth - 1 - R >= 1` at `LmrCapSlack` 0; `in_check` comes from the position before the
   move.
 
 ## Verify against the engine
