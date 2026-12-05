@@ -224,3 +224,43 @@ by 13× to 48×, that the profile is monotone and points the wrong way, that the
 the figures to quote, and that agreement measures narrowness — are properties of the instrument
 and the engine rather than of this run, and live under
 [Tier 2 findings](../Docs/MoveQuality.md#findings-1).
+
+---
+
+## Run 47444816099 — search versus evaluation attribution on current `main` (#1020)
+
+Run [47444816099](https://github.com/theEscape2207/StratChess/actions/runs/47444816099), 2026-12-04,
+candidate side only (`0939462` with `CorrectionHistoryForceEval=false`, behaviourally `main`
+c932d449 per #1055). Oracle Stockfish 19 at depth 12. Shards 0, 5, 10 and 15: 7,200 games, 8,582
+faulted candidate rows (`legacy_loss_cp >= 150` inside the ±150 cp contested filter, oracle move ≠
+played). **200 rows** sampled with seed 20261205 from 195 games. Each was replayed cold at the game
+depth and at +6, with a Stockfish depth-20 confirmation (≥ 100 cp) that **182** passed. Intervals
+are 95%, from a game-clustered bootstrap. Table rows are the 182 confirmed; all 200 rows are within
+2 pp.
+
+| same 182 rows, ±25 cp band | median depth | search failure % | tie % | evaluation failure % |
+|---|---|---|---|---|
+| as played | 12 | 28 [22, 35] | 42 | 30 [24, 37] |
+| plus 6 plies | 18 | **66** [59, 73] | 25 | **9** [5, 14] |
+| plus 6, opening (95) | | 63 [53, 73] | 27 | 9 [4, 16] |
+| plus 6, middlegame (62) | | 74 [62, 85] | 19 | 6 [2, 13] |
+| plus 6, endgame (25) | | 56 [36, 76] | 28 | 16 [4, 32] |
+| plus 6, loss 150–299 cp (160) | | 64 [56, 71] | 28 | 9 [4, 14] |
+| plus 6, ±10 cp band | | 73 [66, 80] | 11 | 16 [11, 22] |
+
+### Row detail
+
+**Not comparable with run 33989392373's +6 table above.** Two differences block it. The instrument
+differs: this replay is cold (`ucinewgame` per search) and reproduces the in-game score to a median
+of **15 cp**, against that run's 0 cp. Correction history and other per-game state depend on the path
+the game took, so the classes describe a cold engine at the game's depth. The sampling differs too:
+seed, row eligibility and the Stockfish confirmation step. Its 25.8% evaluation-failure figure used a
+±10 cp band, so set it beside the ±10 row here (16%), and only as context. The replay script is
+throwaway tooling kept beside the data in
+`StratChessSupport/EvalDatasets/2026-12-05_search-eval-attribution-1020/`, not in this repository.
+
+**The 17 rows still wrong at +6 share no mechanism.** Phase, capture-versus-quiet, Stockfish PVs and
+per-term `eval` breakdowns all scatter. The one known pattern is single-pawn KRP-v-KR without
+`EndgameScale` knowledge, already covered by #855 and #101. The reading, depth-saving work first
+(#1010), is in [#1020](https://github.com/theEscape2207/StratChess/issues/1020#issuecomment-7442614646).
+Cost: 26 min of export at `--jobs 12` plus 5 min of replay at `--jobs 10`.
