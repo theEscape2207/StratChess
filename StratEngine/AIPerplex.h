@@ -107,11 +107,14 @@ inline double lmr_raw_base(int depth, int move_number, int log_base, int log_div
 // where the base sits below the cap. A divisor small against the +-3 * HISTORY_MAX score range, the
 // default among them, makes this nearly a sign switch: a score of history_divisor * (cap - 1) already
 // gives R = 1. A displaced killer's killer-tier score follows the same formula, so it gets R = 1 too.
+// The LMR cap: depth - 2, raised by cap_slack, never below 1.
+inline int lmr_cap(int depth, int cap_slack) noexcept { return std::max(1, depth - 2 + cap_slack); }
+
 inline int lmr_reduction(int depth, int move_number, int ordering_score, int history_divisor, int log_base,
                          int log_divisor, int cap_slack) noexcept
 {
 	assert(move_number >= 1 && history_divisor >= 0 && log_divisor >= 0 && cap_slack >= 0);
-	const int cap = std::max(1, depth - 2 + cap_slack);
+	const int cap = lmr_cap(depth, cap_slack);
 	const int base =
 	    std::min(std::max(1, static_cast<int>(lmr_raw_base(depth, move_number, log_base, log_divisor))), cap);
 	if (history_divisor == 0)

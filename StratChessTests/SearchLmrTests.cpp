@@ -157,6 +157,18 @@ TEST_CASE("LMR: cap slack 1 lets a capped quiet's reduced search reach quiescenc
 	CHECK(lmr_reduction(10, 3, 0, 0, 100, 150, 1) == 2);
 }
 
+TEST_CASE("LMR: at cap slack 1 the reduced child never goes below depth 0", "[search][lmr]")
+{
+	for (const int log_divisor : {0, 150})
+		for (int depth = 3; depth < MAX_PLY; ++depth)
+			for (int move = 1; move <= static_cast<int>(MoveList::MAX_MOVES); ++move)
+				for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax, kKillerScore}) {
+					const int r = lmr_reduction(depth, move, score, 64, 100, log_divisor, 1);
+					REQUIRE(r >= 1);
+					REQUIRE(depth - 1 - r >= 0);
+				}
+}
+
 TEST_CASE("LMR: cap slack reaches the search", "[search][lmr][nodes]")
 {
 	constexpr const char* fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";

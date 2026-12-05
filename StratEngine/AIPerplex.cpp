@@ -158,7 +158,7 @@ namespace {
 	{
 		if constexpr (kSearchProfileCompiled) {
 			const int base = lmr_reduction(depth, move_number, ordering_score, 0, log_base, log_divisor, cap_slack);
-			if (base == std::max(1, depth - 2 + cap_slack))
+			if (base == lmr_cap(depth, cap_slack))
 				stats.capped++;
 			if (r == base)
 				return;
@@ -784,7 +784,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 					// scored_idx still holds the score ScoreMovesBestFirst gave this move before the loop.
 					const int R = lmr_reduction(depth, move_number, scored_idx[si].first, tuning_.lmr_history_divisor,
 					                            tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack);
-					assert(depth - 1 - R >= 1 || tuning_.lmr_min_depth < 3 || tuning_.lmr_cap_slack > 0);
+					assert(depth - 1 - R >= 1 - tuning_.lmr_cap_slack || tuning_.lmr_min_depth < 3);
 					record_lmr_reach(td.telemetry.lmr, depth, move_number, scored_idx[si].first, R,
 					                 tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack);
 

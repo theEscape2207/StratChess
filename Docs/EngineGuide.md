@@ -274,7 +274,8 @@ info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6p
 - `reducednodes` and `researchnodes` count the nodes inside the outermost search of each kind. A
   reduced search inside a re-search counts in both, so the two must not be summed.
 - `lmrhistory` prints whenever `lmr` does, and its counts are over `reduced`. `capped` counts
-  reductions whose base sat at the `depth - 2 + LmrCapSlack` cap, under whichever base `LmrLogDivisor` selects.
+  reductions whose base sat at the `depth - 2 + LmrCapSlack` cap, under whichever base
+  `LmrLogDivisor` selects.
   `less` and `more` count ordinary quiet scores that moved R through `LmrHistoryDivisor`. `killer` counts a displaced killer's killer-tier score moving R.
   `Compare-SearchProfile.ps1` reports a side without the line as n/a, not 0.
 - `nodetypes` counts `pvs()` frames past the quiescence hand-off, by depth band and by
