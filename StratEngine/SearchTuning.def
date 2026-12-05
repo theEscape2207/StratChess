@@ -52,6 +52,9 @@ TUNING_FIELD(int,     lmr_history_divisor, 64,  0,                              
 // of 0 restores the sqrt base and makes lmr_log_base inert (see lmr_raw_base()).
 TUNING_FIELD(int,     lmr_log_base,        100, 0,                                  1000,                            true, "LmrLogBase",        true)
 TUNING_FIELD(int,     lmr_log_divisor,     150, 0,                                  10000,                           true, "LmrLogDivisor",     true)
+// Raises lmr_reduction()'s cap from depth - 2 to depth - 2 + slack. At 1 a capped quiet's reduced
+// search lands at depth 0, i.e. in quiescence.
+TUNING_FIELD(int,     lmr_cap_slack,       0,   0,                                  1,                               true, "LmrCapSlack",       true)
 
 TUNING_FLAG(null_move_enabled,   true, false, true,                            true, nullptr, true)
 // The base R of null_move_reduction(). At most MAX_PLY so the depth term cannot overflow it: any

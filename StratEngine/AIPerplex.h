@@ -97,8 +97,9 @@ inline double lmr_raw_base(int depth, int move_number, int log_base, int log_div
 }
 
 // The LMR reduction for a quiet at move_number (>= 1) searched from depth: lmr_raw_base() truncated,
-// then capped. The cap keeps one main-tree ply below the reduced search, and its own max(1, ...)
-// keeps R >= 1 (R == 0 would make the re-search an identical repeat).
+// then capped. At cap_slack 0 the cap keeps one main-tree ply below the reduced search; cap_slack 1
+// lets a capped quiet's reduced search drop into quiescence. The cap's own max(1, ...) keeps R >= 1
+// (R == 0 would make the re-search an identical repeat).
 //
 // A nonzero history_divisor shifts R by the move's ordering score / history_divisor, positive
 // reducing less. It is applied AFTER the cap: the sqrt base usually overshoots the cap by several
@@ -107,10 +108,10 @@ inline double lmr_raw_base(int depth, int move_number, int log_base, int log_div
 // default among them, makes this nearly a sign switch: a score of history_divisor * (cap - 1) already
 // gives R = 1. A displaced killer's killer-tier score follows the same formula, so it gets R = 1 too.
 inline int lmr_reduction(int depth, int move_number, int ordering_score, int history_divisor, int log_base,
-                         int log_divisor) noexcept
+                         int log_divisor, int cap_slack) noexcept
 {
-	assert(move_number >= 1 && history_divisor >= 0 && log_divisor >= 0);
-	const int cap = std::max(1, depth - 2);
+	assert(move_number >= 1 && history_divisor >= 0 && log_divisor >= 0 && cap_slack >= 0);
+	const int cap = std::max(1, depth - 2 + cap_slack);
 	const int base =
 	    std::min(std::max(1, static_cast<int>(lmr_raw_base(depth, move_number, log_base, log_divisor))), cap);
 	if (history_divisor == 0)
