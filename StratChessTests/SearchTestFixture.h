@@ -268,7 +268,6 @@ class AIPerlexTestFixture {
 	// --- Correction history pokes ---
 	void set_correction_history(bool enabled) const { ai->tuning_.correction_history_enabled = enabled; }
 	void set_correction_history_qsearch(bool enabled) const { ai->tuning_.correction_history_qsearch = enabled; }
-	void set_correction_history_force_eval(bool enabled) const { ai->tuning_.correction_history_force_eval = enabled; }
 	void set_correction_history_grain(int grain) const { ai->tuning_.correction_history_grain = grain; }
 	void set_correction_history_non_pawn_weight(int weight) const
 	{

@@ -2,9 +2,8 @@
 //
 // The table's bound, grain and lifetime, correction_update_allowed()'s gate one term at a time, pvs()
 // cases (a seeded correction moving each consumer, the frame's own frontier floor kept out of the table,
-// an abort keeping a qualifying frame's update out), quiescence's corrected stand-pat, the forced eval,
-// and the sub-options inert while the flag is off. Flag-off node identity is
-// Compare-SearchEquivalence's job, not a unit test's.
+// an abort keeping a qualifying frame's update out), quiescence's corrected stand-pat, and the sub-options
+// inert while the flag is off. Flag-off node identity is Compare-SearchEquivalence's job, not a unit test's.
 
 #include <catch2/catch_test_macros.hpp>
 #include "CorrectionHistory.h"
@@ -436,7 +435,7 @@ TEST_CASE("Correction history: an aborted frame writes nothing, a completed one 
 }
 
 // ============================================================================
-// Quiescence stand-pat, forced eval, sub-options
+// Quiescence stand-pat, sub-options
 // ============================================================================
 
 TEST_CASE("Correction history: quiescence's stand-pat reads the corrected eval; the TT keeps the raw one",
@@ -483,36 +482,12 @@ TEST_CASE("Correction history: quiescence's best-move and end-of-node stores kee
 	}
 }
 
-TEST_CASE("Correction history: a forced eval reaches a PV frame no pruner evaluates", "[search][correction]")
-{
-	// Neither futility pruner runs at a PV node, so without a forced eval this frame never evaluates: its TT
-	// entry carries no eval and the table stays zero. With one it stores the raw eval and the frame teaches
-	// the table; its children are quiescence, which never writes it.
-	const auto stored_eval = [](bool force_eval) {
-		AIPerlexTestFixture fix(kQuietFen);
-		fix.set_correction_history(true);
-		fix.set_correction_history_force_eval(force_eval);
-		fix.arm_clock();
-		(void)fix.search_node(/*depth=*/1, /*ply=*/1);
-		const auto entry = fix.probe_tt(/*ply=*/1);
-		REQUIRE(entry.has_value());
-		REQUIRE(entry->phase == SearchPhase::MAIN);
-		CHECK(table_is_zero(fix.correction_history()) == !force_eval);
-		return std::pair{static_cast<int>(entry->static_eval), fix.static_eval()};
-	};
-
-	const auto [forced, raw] = stored_eval(/*force_eval=*/true);
-	CHECK(forced == raw);
-	CHECK(stored_eval(/*force_eval=*/false).first == kNoStaticEval);
-}
-
 TEST_CASE("Correction history: the sub-options do nothing while CorrectionHistory is false", "[search][correction]")
 {
 	const auto nodes = [](bool sub_options) {
 		AIPerlexTestFixture fix(kQuietFen);
 		fix.set_correction_history(false);
 		fix.set_correction_history_qsearch(sub_options);
-		fix.set_correction_history_force_eval(sub_options);
 		fix.set_correction_history_grain(sub_options ? 4 : 16);
 		(void)fix.search_to_depth(6);
 		return std::pair{fix.mainnodes(), fix.qnodes()};
