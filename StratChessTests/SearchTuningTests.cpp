@@ -71,7 +71,6 @@ namespace {
 		bool frontier_futility_enabled;
 		bool correction_history_enabled;
 		bool correction_history_qsearch;
-		bool correction_history_force_eval;
 		bool late_move_pruning_enabled;
 		bool late_move_pruning_depth2_store_upper;
 		bool late_move_pruning_depth3_enabled;
@@ -118,7 +117,6 @@ namespace {
 	SAME_MEMBER(correction_history_enabled)
 	SAME_MEMBER(correction_history_grain)
 	SAME_MEMBER(correction_history_qsearch)
-	SAME_MEMBER(correction_history_force_eval)
 	SAME_MEMBER(correction_history_non_pawn_weight)
 	SAME_MEMBER(late_move_pruning_enabled)
 	SAME_MEMBER(late_move_pruning_depth2_store_upper)
@@ -731,7 +729,6 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name CorrectionHistory type check default true",
 	    "option name CorrectionHistoryGrain type spin default 4 min 2 max 64",
 	    "option name CorrectionHistoryQsearch type check default true",
-	    "option name CorrectionHistoryForceEval type check default false",
 	    "option name CorrectionHistoryNonPawnWeight type spin default 256 min 0 max 256",
 	    "option name LateMovePruning type check default true",
 	    "option name LateMovePruningMinIndex type spin default 8 min 1 max 64",

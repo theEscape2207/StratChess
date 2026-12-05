@@ -369,13 +369,6 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 		return corrected_eval;
 	};
-	// Without this, only frames reverse or frontier futility could prune (depth <= 3, non-PV) or a TT entry
-	// served would know their eval, and only they could teach correction history. Every frame not in check
-	// computes it here, so deep and PV frames teach it too, and the TT stores that eval as it would any
-	// other. An exclusion frame is skipped: the gate refuses it.
-	if (tuning_.correction_history_enabled && tuning_.correction_history_force_eval && !in_check && !any_exclusion)
-		(void)node_eval();
-
 	// Search profile: one read per frame and consumer, at its pruning comparison only.
 	bool frontier_read_recorded = false;
 	const auto record_correction_read = [&](CorrectionStats::Consumer consumer) {

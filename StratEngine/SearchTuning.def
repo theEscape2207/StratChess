@@ -115,8 +115,6 @@ TUNING_FLAG(correction_history_enabled, true, false, true, true, "CorrectionHist
 TUNING_FIELD(int,     correction_history_grain, 4, 2,     64,   true, "CorrectionHistoryGrain", true)
 // Quiescence's stand-pat reads the corrected eval too; quiescence never updates the table.
 TUNING_FLAG(correction_history_qsearch, true, false, true, true, "CorrectionHistoryQsearch", true)
-// Every main-search frame not in check computes its eval, so deep and PV frames teach the table.
-TUNING_FLAG(correction_history_force_eval, false, false, true, true, "CorrectionHistoryForceEval", true)
 // Weight of the two non-pawn tables (each colour's pieces): each adds weight / 128 of its entry to the
 // pawn table's, under the pawn-only cap. 0 computes no non-pawn key: node-identical to pawn-only.
 TUNING_FIELD(int,     correction_history_non_pawn_weight, 256, 0, 256, true, "CorrectionHistoryNonPawnWeight", true)

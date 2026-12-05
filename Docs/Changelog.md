@@ -23,6 +23,19 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-05: Correction history drops the forced eval (#1054)
+
+### Removed
+
+- `CorrectionHistoryForceEval` and the eval it forced at every main-search frame not in check. The table
+  now learns only from frames that evaluate anyway: those reverse or frontier futility could prune, and
+  those a TT entry already served. The option's lab arm read about 0, so it ships as a simplification that
+  is non-inferior within the arm's error. It does not pass the usual ship rule.
+
+### Results
+
+- Lab arm B (`CorrectionHistoryForceEval=false`) -0.67 ±2.61 over 36,000 games (ci-per-change).
+
 ## 2026-12-05: Correction history grain accepts 2 (#1024)
 
 ### Changed
