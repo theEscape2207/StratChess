@@ -27,7 +27,7 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
 ### Removed
 
-- `CorrectionHistoryForceEval` and the eval it forced at every main-search frame not in check. The table
+- `CorrectionHistoryForceEval` and the eval it forced at every main-search frame not in check or under exclusion. The table
   now learns only from frames that evaluate anyway: those reverse or frontier futility could prune, and
   those a TT entry already served. The option's lab arm read about 0, so it ships as a simplification that
   is non-inferior within the arm's error. It does not pass the usual ship rule.

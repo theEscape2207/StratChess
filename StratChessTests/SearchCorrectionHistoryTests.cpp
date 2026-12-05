@@ -2,9 +2,8 @@
 //
 // The table's bound, grain and lifetime, correction_update_allowed()'s gate one term at a time, pvs()
 // cases (a seeded correction moving each consumer, the frame's own frontier floor kept out of the table,
-// an abort keeping a qualifying frame's update out), quiescence's corrected stand-pat
-// and the sub-options inert while the flag is off. Flag-off node identity is
-// Compare-SearchEquivalence's job, not a unit test's.
+// an abort keeping a qualifying frame's update out), quiescence's corrected stand-pat, and the sub-options
+// inert while the flag is off. Flag-off node identity is Compare-SearchEquivalence's job, not a unit test's.
 
 #include <catch2/catch_test_macros.hpp>
 #include "CorrectionHistory.h"
