@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-05 | 0939462, `CorrectionHistoryForceEval=false`: arm B, forced eval off; grain 4, non-pawn weight 256 and stand-pat correction kept (#1024; option-only run on `main`, run `47444816099`, 9 of 20 shards favour it) | 0939462 (same commit, defaults: forced eval on) | 36000 | 10+0.1 | **-0.67 +/- 2.61** | inconclusive (fixed Night batch, interval spans 0); attribution only, never ships; forced eval earns no measurable Elo |
 | 2026-12-04 | 14cb234, `CorrectionHistoryGrain=2`: grain halved from 4 after the option's minimum was lowered to 2 (#1024; PR #1051, run `47378844992`, 5 of 18 shards favour it) | 14cb234 (same commit, defaults: grain 4) | 13284 | 10+0.1 | **-3.90 +/- 4.38** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.25 at the second wave); default stays 4 |
 | 2026-12-04 | 4c745ab, `CorrectionHistoryGrain=4`: grain halved from 8, to the option's minimum; non-pawn weight 256, stand-pat correction and forced eval kept (#1024; option-only run on `main`, run `47351340066`, 16 of 18 shards favour it) | 4c745ab (same commit, defaults: grain 8) | 13284 | 10+0.1 | **+12.51 +/- 4.29** (at stop) | gain (SPRT H1 [0, 3], LLR +6.91 at the second wave); default set to 4 |
 | 2026-12-04 | 4c745ab, `CorrectionHistoryGrain=16`: arm C, grain 8 reverted to 16; non-pawn weight 256, stand-pat correction and forced eval kept (#1024, #1039; option-only run on `main`, run `47310184332`, 0 of 18 shards favour it) | 4c745ab (same commit, defaults: grain 8) | 26568 | 10+0.1 | **-20.54 +/- 3.04** | regression (fixed Full batch, interval below 0); attribution only, never ships; grain 8 earns its keep |
@@ -139,6 +140,12 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-05 -- 0939462, correction history forced eval off, arm B (#1024) (36000 games)
+
+Ptnml [1375, 4135, 6992, 4180, 1318], interval [-3.28, +1.95]. The candidate also skips the forced eval's
+cost, so the figure is net: the eval's extra table learning about pays for its nps and no more. With arm A
+(-106.49) and grain (16 → 8 → 4), stand-pat correction and grain carry arm 2's +58.55.
 
 ### 2026-12-04 -- 14cb234, correction history grain 2 (#1024) (13284 games)
 
