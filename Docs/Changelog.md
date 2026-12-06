@@ -27,9 +27,9 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
 ### Changed
 
-- The strength lab's report, posted as a PR comment and to the job summary, now puts the pooled
-  Elo ± error and its interval (with arms, the cross-arm table) directly under the heading, ahead of
-  the setup and option tables. The full pool still follows at the end.
+- The strength lab's report, posted as a PR comment and to the job summary, puts the pooled Elo ±
+  error in its heading and the interval right under it (with arms, the cross-arm table), ahead of the
+  setup and option tables. The full pool still follows at the end.
 
 ## 2026-12-06: LMR extra ply at expected cut nodes (#1059)
 

@@ -355,6 +355,7 @@ it is #156's territory, not the schedule's.
 
 **`strength.yml`** is the CI strength lab: `workflow_dispatch` only, candidate against a reference
 ref with both sides built from source by the same GCC. It reports pooled Elo to the job summary and
+the branch's PR, the figure in the heading (with arms, the cross-arm table right under it), and
 uploads every shard's PGN; it gates nothing and is triggered by nobody automatically.
 
 Dispatch-only is not a stepping stone to be skipped past. A measurement harness that is wrong is
@@ -397,8 +398,7 @@ An `sprt` run cuts each shard into four slices fixed in `setup`, so wave *k* alw
 counts to those the previous wave handed on and takes the SPRT decision (`sprt.py`). `aggregate`
 joins each shard's slices of the waves played (`batch_slices.py join`), verifies and pools them,
 and refuses unless the pooled counts equal the deciding wave's, so the figure reported is the one the
-decision was taken on. Its report names the outcome in the heading, puts the pooled Elo ± error (with
-arms, the cross-arm table) directly under it, and adds a row per wave played.
+decision was taken on. Its report names the outcome in the heading and adds a row per wave played.
 The joined shards are uploaded under the fixed-run names, `strength-<run>-shard-<N>`, so PGN sync and
 the analysis scripts read a stopped run as they read a fixed one. A planned stop, a discard and a
 repair are told apart by the waves' outputs, never by which artifacts exist.
