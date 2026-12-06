@@ -107,16 +107,22 @@ inline double lmr_raw_base(int depth, int move_number, int log_base, int log_div
 // where the base sits below the cap. A divisor small against the +-3 * HISTORY_MAX score range, the
 // default among them, makes this nearly a sign switch: a score of history_divisor * (cap - 1) already
 // gives R = 1. A displaced killer's killer-tier score follows the same formula, so it gets R = 1 too.
+//
+// cut_extra (LmrCutNodeExtra at an expected cut node, else 0) adds a ply to the floored base, before
+// the history shift and under the cap. Before the shift so a clearly good-history quiet still reaches
+// R = 1: after it, the ply would override the relief the near sign switch gives. Under the cap because
+// at cap slack 1 a capped reduced search already lands in quiescence, so a deeper R gains nothing.
 // The LMR cap: depth - 2, raised by cap_slack, never below 1.
 inline int lmr_cap(int depth, int cap_slack) noexcept { return std::max(1, depth - 2 + cap_slack); }
 
 inline int lmr_reduction(int depth, int move_number, int ordering_score, int history_divisor, int log_base,
-                         int log_divisor, int cap_slack) noexcept
+                         int log_divisor, int cap_slack, int cut_extra) noexcept
 {
 	assert(move_number >= 1 && history_divisor >= 0 && log_divisor >= 0 && cap_slack >= 0);
+	assert(cut_extra == 0 || cut_extra == 1);
 	const int cap = lmr_cap(depth, cap_slack);
-	const int base =
-	    std::min(std::max(1, static_cast<int>(lmr_raw_base(depth, move_number, log_base, log_divisor))), cap);
+	const int base = std::min(
+	    std::max(1, static_cast<int>(lmr_raw_base(depth, move_number, log_base, log_divisor))) + cut_extra, cap);
 	if (history_divisor == 0)
 		return base;
 	return std::clamp(base - ordering_score / history_divisor, 1, cap);
@@ -234,7 +240,14 @@ class AIPerplex final {
 	// the ranks that completed, in search order.
 	bool search_root_set(ThreadData& td, int depth, int rank_count, const std::vector<RootLine>& previous_set,
 	                     std::vector<RootLine>& set, TranspositionTable& tt);
-	int pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, TranspositionTable& tt);
+	// cut_node: the frame is expected to fail high, by alternation. The root and PV frames are not; a
+	// null-window child is the opposite of its parent; a PV frame's first move stays PV. Null-move and
+	// singular-verification children are not: both run to prove a fail-low. Alternation rather than
+	// Knuth-Moore (a cut frame's later moves cut too, as NodeTypeStats labels them) because it is the
+	// rule in outside use; the profile's lmrcut line counts where the two would reduce differently.
+	// Only LMR reads it (LmrCutNodeExtra), and it never reaches the TT.
+	int pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, bool cut_node,
+	        TranspositionTable& tt);
 	int adjust_score_for_game_state(ThreadData& td, bool move_found, int ply, int score);
 
 	// The score of a draw this search DETECTED — repetition, the fifty-move rule, stalemate — in

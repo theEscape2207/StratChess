@@ -135,6 +135,11 @@ to locate the responsible modules.
 `LmrCapSlack` (spin, default 1, 0..1) raises the LMR cap from `depth - 2` to `depth - 1`, so a
 late quiet whose reduction sits at the cap is searched in quiescence; 0 restores the `depth - 2` cap.
 
+`LmrCutNodeExtra` (spin, default 0, 0..1) at 1 reduces a late quiet one more ply at an expected cut
+node, before the history shift and under the cap. Cut nodes alternate: a null-window child is the
+opposite of its parent, while the root, PV frames and null-move and singular-verification children are
+not cut. 0 leaves the search unchanged.
+
 ## Use the search service from C++
 
 Inside a target that compiles the engine sources, include `AIPerplex.h` and supply a root position
@@ -275,9 +280,14 @@ info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6p
   reduced search inside a re-search counts in both, so the two must not be summed.
 - `lmrhistory` prints whenever `lmr` does, and its counts are over `reduced`. `capped` counts
   reductions whose base sat at the `depth - 2 + LmrCapSlack` cap, under whichever base
-  `LmrLogDivisor` selects.
+  `LmrLogDivisor` selects, the `LmrCutNodeExtra` ply included.
   `less` and `more` count ordinary quiet scores that moved R through `LmrHistoryDivisor`. `killer` counts a displaced killer's killer-tier score moving R.
   `Compare-SearchProfile.ps1` reports a side without the line as n/a, not 0.
+- `lmrcut` prints whenever `lmr` does, and its counts are over `reduced`. `raised` counts
+  reductions at alternation-cut frames that the `LmrCutNodeExtra` ply would raise (R with the ply
+  above R without, whatever the option is set to). `altonly` counts those whose frame is not cut
+  under the `nodetypes` Knuth-Moore labels; `kmonly` the reverse, reductions the ply would raise only
+  under Knuth-Moore. `Compare-SearchProfile.ps1` reports a side without the line as n/a, not 0.
 - `nodetypes` counts `pvs()` frames past the quiescence hand-off, by depth band and by
   expected Knuth-Moore type: PV when searched as one, otherwise what the parent expected (a cut
   node's first move and a null-move child fail low, every other null-window move cuts; a singular

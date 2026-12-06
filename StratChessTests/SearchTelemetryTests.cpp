@@ -160,7 +160,10 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	             .capped = 6,
 	             .adjusted_less = 7,
 	             .adjusted_more = 8,
-	             .killer_adjusted = 9};
+	             .killer_adjusted = 9,
+	             .cut_raised = 10,
+	             .cut_alternation_only = 11,
+	             .cut_knuth_moore_only = 12};
 	fired.nodetypes.frames = {{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}};
 	fired.nodetypes.cut_fail_low = {10, 11, 12};
 	fired.nullmove = {.tried = 1, .cutoffs = 2, .failed = 3, .fail_nodes = 4};
@@ -174,14 +177,14 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	                                   "latenodes 13 latebands 14/15/16";
 	const std::string fired_nodetypes = "nodetypes pv 1/2/3 cut 4/5/6 all 7/8/9 cutfaillow 10/11/12";
 	CHECK(payloads_of(fired) ==
-	      std::vector<std::string>{"singular eligible 1 verified 2 extended 3 verifynodes 4", "singular multicut 9",
-	                               "frontier skips 5", "lmp skips 6", "quietsee skips 8", "capturesee skips 10",
-	                               fired_tt, "aspiration iterations 1 faillow 2 failhigh 3 fullwindow 4 failnodes 5",
-	                               fired_ordering,
-	                               "lmr reduced 1 reducednodes 2 researched 3 confirmed 4 researchnodes 5",
-	                               "lmrhistory capped 6 less 7 more 8 killer 9", fired_nodetypes,
-	                               "nullmove tried 1 cutoffs 2 failed 3 failnodes 4",
-	                               "pruning rfp 1/2/3/4/5/6 floorbinds 7", "qsearch roots 1 delta 2 see 3 maxdepth 4"});
+	      std::vector<std::string>{
+	          "singular eligible 1 verified 2 extended 3 verifynodes 4", "singular multicut 9", "frontier skips 5",
+	          "lmp skips 6", "quietsee skips 8", "capturesee skips 10", fired_tt,
+	          "aspiration iterations 1 faillow 2 failhigh 3 fullwindow 4 failnodes 5", fired_ordering,
+	          "lmr reduced 1 reducednodes 2 researched 3 confirmed 4 researchnodes 5",
+	          "lmrhistory capped 6 less 7 more 8 killer 9", "lmrcut raised 10 altonly 11 kmonly 12", fired_nodetypes,
+	          "nullmove tried 1 cutoffs 2 failed 3 failnodes 4", "pruning rfp 1/2/3/4/5/6 floorbinds 7",
+	          "qsearch roots 1 delta 2 see 3 maxdepth 4"});
 
 	// Singular, frontier, lmp, quietsee and capturesee stay silent when they did not fire; ttstats prints whenever compiled.
 	const std::string zero_tt = "ttstats mainprobes 0 mainhits 0 maincutoffs 0 qsprobes 0 qshits 0 qscutoffs 0 "
@@ -242,10 +245,11 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	lmr_only.lmr.reduced = 2;
 	CHECK(payloads_of(lmr_only) ==
 	      std::vector<std::string>{zero_tt, "lmr reduced 2 reducednodes 0 researched 0 confirmed 0 researchnodes 0",
-	                               "lmrhistory capped 0 less 0 more 0 killer 0"});
+	                               "lmrhistory capped 0 less 0 more 0 killer 0", "lmrcut raised 0 altonly 0 kmonly 0"});
 	SearchTelemetry lmr_unreduced;
 	lmr_unreduced.lmr.researched = 3;
 	lmr_unreduced.lmr.capped = 4;
+	lmr_unreduced.lmr.cut_raised = 5;
 	CHECK(payloads_of(lmr_unreduced) == std::vector<std::string>{zero_tt});
 
 	// ... node types on any PV frame, null move on attempts, pruning on either pruner, quiescence on

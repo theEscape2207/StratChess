@@ -152,12 +152,14 @@ namespace {
 		}
 	}
 
-	// Profiles how the history adjustment moved one reduction R away from its base.
+	// Profiles how the history adjustment moved one reduction R away from its base. The base carries the
+	// cut-node ply R did, so `capped` counts the bases that ply pushed onto the cap.
 	void record_lmr_reach(LmrStats& stats, int depth, int move_number, int ordering_score, int r, int log_base,
-	                      int log_divisor, int cap_slack) noexcept
+	                      int log_divisor, int cap_slack, int cut_extra) noexcept
 	{
 		if constexpr (kSearchProfileCompiled) {
-			const int base = lmr_reduction(depth, move_number, ordering_score, 0, log_base, log_divisor, cap_slack);
+			const int base =
+			    lmr_reduction(depth, move_number, ordering_score, 0, log_base, log_divisor, cap_slack, cut_extra);
 			if (base == lmr_cap(depth, cap_slack))
 				stats.capped++;
 			if (r == base)
@@ -170,10 +172,41 @@ namespace {
 				stats.adjusted_more++;
 		}
 	}
+
+	// Profiles LmrCutNodeExtra's reach: whether the cut-node ply would move this reduction (R with the
+	// ply against R without, same inputs, whatever the option is set to), under pvs()'s alternation label
+	// and under the profile's Knuth-Moore one, so the counts say what switching rules would change.
+	void record_lmr_cut_reach(ThreadData& td, int ply, bool alternation_cut, int depth, int move_number,
+	                          int ordering_score, const SearchTuning& tuning) noexcept
+	{
+		if constexpr (kSearchProfileCompiled) {
+			// LMR runs only at non-PV frames.
+			const bool knuth_moore_cut = td.telemetry.nodetypes.type_of(ply, false) == NodeTypeStats::Cut;
+			if (!alternation_cut && !knuth_moore_cut)
+				return;
+			const auto r = [&](int cut_extra) {
+				return lmr_reduction(depth, move_number, ordering_score, tuning.lmr_history_divisor,
+				                     tuning.lmr_log_base, tuning.lmr_log_divisor, tuning.lmr_cap_slack, cut_extra);
+			};
+			if (r(1) == r(0))
+				return;
+			LmrStats& stats = td.telemetry.lmr;
+			if (!alternation_cut)
+				stats.cut_knuth_moore_only++;
+			else {
+				stats.cut_raised++;
+				if (!knuth_moore_cut)
+					stats.cut_alternation_only++;
+			}
+		}
+	}
 } // namespace
 
-int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, TranspositionTable& tt)
+int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, bool cut_node,
+                   TranspositionTable& tt)
 {
+	assert(!(is_pv_node && cut_node));
+
 	// Absolute backstop, first because it is what bounds every ply-indexed access below --
 	// including the excluded_move[ply] read the PV clear is guarded on. A singular extension
 	// searches a child at the parent's depth, so depth alone does not terminate the recursion
@@ -437,7 +470,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		// last_move_was_null it may be written above the abort guard.
 		td.cont_key[ply + 1] = ThreadData::kNoContinuation;
 		td.board.DoNullMove();
-		const int null_score = -pvs(td, depth - 1 - R, -beta, -beta + 1, ply + 1, false, tt);
+		// Not a cut node: the pass cuts only if this child fails low (see pvs()'s cut_node).
+		const int null_score = -pvs(td, depth - 1 - R, -beta, -beta + 1, ply + 1, false, false, tt);
 		td.board.UndoNullMove();
 		td.last_move_was_null[ply + 1] = false;
 
@@ -528,7 +562,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 			const ExcludedMoveGuard guard(td, ply, hash_move);
 			// Search profile: the verification shares this ply's slot, and is expected to fail low.
 			const VerificationNodeTypeGuard type_guard(td, ply);
-			verify_value = pvs(td, verify_depth, singular_beta - 1, singular_beta, ply, false, tt);
+			// Not a cut node: the extension needs this search to fail low (see pvs()'s cut_node).
+			verify_value = pvs(td, verify_depth, singular_beta - 1, singular_beta, ply, false, false, tt);
 			td.telemetry.singular.verification_nodes += (td.nodes_searched + td.qnodes_searched) - nodes_before;
 		}
 
@@ -759,7 +794,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				const int child_depth = (singular_extension != 0 && move == hash_move) ? depth : depth - 1;
 
 				// Full window search for first move
-				value = -pvs(td, child_depth, -beta, -alpha, ply + 1, is_pv_node, tt);
+				// A PV frame's first move is PV, so not cut; any other frame's flips.
+				value = -pvs(td, child_depth, -beta, -alpha, ply + 1, is_pv_node, !is_pv_node && !cut_node, tt);
 			} else {
 				assert(move_number >= 1); // this branch, not the tunable gate, meets lmr_reduction()'s precondition
 
@@ -782,11 +818,14 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 
 				if (apply_lmr) {
 					// scored_idx still holds the score ScoreMovesBestFirst gave this move before the loop.
-					const int R = lmr_reduction(depth, move_number, scored_idx[si].first, tuning_.lmr_history_divisor,
-					                            tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack);
+					const int cut_extra = cut_node ? tuning_.lmr_cut_node_extra : 0;
+					const int R =
+					    lmr_reduction(depth, move_number, scored_idx[si].first, tuning_.lmr_history_divisor,
+					                  tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack, cut_extra);
 					assert(depth - 1 - R >= 1 - tuning_.lmr_cap_slack || tuning_.lmr_min_depth < 3);
 					record_lmr_reach(td.telemetry.lmr, depth, move_number, scored_idx[si].first, R,
-					                 tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack);
+					                 tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack, cut_extra);
+					record_lmr_cut_reach(td, ply, cut_node, depth, move_number, scored_idx[si].first, tuning_);
 
 					// Search profile: node totals count the outermost search of each kind only. Each
 					// nesting depth drops straight after its call, before any abort return.
@@ -796,11 +835,11 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 						const int64_t reduced_start = td.nodes_searched + td.qnodes_searched;
 						lmr_stats.reduced++;
 						lmr_stats.reduced_nesting++;
-						value = -pvs(td, depth - 1 - R, -alpha - 1, -alpha, ply + 1, false, tt);
+						value = -pvs(td, depth - 1 - R, -alpha - 1, -alpha, ply + 1, false, !cut_node, tt);
 						if (--lmr_stats.reduced_nesting == 0)
 							lmr_stats.reduced_nodes += td.nodes_searched + td.qnodes_searched - reduced_start;
 					} else {
-						value = -pvs(td, depth - 1 - R, -alpha - 1, -alpha, ply + 1, false, tt);
+						value = -pvs(td, depth - 1 - R, -alpha - 1, -alpha, ply + 1, false, !cut_node, tt);
 					}
 
 					// Re-search at full depth-1 null window if the reduced result beats alpha
@@ -809,25 +848,25 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 							const int64_t research_start = td.nodes_searched + td.qnodes_searched;
 							lmr_stats.researched++;
 							lmr_stats.research_nesting++;
-							value = -pvs(td, depth - 1, -alpha - 1, -alpha, ply + 1, false, tt);
+							value = -pvs(td, depth - 1, -alpha - 1, -alpha, ply + 1, false, !cut_node, tt);
 							if (--lmr_stats.research_nesting == 0)
 								lmr_stats.research_nodes += td.nodes_searched + td.qnodes_searched - research_start;
 							if (value > alpha && !control_.IsAborted())
 								lmr_stats.confirmed++;
 						} else {
-							value = -pvs(td, depth - 1, -alpha - 1, -alpha, ply + 1, false, tt);
+							value = -pvs(td, depth - 1, -alpha - 1, -alpha, ply + 1, false, !cut_node, tt);
 						}
 					}
 				} else {
 					// Null-window search at full depth
-					value = -pvs(td, depth - 1, -alpha - 1, -alpha, ply + 1, false, tt);
+					value = -pvs(td, depth - 1, -alpha - 1, -alpha, ply + 1, false, !cut_node, tt);
 				}
 
 				// Re-search with full window at PV node. Unconditional on beta by design: it is
 				// what keeps a null-window cutoff, a non-PV mate entry among them, out of the
 				// score the root reports.
 				if (value > alpha && is_pv_node)
-					value = -pvs(td, depth - 1, -beta, -alpha, ply + 1, true, tt);
+					value = -pvs(td, depth - 1, -beta, -alpha, ply + 1, true, false, tt);
 			}
 
 			td.board.UndoMove(move);
