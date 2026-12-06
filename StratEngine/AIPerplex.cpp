@@ -152,8 +152,8 @@ namespace {
 		}
 	}
 
-	// Profiles how the history adjustment moved one reduction R away from its base. The base carries the
-	// cut-node ply R did, so `capped` counts the bases that ply pushed onto the cap.
+	// Profiles how the history adjustment moved one reduction R away from its base. The base includes any
+	// cut-node ply R got, so `capped` counts the bases that ply pushed onto the cap.
 	void record_lmr_reach(LmrStats& stats, int depth, int move_number, int ordering_score, int r, int log_base,
 	                      int log_divisor, int cap_slack, int cut_extra) noexcept
 	{

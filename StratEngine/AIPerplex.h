@@ -96,6 +96,9 @@ inline double lmr_raw_base(int depth, int move_number, int log_base, int log_div
 	return log_base / 100.0 + kLmrLn[depth] * kLmrLn[move_number] * 100.0 / log_divisor;
 }
 
+// The LMR cap: depth - 2, raised by cap_slack, never below 1.
+inline int lmr_cap(int depth, int cap_slack) noexcept { return std::max(1, depth - 2 + cap_slack); }
+
 // The LMR reduction for a quiet at move_number (>= 1) searched from depth: lmr_raw_base() truncated,
 // then capped. At cap_slack 0 the cap keeps one main-tree ply below the reduced search; cap_slack 1
 // lets a capped quiet's reduced search drop into quiescence. The cap's own max(1, ...) keeps R >= 1
@@ -112,9 +115,6 @@ inline double lmr_raw_base(int depth, int move_number, int log_base, int log_div
 // the history shift and under the cap. Before the shift so a clearly good-history quiet still reaches
 // R = 1: after it, the ply would override the relief the near sign switch gives. Under the cap because
 // at cap slack 1 a capped reduced search already lands in quiescence, so a deeper R gains nothing.
-// The LMR cap: depth - 2, raised by cap_slack, never below 1.
-inline int lmr_cap(int depth, int cap_slack) noexcept { return std::max(1, depth - 2 + cap_slack); }
-
 inline int lmr_reduction(int depth, int move_number, int ordering_score, int history_divisor, int log_base,
                          int log_divisor, int cap_slack, int cut_extra) noexcept
 {

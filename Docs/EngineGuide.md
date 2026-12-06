@@ -138,7 +138,7 @@ late quiet whose reduction sits at the cap is searched in quiescence; 0 restores
 `LmrCutNodeExtra` (spin, default 0, 0..1) at 1 reduces a late quiet one more ply at an expected cut
 node, before the history shift and under the cap. Cut nodes alternate: a null-window child is the
 opposite of its parent, while the root, PV frames and null-move and singular-verification children are
-not cut. 0 leaves the search unchanged.
+not cut. 0 adds no ply.
 
 ## Use the search service from C++
 
