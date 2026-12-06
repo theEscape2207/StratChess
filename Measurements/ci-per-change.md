@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-06 | 04e03b56, `LmrLogDivisor=125`: more aggressive log LMR base under the `depth - 1` cap (#1060; option-only run on `main`, run `47627961951`, 7 of 18 shards favour it) | 04e03b56 (same commit, divisor 150) | 26568 | 10+0.1 | **-0.47 +/- 3.06** | inconclusive @ 26568 (SPRT [0, 3], LLR -2.43); fails Elo − err > 0, default stays 150 |
 | 2026-12-06 | a8be9910, `LmrCapSlack=1`: LMR cap raised from depth - 2 to depth - 1, so a capped quiet's reduced search drops into quiescence (#1016; option-only run on `main`, run `47582148145`, 13 of 20 shards favour it) | a8be9910 (same commit, slack 0) | 36000 | 10+0.1 | **+3.19 +/- 2.63** | gain (fixed Night batch, Elo − err > 0); default set to 1 |
 | 2026-12-05 | 0939462, `CorrectionHistoryForceEval=false`: arm B, forced eval off; grain 4, non-pawn weight 256 and stand-pat correction kept (#1024; option-only run on `main`, run `47444816099`, 9 of 20 shards favour it) | 0939462 (same commit, defaults: forced eval on) | 36000 | 10+0.1 | **-0.67 +/- 2.61** | inconclusive (fixed Night batch, interval spans 0); attribution only, never ships; forced eval earns no measurable Elo |
 | 2026-12-04 | 14cb234, `CorrectionHistoryGrain=2`: grain halved from 4 after the option's minimum was lowered to 2 (#1024; PR #1051, run `47378844992`, 5 of 18 shards favour it) | 14cb234 (same commit, defaults: grain 4) | 13284 | 10+0.1 | **-3.90 +/- 4.38** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.25 at the second wave); default stays 4 |
@@ -141,6 +142,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-06 -- 04e03b56, LMR log divisor 125 under the depth - 1 cap (#1060) (26568 games)
+
+Ptnml [976, 3196, 5020, 3072, 1020], interval [-3.53, +2.59]. LLR plateaued at -2.43 over waves 3-4. One arm only; 175 (#816's less aggressive control) was not re-run under the new cap.
 
 ### 2026-12-06 -- a8be9910, LMR cap slack 1 (#1016) (36000 games)
 
