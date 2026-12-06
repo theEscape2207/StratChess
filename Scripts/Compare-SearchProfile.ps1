@@ -43,8 +43,8 @@
       - A search that did not reach -Depth or print bestmove.
     The optional lines aspiration, lmr, nullmove, pruning, frontier, lmp and quietsee skips print only
     when their first field is non-zero ('pruning' on either field), so their absence reads as zero.
-    'lmrhistory' prints whenever 'lmr' does, so its absence means a build older than it: its rows
-    then show '-' and their deltas n/a, never a zero reach.
+    'lmrhistory' and 'lmrcut' print whenever 'lmr' does, so an absent one means a build older than
+    it: its rows then show '-' and their deltas n/a, never a zero reach.
 
     Not refused: the same binary on both sides (the self-check: zero delta without -Seeds, the
     live noise floor with it), or differing node counts, which are what this measures. Node identity is Compare-SearchEquivalence's job.
@@ -143,6 +143,7 @@ $ProfileSchema = [ordered]@{
     lmr        = @{ Required = $false; Fields = [ordered]@{ reduced = 1; reducednodes = 1; researched = 1; confirmed = 1; researchnodes = 1 } }
     # AbsentIsUnknown: an older build never printed the line, so absence is no reading, not zero.
     lmrhistory = @{ Required = $false; AbsentIsUnknown = $true; Fields = [ordered]@{ capped = 1; less = 1; more = 1; killer = 1 } }
+    lmrcut     = @{ Required = $false; AbsentIsUnknown = $true; Fields = [ordered]@{ raised = 1; altonly = 1; kmonly = 1 } }
     nodetypes  = @{ Required = $true;  Fields = [ordered]@{ pv = 3; cut = 3; all = 3; cutfaillow = 3 } }
     nullmove   = @{ Required = $false; Fields = [ordered]@{ tried = 1; cutoffs = 1; failed = 1; failnodes = 1 } }
     pruning    = @{ Required = $false; Fields = [ordered]@{ rfp = 6; floorbinds = 1 } }
@@ -342,6 +343,10 @@ function Get-ScopeRows {
     Add-Row 'history less, % of reduced' 'rate' $(if ($null -ne $lh) { Pct $lh.less $l.reduced } else { $null })
     Add-Row 'history more, % of reduced' 'rate' $(if ($null -ne $lh) { Pct $lh.more $l.reduced } else { $null })
     Add-Row 'killer-score adjusted, % of reduced' 'rate' $(if ($null -ne $lh) { Pct $lh.killer $l.reduced } else { $null })
+    $lc = $sum.lmrcut
+    Add-Row 'cut-node reach, % of reduced' 'rate' $(if ($null -ne $lc) { Pct $lc.raised $l.reduced } else { $null })
+    Add-Row 'cut reach alternation only, % of reduced' 'rate' $(if ($null -ne $lc) { Pct $lc.altonly $l.reduced } else { $null })
+    Add-Row 'cut reach Knuth-Moore only, % of reduced' 'rate' $(if ($null -ne $lc) { Pct $lc.kmonly $l.reduced } else { $null })
 
     $pvF  = ($nt.pv  | Measure-Object -Sum).Sum
     $cutF = ($nt.cut | Measure-Object -Sum).Sum
@@ -785,6 +790,7 @@ if ($SelfTest) {
         'info string ordering cuts 7713 index 7412/126/103/52/20 latecut 0/260/21/20 hashnodes 3249 hashcuts 3229 latenodes 15403 latebands 12329/3074/0'
         'info string lmr reduced 26106 reducednodes 8560 researched 1 confirmed 1 researchnodes 78'
         'info string lmrhistory capped 20000 less 300 more 100 killer 5'
+        'info string lmrcut raised 900 altonly 300 kmonly 200'
         'info string nodetypes pv 28/25/3 cut 41779/4324/47 all 3653/951/0 cutfaillow 179/11/0'
         'info string nullmove tried 3729 cutoffs 1169 failed 2560 failnodes 36257'
         'info string pruning rfp 33663/2017/1250/0/0/0 floorbinds 0'
@@ -834,6 +840,15 @@ if ($SelfTest) {
     $rows = Get-ScopeRows @((Parse $kiwi), (Parse $older))
     Assert-Case 'one record without lmrhistory leaves the pooled rows unknown' ($null -eq (Row $rows 'history reach, % of reduced'))
     Assert-Case 'FALSIFY: a malformed lmrhistory line is refused' (Test-Refuses -Match 'malformed line' { Parse ($kiwi -replace 'killer 5', 'killers 5') })
+
+    # lmrcut: the same contract as lmrhistory.
+    $rows = Get-ScopeRows @($r)
+    Assert-Case 'lmrcut rates are over reduced' ([math]::Abs((Row $rows 'cut-node reach, % of reduced') - 100.0 * 900 / 26106) -lt 1e-9 -and [math]::Abs((Row $rows 'cut reach alternation only, % of reduced') - 100.0 * 300 / 26106) -lt 1e-9 -and [math]::Abs((Row $rows 'cut reach Knuth-Moore only, % of reduced') - 100.0 * 200 / 26106) -lt 1e-9)
+    $noCut = $kiwi -replace "info string lmrcut [^\n]*\n", ''
+    $rows = Get-ScopeRows @(Parse $noCut)
+    Assert-Case 'FALSIFY: an absent lmrcut line is unknown, not zero' ($null -eq (Row $rows 'cut-node reach, % of reduced') -and $null -ne (Row $rows 'history reach, % of reduced'))
+    Assert-Case 'one record without lmrcut leaves the pooled rows unknown' ($null -eq (Row (Get-ScopeRows @((Parse $kiwi), (Parse $noCut))) 'cut-node reach, % of reduced'))
+    Assert-Case 'FALSIFY: a malformed lmrcut line is refused' (Test-Refuses -Match 'malformed line' { Parse ($kiwi -replace 'kmonly 200', 'km 200') })
 
     # Pooling: sums, except maxdepth by max.
     $other = $kiwi -replace 'maxdepth 17', 'maxdepth 9' -replace 'roots 36849', 'roots 1'

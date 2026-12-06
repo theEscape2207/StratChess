@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-06 | 3941545f, `LmrCutNodeExtra=1`: one more LMR ply for a late quiet at an alternation-labelled cut node (#1059; PR #1064, run `47664089249`, 15 of 18 shards favour it) | 3941545f (same commit, extra 0) | 26568 | 10+0.1 | **+3.43 +/- 3.05** | gain (SPRT [0, 3] undecided at the cap, LLR +2.39; Elo − err > 0); default set to 1 |
 | 2026-12-06 | 04e03b56, `LmrLogDivisor=125`: more aggressive log LMR base under the `depth - 1` cap (#1060; option-only run on `main`, run `47627961951`, 7 of 18 shards favour it) | 04e03b56 (same commit, divisor 150) | 26568 | 10+0.1 | **-0.47 +/- 3.06** | inconclusive @ 26568 (SPRT [0, 3], LLR -2.43); fails Elo − err > 0, default stays 150 |
 | 2026-12-06 | a8be9910, `LmrCapSlack=1`: LMR cap raised from depth - 2 to depth - 1, so a capped quiet's reduced search drops into quiescence (#1016; option-only run on `main`, run `47582148145`, 13 of 20 shards favour it) | a8be9910 (same commit, slack 0) | 36000 | 10+0.1 | **+3.19 +/- 2.63** | gain (fixed Night batch, Elo − err > 0); default set to 1 |
 | 2026-12-05 | 0939462, `CorrectionHistoryForceEval=false`: arm B, forced eval off; grain 4, non-pawn weight 256 and stand-pat correction kept (#1024; option-only run on `main`, run `47444816099`, 9 of 20 shards favour it) | 0939462 (same commit, defaults: forced eval on) | 36000 | 10+0.1 | **-0.67 +/- 2.61** | inconclusive (fixed Night batch, interval spans 0); attribution only, never ships; forced eval earns no measurable Elo |
@@ -142,6 +143,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-06 -- 3941545f, LMR cut-node ply (#1059) (26568 games)
+
+Ptnml [937, 3076, 5122, 3086, 1063], interval [+0.38, +6.48]. LLR +0.37, +1.44, +2.62, +2.39 after waves 1-4. Reach probe (profile build, bench positions, depth 13, option-1 tree): the ply raised 2.95% of reductions; Knuth-Moore labels would have raised 2.76%.
 
 ### 2026-12-06 -- 04e03b56, LMR log divisor 125 under the depth - 1 cap (#1060) (26568 games)
 

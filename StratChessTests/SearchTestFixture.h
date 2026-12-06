@@ -528,7 +528,8 @@ class AIPerlexTestFixture {
 	                      bool is_pv_node) const
 	{
 		ai->td_.board = board_after(moves);
-		return ai->pvs(ai->td_, depth, alpha, beta, static_cast<int>(moves.size()), is_pv_node, *ai->tt_);
+		return ai->pvs(ai->td_, depth, alpha, beta, static_cast<int>(moves.size()), is_pv_node,
+		               /*cut_node=*/false, *ai->tt_);
 	}
 
 	// The same static evaluation the guard compares against beta, so a test can compute the exact
@@ -606,7 +607,7 @@ class AIPerlexTestFixture {
 		REQUIRE_FALSE(excluded.is_null());
 
 		const ExcludedMoveGuard guard(ai->td_, ply, excluded);
-		return ai->pvs(ai->td_, depth, alpha, beta, ply, /*is_pv_node=*/false, *ai->tt_);
+		return ai->pvs(ai->td_, depth, alpha, beta, ply, /*is_pv_node=*/false, /*cut_node=*/false, *ai->tt_);
 	}
 
 	void store_tt_marker() const
@@ -644,6 +645,7 @@ class AIPerlexTestFixture {
 	void set_continuation_history_plies(int plies) const { ai->tuning_.continuation_history_plies = plies; }
 	void set_lmr_history_divisor(int divisor) const { ai->tuning_.lmr_history_divisor = divisor; }
 	void set_lmr_cap_slack(int slack) const { ai->tuning_.lmr_cap_slack = slack; }
+	void set_lmr_cut_node_extra(int extra) const { ai->tuning_.lmr_cut_node_extra = extra; }
 	void set_lmr_log(int base, int divisor) const
 	{
 		ai->tuning_.lmr_log_base = base;
@@ -795,7 +797,7 @@ class AIPerlexTestFixture {
 	                bool is_pv_node = true) const
 	{
 		ai->td_.board = board_;
-		return ai->pvs(ai->td_, depth, alpha, beta, ply, is_pv_node, *ai->tt_);
+		return ai->pvs(ai->td_, depth, alpha, beta, ply, is_pv_node, /*cut_node=*/false, *ai->tt_);
 	}
 
 	// Starts the clock the per-node poll reads, for a search_node() call deep enough to reach
@@ -843,7 +845,7 @@ class AIPerlexTestFixture {
 		ai->control_.ApplyLimits(SearchLimits::fixed_time(std::chrono::milliseconds(60'000)));
 		ai->td_.board = board_;
 		ai->td_.nodes_since_check = 0;
-		return ai->pvs(ai->td_, /*depth=*/0, alpha, beta, ply, /*is_pv_node=*/true, *ai->tt_);
+		return ai->pvs(ai->td_, /*depth=*/0, alpha, beta, ply, /*is_pv_node=*/true, /*cut_node=*/false, *ai->tt_);
 	}
 
 	// Plants a quiescence entry for the fixture's board with a chosen remaining budget, so a

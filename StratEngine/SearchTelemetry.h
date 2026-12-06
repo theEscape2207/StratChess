@@ -253,6 +253,11 @@ struct LmrStats {
 	int64_t adjusted_less = 0;
 	int64_t adjusted_more = 0;
 	int64_t killer_adjusted = 0;
+	// LmrCutNodeExtra's reach, over `reduced`: reductions the cut-node ply would raise at alternation-cut
+	// frames, and the two ways that set differs from the one Knuth-Moore labels would give.
+	int64_t cut_raised = 0;
+	int64_t cut_alternation_only = 0;
+	int64_t cut_knuth_moore_only = 0;
 
 	// Live nesting depth of each kind; per thread, never summed.
 	int reduced_nesting = 0;
@@ -269,6 +274,9 @@ struct LmrStats {
 		adjusted_less += other.adjusted_less;
 		adjusted_more += other.adjusted_more;
 		killer_adjusted += other.killer_adjusted;
+		cut_raised += other.cut_raised;
+		cut_alternation_only += other.cut_alternation_only;
+		cut_knuth_moore_only += other.cut_knuth_moore_only;
 	}
 
 	template <class Sink> void append_info(Sink&& sink) const
@@ -281,11 +289,15 @@ struct LmrStats {
 		// A separate line keeps the lmr line's field list fixed for the parsers that read it.
 		sink("lmrhistory capped " + std::to_string(capped) + " less " + std::to_string(adjusted_less) + " more " +
 		     std::to_string(adjusted_more) + " killer " + std::to_string(killer_adjusted));
+		sink("lmrcut raised " + std::to_string(cut_raised) + " altonly " + std::to_string(cut_alternation_only) +
+		     " kmonly " + std::to_string(cut_knuth_moore_only));
 	}
 };
 
 // pvs() frames past the quiescence hand-off, by expected Knuth-Moore type and depth_band().
 // A frame's type is PV when it is searched as one, else what its parent expected (see pvs()).
+// These labels are not pvs()'s cut_node, which alternates (see LmrCutNodeExtra): keeping them apart keeps
+// nodetypes and cutfaillow comparable with earlier profiles, and lmrcut counts where the two disagree.
 struct NodeTypeStats {
 	static constexpr bool compiled = kSearchProfileCompiled;
 

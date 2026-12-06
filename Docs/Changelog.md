@@ -23,6 +23,20 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-06: LMR extra ply at expected cut nodes (#1059)
+
+### Added
+
+- `LmrCutNodeExtra` (default 1, 0..1): a late quiet at an expected cut node reduces one more ply,
+  before the history shift and under the cap. `pvs()` now carries a `cut_node` flag, set by
+  alternation; only LMR reads it, and never the TT. 0 restores the old reductions. The search
+  profile's new `lmrcut` line counts the reductions the ply would raise, and where Knuth-Moore labels
+  would disagree.
+
+### Results
+
+- Lab (GCC) +3.43 ±3.05 (ci-per-change).
+
 ## 2026-12-06: LMR cap slack on by default (#1016, slice 2)
 
 ### Changed

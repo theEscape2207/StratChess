@@ -226,7 +226,8 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 			int current_best_score;
 			if (state.depth_completed == 0 || !tuning_.aspiration_enabled) {
 				// Depth 1 or kill-switch: always full window (no reliable seed yet)
-				current_best_score = pvs(td, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, tt);
+				current_best_score =
+				    pvs(td, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, false, tt);
 			} else {
 				current_best_score = search_with_aspiration(td, depth, state.best_score, tt);
 			}
@@ -355,8 +356,9 @@ bool AIPerplex::search_root_set(ThreadData& td, int depth, int rank_count, const
 		td.root_rank_hint = previous != nullptr ? previous->move : Move::EmptyMove();
 		const bool full_window = previous == nullptr || !tuning_.aspiration_enabled ||
 		                         std::abs(previous->score) >= GameValues::Mate_Threshold;
-		const int score = full_window ? pvs(td, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, tt)
-		                              : search_with_aspiration(td, depth, previous->score, tt);
+		const int score = full_window
+		                      ? pvs(td, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, false, tt)
+		                      : search_with_aspiration(td, depth, previous->score, tt);
 		// The latched abort, so a stop that landed after an out-of-window pvs() counts too.
 		const int length = td.pv_table.get_length(0);
 		// A rank that ran to the end has a line: its first move beat the full or final window.
@@ -398,7 +400,7 @@ int AIPerplex::search_with_aspiration(ThreadData& td, int depth, int seed_score,
 		}
 
 		const int64_t nodes_before = td.nodes_searched + td.qnodes_searched;
-		score = pvs(td, depth, alpha, beta, 0, true, tt);
+		score = pvs(td, depth, alpha, beta, 0, true, false, tt);
 
 		if (control_.StopRequested())
 			return score;
@@ -417,7 +419,7 @@ int AIPerplex::search_with_aspiration(ThreadData& td, int depth, int seed_score,
 				log_aspiration_full_window(depth, tuning_.aspiration_max_retries);
 			if (!control_.StopRequested()) {
 				++stats.full_windows;
-				score = pvs(td, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, tt);
+				score = pvs(td, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, false, tt);
 			}
 			return score;
 		}
