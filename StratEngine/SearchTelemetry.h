@@ -296,6 +296,8 @@ struct LmrStats {
 
 // pvs() frames past the quiescence hand-off, by expected Knuth-Moore type and depth_band().
 // A frame's type is PV when it is searched as one, else what its parent expected (see pvs()).
+// These labels are not pvs()'s cut_node, which alternates (see LmrCutNodeExtra): keeping them apart keeps
+// nodetypes and cutfaillow comparable with earlier profiles, and lmrcut counts where the two disagree.
 struct NodeTypeStats {
 	static constexpr bool compiled = kSearchProfileCompiled;
 

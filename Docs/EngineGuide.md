@@ -135,7 +135,7 @@ to locate the responsible modules.
 `LmrCapSlack` (spin, default 1, 0..1) raises the LMR cap from `depth - 2` to `depth - 1`, so a
 late quiet whose reduction sits at the cap is searched in quiescence; 0 restores the `depth - 2` cap.
 
-`LmrCutNodeExtra` (spin, default 0, 0..1) at 1 reduces a late quiet one more ply at an expected cut
+`LmrCutNodeExtra` (spin, default 1, 0..1) at 1 reduces a late quiet one more ply at an expected cut
 node, before the history shift and under the cap. Cut nodes alternate: a null-window child is the
 opposite of its parent, while the root, PV frames and null-move and singular-verification children are
 not cut. 0 adds no ply.

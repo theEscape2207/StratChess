@@ -180,7 +180,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.lmr_log_base == 100);
 	CHECK(tuning.lmr_log_divisor == 150);
 	CHECK(tuning.lmr_cap_slack == 1);
-	CHECK(tuning.lmr_cut_node_extra == 0);
+	CHECK(tuning.lmr_cut_node_extra == 1);
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
@@ -615,8 +615,8 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("LmrCapSlack", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("LmrCutNodeExtra", "1", tuning));
-	expected.lmr_cut_node_extra = 1;
+	REQUIRE_FALSE(parse_uci("LmrCutNodeExtra", "0", tuning));
+	expected.lmr_cut_node_extra = 0;
 	CHECK(tuning == expected);
 	CHECK(uci_rejection("LmrCutNodeExtra", "2") == Code::OutOfRange);
 	CHECK(uci_rejection("LmrCutNodeExtra", "-1") == Code::InvalidType);
@@ -733,7 +733,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
 	    "option name LmrCapSlack type spin default 1 min 0 max 1",
-	    "option name LmrCutNodeExtra type spin default 0 min 0 max 1",
+	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
