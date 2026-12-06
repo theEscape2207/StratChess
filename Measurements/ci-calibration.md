@@ -16,6 +16,7 @@ recorded and read. Why its rows are never comparable with the local ledger: [`RE
 | 2026-10-01 | 05fc0d5 | 7f72225 (same engine source) | 28400 | 10+0.1 | **+0.38 +/- 2.95** | calibration |
 | 2026-11-04 | ec7e83c, ordinary path (#956; run `41836943865`) | ec7e83c (same commit) | 432 | 10+0.1 | -16.90 +/- 23.63 | calibration |
 | 2026-11-04 | 7e528b6, forced runner loss (#956; run `41837456562`, shard 1 replayed) | 7e528b6 (same commit) | 432 | 10+0.1 | +10.46 +/- 23.87 | calibration |
+| 2026-12-05 | f8f60d3 (#1019; run `47581234102`) | f8f60d3 (same commit) | 6660 | **15+0.15** vs 10+0.1 | **+83.31 +/- 6.12** | calibration |
 
 ## Row detail
 
@@ -48,3 +49,7 @@ Ptnml [17, 58, 84, 43, 14]. 6 shards x 36 pairs on the repair PR's head. `repair
 ### 2026-11-04 — 7e528b6, forced runner loss (#956) (432 games)
 
 Ptnml [13, 51, 80, 54, 18]. A temporary commit, never merged, ran `sudo -n poweroff -f` on shard 1's runner 3 min in, which produced GitHub's real annotation. GitHub took about 45 min to declare the runner lost, ending the job at 14:24:56; the planner found the annotation 3 s after that, with the job token, as the last job to finish. 6 replay jobs of 6 pairs took about 2.5 min, and the assembled shard passed verify and pool as 1 of 6 shards.
+
+### 2026-12-05 — f8f60d3, 1.5x clock (#1019) (6660 games)
+
+**Time-odds point — what 1.5x clock is worth at this TC.** Ptnml(0-2) [79, 431, 1179, 1126, 515], score 61.76%, interval [+77.19, +89.43]; 18 of 18 shards favour the longer clock. 18 shards x 185 pairs, 1 h 16 min wall-clock. Base and increment both scaled, unlike the 2026-08-05 known-sign row, which halved only the base and so is no slope point. Read log-linearly: **≈ 142 Elo per doubling, ≈ 2 Elo per 1% of time** — a prior for converting an nps gain, not a substitute for a same-clock run. **Zero time losses**: 4479 adjudicated and 2181 normal terminations
