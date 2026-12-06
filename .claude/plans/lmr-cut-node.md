@@ -26,8 +26,8 @@ those nodes apart: it has no cut-node flag. #1016 showed R is a live lever here 
   one more ply of R, before the history shift and under the existing cap (D2).
 - Add a search-profile reach counter (Validation) and pass `cut_extra` to `record_lmr_reach()`.
 - Add unit tests, an `EngineGuide.md` entry and a Changelog line.
-- Run one CI lab SPRT [0, 3], option-only against the same commit. Ship (default 1) on H1, or when
-  Elo − err > 0 at the cap. Otherwise delete the option and the flag.
+- Run one CI lab SPRT [0, 3], option-only against the same commit, if the reach probe clears. Ship
+  (default 1) on H1, or when Elo − err > 0 at the cap. Otherwise delete the option and the flag.
 
 **This change will not:**
 
@@ -47,23 +47,28 @@ first-move child an all-node. `pvs()` asserts `!(is_pv_node && cut_node)` on ent
 alternates down a null-window line. This holds for all three null-window searches of a move: the
 reduced search, the full-depth re-search and the unreduced null-window search.
 
-Rejected: the Knuth-Moore rule the search profile uses (`NodeTypeStats::expect_move_child()`). The two
-rules label about the same share of frames cut, and differ in one case only: a child at move index 1
-or more of a cut-labelled parent. Knuth-Moore calls it cut, alternation calls it all. Knuth-Moore may
-guess that case better: a cut node whose first move failed is turning into an all-node. Alternation is
-kept as the conservative side (a missed cut label costs only an unreduced ply), and the probe below
-counts the reductions where the two rules disagree, so the lab result can be read against it.
+Rejected: the Knuth-Moore rule the search profile uses (`NodeTypeStats::expect_move_child()`). Given
+the same parent label, the rules differ in one case: a child at move index 1 or more of a cut-labelled
+parent is cut under Knuth-Moore and all under alternation. The difference then propagates down the
+line, since that child's own non-PV children flip too. So alternation both adds reductions Knuth-Moore
+would skip and skips ones it would add. Knuth-Moore may guess the root case better: a cut node whose
+first move failed is turning into an all-node. Alternation is kept because it is the issue's rule and
+the one with outside use. The probe counts both directions of disagreement, so the owner can see
+whether switching rules would recover reach.
 
 ### D2: The extra ply goes on the base, before the history shift, under the cap
 
-`lmr_reduction()` gets an `int cut_extra` argument (0 or 1). It is added to the truncated base, and
-the result is capped at `lmr_cap()`. The history shift is applied afterwards, as now.
+`lmr_reduction()` gets an `int cut_extra` argument (0 or 1):
+`base = min(max(1, trunc(raw)) + cut_extra, cap)`, then the existing history shift
+`clamp(base - score / history_divisor, 1, cap)`. The floor comes before the extra, so at
+`LmrLogBase=0` a zero truncated base still gains the ply.
 
 Rejected: `min(R + 1, cap)` after the history shift. At the default `LmrHistoryDivisor` of 64, the
-shift is nearly a sign switch: a clearly positive score gives R = 1. Adding the ply after the shift
-would override that. Easing capped reductions lost 13.7 Elo (#848), so cut nodes should not lose
-the history relief either. Before the shift, a good-history quiet keeps R = 1, and the extra ply
-reaches the moves the base would already reduce.
+shift is nearly a sign switch, and adding the ply after it would override the relief a good-history
+quiet gets. Before the shift, a sufficiently positive score still reaches R = 1; a marginal one
+does not (depth 4, move index 4, score +64 gives R 1 at option 0 and 2 at option 1). #848's -13.7
+(easing reductions at improving nodes) shows capped reductions are sensitive; the effect of
+overriding history at cut nodes is unmeasured. It is the fallback if the probe shows too little reach.
 
 Rejected: going past the cap. At `LmrCapSlack=1` the cap is `depth - 1`, so a deeper R reaches
 quiescence just as R = `depth - 1` does. Past the cap there is nothing to gain.
@@ -84,14 +89,16 @@ flag. If it does not ship, the flag is deleted and nothing is left behind.
 
 ## Assumptions I cannot verify from the code
 
-- **A1: The extra ply changes enough reductions for a [0, 3] SPRT to decide.** Not verified, and the
-  domain review doubts it. Three filters stack: the frame must be cut-labelled and reach a late quiet
-  (a cut node cuts on move 0 about 96% of the time), the base must sit below the cap (at today's
-  defaults the base reaches the cap from move 4 at depth 3, move 9 at depth 4, move 17 at depth 5,
-  and never below move 32 from depth 7), and the history shift must not clamp R to 1 or the cap.
-  Settled by the probe in Validation before the lab is requested.
-- **A2: Alternation transfers to this engine.** This is taken on trust from other engines and is
-  not verified. The lab run settles it.
+- **A1: The extra ply changes enough reductions to be worth a lab run.** Not verified, and the
+  domain review doubts it. Three filters stack: the frame must be cut-labelled and reach a late quiet,
+  the base must sit below the cap (at today's defaults it reaches the cap from move index 4 at depth 3,
+  9 at depth 4, 17 at depth 5, 29 at depth 6, 48 at depth 7), and the history shift must not clamp R.
+  (In an old depth-8 profile fixture 7,412 of 7,713 move-loop fail-highs came on move 0; that does not
+  count alternation-cut frames that fail low, so it bounds nothing here.) The probe measures realised
+  reach; the ~2% cut-off is the owner's spending threshold, not a power calculation, since the
+  reach-to-Elo relation is unknown.
+- **A2: The heuristic pays with alternation labels.** Not verified; the lab run answers it. It says
+  nothing about Knuth-Moore labels, which would need their own arm.
 
 ## Invariants
 
@@ -110,22 +117,32 @@ Engine tier, `search-reviewer` on the diff.
   and a positive history score still giving R = 1. An option-reaches-`pvs()` test in the style of
   the existing divisor test: node counts differ at option 1.
 - `SearchTuningTests`: parse, range and the `option name` line.
-- `Run-Bench.ps1` nps at option 0 against main, because the extra parameter adds per-node work.
-- **Reach probe, before the lab.** A search-profile counter on the `lmr` line: reductions whose R
-  `cut_extra` raised, and reductions where alternation and the profile's Knuth-Moore label disagree.
-  `record_lmr_reach()` takes `cut_extra` too, so `capped` and `more` stay right at option 1. Run on
-  the bench positions at depth 13 at option 1. If R changes on under ~2% of reductions, the lab is
-  not requested as designed; the owner decides between placing the ply after the history shift or
-  parking the issue.
-- The lab SPRT [0, 3] (owner's call to start), option-only against the same commit.
+- `Compare-Bench.ps1` (interleaved `Run-Bench.ps1`) at option 0 against main, Release builds,
+  uncertainty recorded: the lab's same-binary arms share the threading cost, so this is the only place
+  it shows. A repeatable slowdown is carried into the ship decision.
+- **Reach probe, before the lab.** A new optional search-profile line, `info string lmrcut`, leaving
+  the `lmr` line's schema alone (`Compare-SearchProfile.ps1` anchors its five fields). It counts, over
+  LMR attempts with R(1) and R(0) evaluated on the same move, depth, score and tuning: `raised`
+  (R(1) > R(0) under alternation), and the two disagreement directions (raised under alternation but
+  not Knuth-Moore, and the reverse). Reach = `raised` / `lmr reduced`, pooled. The line is registered
+  in `Compare-SearchProfile.ps1` (absent on older builds = unknown, parser self-test covers both) and
+  in `Compare-SearchEquivalence.ps1`'s optional-key list. `record_lmr_reach()` takes `cut_extra`, so
+  at option 1 `capped` includes bases the extra pushed to the cap. Run on the bench positions at depth
+  13 at option 1. Under ~2% reach, the lab is not requested as designed; the owner chooses between
+  after-shift placement, Knuth-Moore labels, or parking.
+- The lab: `sprt=true`, `games=26568`, 18 shards, ~1–4 h (~4 h at the cap), 18 of 20 slots,
+  candidate option `LmrCutNodeExtra=1`, reference pinned to the same SHA at option 0. Ship on H1, or
+  Elo − err > 0 at the cap. Owner's call to start.
 
 ## Cost
 
-- **Size:** 50–200 lines, mostly tests. About 12 `pvs()` call sites, `AIPerplex.{h,cpp}`,
-  `AIPerplexRoot.cpp`, `SearchTuning.def`, `SearchTestFixture.h`, two test files, and docs.
+- **Size:** 50–200 lines, mostly tests. 13 `pvs()` call expressions plus four direct fixture calls,
+  `AIPerplex.{h,cpp}`, `AIPerplexRoot.cpp`, `SearchTuning.def`, `SearchTelemetry.h` (the `lmrcut`
+  line), `SearchTestFixture.h`, two test files, `Compare-SearchProfile.ps1` and
+  `Compare-SearchEquivalence.ps1`, and docs.
 - **Blast radius:** Engine tier. Every `pvs()` caller changes signature.
 - **Review:** search-reviewer on the doc and on the diff.
-- **Lab:** one run, about 3 h, 18/20 slots. Needs owner approval.
+- **Lab:** one SPRT, up to ~4 h, 18/20 slots. Needs owner approval, and only after the probe clears.
 
 ## Harvest
 
