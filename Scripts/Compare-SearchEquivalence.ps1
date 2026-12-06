@@ -22,7 +22,7 @@
     difference:
       - 'treenodes', the node split. A build predating it emits none,
         the normal case for an old baseline.
-      - 'ordering', 'lmr', 'lmrhistory', 'nodetypes', 'nullmove', 'pruning',
+      - 'ordering', 'lmr', 'lmrhistory', 'lmrcut', 'nodetypes', 'nullmove', 'pruning',
         'qsearch' and 'correction', the STRAT_SEARCH_PROFILE lines. A profile build then
         compares against a default build of the same commit, which proves node
         identity only; the tests pin those lines' wording.
@@ -232,7 +232,7 @@ function ConvertTo-ComparableLines {
 }
 
 # 'info string' keys compared only when both builds emit them; see the help above.
-$OptionalInfoKeys = @('treenodes', 'ordering', 'lmr', 'lmrhistory', 'nodetypes', 'nullmove', 'pruning', 'qsearch', 'correction')
+$OptionalInfoKeys = @('treenodes', 'ordering', 'lmr', 'lmrhistory', 'lmrcut', 'nodetypes', 'nullmove', 'pruning', 'qsearch', 'correction')
 
 # The 'info string' keys a STRAT_SEARCH_PROFILE build adds: the first word of every sink() line in a
 # SearchTelemetry.h struct compiled under kSearchProfileCompiled, whether the line starts as a literal

@@ -55,6 +55,9 @@ TUNING_FIELD(int,     lmr_log_divisor,     150, 0,                              
 // Raises lmr_reduction()'s cap from depth - 2 to depth - 2 + slack. At 1, the default, a capped quiet's
 // reduced search lands at depth 0, i.e. in quiescence.
 TUNING_FIELD(int,     lmr_cap_slack,       1,   0,                                  1,                               true, "LmrCapSlack",       true)
+// At 1, a reduced quiet at an expected cut node (pvs()'s cut_node) gets one more ply of R, before the
+// history shift and under the cap (see lmr_reduction()). 0, the default, adds no ply.
+TUNING_FIELD(int,     lmr_cut_node_extra,  0,   0,                                  1,                               true, "LmrCutNodeExtra",   true)
 
 TUNING_FLAG(null_move_enabled,   true, false, true,                            true, nullptr, true)
 // The base R of null_move_reduction(). At most MAX_PLY so the depth term cannot overflow it: any

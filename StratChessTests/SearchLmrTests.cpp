@@ -1,7 +1,7 @@
 // SearchLmrTests.cpp — the late move reduction, its sqrt and log bases and its history adjustment.
 //
 // lmr_reduction() is pure, so the bounds and the placement of the adjustment are asserted on it
-// directly; two search cases prove pvs() actually feeds it a nonzero history or log divisor.
+// directly; the search cases prove pvs() actually feeds it each option.
 
 #include <catch2/catch_test_macros.hpp>
 #include "SearchTestFixture.h"
@@ -27,7 +27,7 @@ TEST_CASE("LMR: divisor 0 is the base formula, whatever the score", "[search][lm
 	for (int depth = 1; depth <= MAX_PLY; ++depth)
 		for (int move = 1; move <= 64; ++move)
 			for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax, kKillerScore})
-				REQUIRE(lmr_reduction(depth, move, score, 0, 0, 0, 0) == base_reduction(depth, move));
+				REQUIRE(lmr_reduction(depth, move, score, 0, 0, 0, 0, 0) == base_reduction(depth, move));
 }
 
 TEST_CASE("LMR: the adjustment never leaves [1, depth - 2]", "[search][lmr]")
@@ -36,7 +36,7 @@ TEST_CASE("LMR: the adjustment never leaves [1, depth - 2]", "[search][lmr]")
 		for (int move = 1; move <= 64; ++move)
 			for (const int divisor : {1, 64, 4096, 8192, 16384, 1'000'000})
 				for (const int score : {-kOrdinaryMax, -1, 0, 1, kOrdinaryMax, kKillerScore}) {
-					const int r = lmr_reduction(depth, move, score, divisor, 0, 0, 0);
+					const int r = lmr_reduction(depth, move, score, divisor, 0, 0, 0, 0);
 					REQUIRE(r >= 1);
 					REQUIRE(depth - 1 - r >= 1);
 				}
@@ -46,7 +46,7 @@ TEST_CASE("LMR: below depth 3 R is always 1", "[search][lmr]")
 {
 	for (const int depth : {1, 2})
 		for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax})
-			CHECK(lmr_reduction(depth, 10, score, 1, 0, 0, 0) == 1);
+			CHECK(lmr_reduction(depth, 10, score, 1, 0, 0, 0, 0) == 1);
 }
 
 TEST_CASE("LMR: a positive score reduces less even where the base sits on the cap", "[search][lmr]")
@@ -54,50 +54,50 @@ TEST_CASE("LMR: a positive score reduces less even where the base sits on the ca
 	// d = 6, m = 20: the raw product is 9.7 against a cap of 4. An adjustment applied before the
 	// cap would leave R at 4.
 	REQUIRE(base_reduction(6, 20) == 4);
-	CHECK(lmr_reduction(6, 20, 8192, 8192, 0, 0, 0) == 3);
-	CHECK(lmr_reduction(6, 20, 2 * 8192, 8192, 0, 0, 0) == 2);
+	CHECK(lmr_reduction(6, 20, 8192, 8192, 0, 0, 0, 0) == 3);
+	CHECK(lmr_reduction(6, 20, 2 * 8192, 8192, 0, 0, 0, 0) == 2);
 }
 
 TEST_CASE("LMR: a negative score reduces more only up to the cap", "[search][lmr]")
 {
 	// d = 10, m = 3: base 4, cap 8.
 	REQUIRE(base_reduction(10, 3) == 4);
-	CHECK(lmr_reduction(10, 3, -8192, 8192, 0, 0, 0) == 5);
-	CHECK(lmr_reduction(10, 3, -kOrdinaryMax, 4096, 0, 0, 0) == 8);
+	CHECK(lmr_reduction(10, 3, -8192, 8192, 0, 0, 0, 0) == 5);
+	CHECK(lmr_reduction(10, 3, -kOrdinaryMax, 4096, 0, 0, 0, 0) == 8);
 	// Already at the cap: nothing further.
-	CHECK(lmr_reduction(6, 20, -kOrdinaryMax, 4096, 0, 0, 0) == 4);
+	CHECK(lmr_reduction(6, 20, -kOrdinaryMax, 4096, 0, 0, 0, 0) == 4);
 }
 
 TEST_CASE("LMR: the quotient truncates toward zero in both directions", "[search][lmr]")
 {
 	// d = 10, m = 3: base 4.
 	constexpr int d = 8192;
-	CHECK(lmr_reduction(10, 3, d - 1, d, 0, 0, 0) == 4);
-	CHECK(lmr_reduction(10, 3, d, d, 0, 0, 0) == 3);
-	CHECK(lmr_reduction(10, 3, -(d - 1), d, 0, 0, 0) == 4);
-	CHECK(lmr_reduction(10, 3, -d, d, 0, 0, 0) == 5);
+	CHECK(lmr_reduction(10, 3, d - 1, d, 0, 0, 0, 0) == 4);
+	CHECK(lmr_reduction(10, 3, d, d, 0, 0, 0, 0) == 3);
+	CHECK(lmr_reduction(10, 3, -(d - 1), d, 0, 0, 0, 0) == 4);
+	CHECK(lmr_reduction(10, 3, -d, d, 0, 0, 0, 0) == 5);
 	// Divisor 1 shifts by the whole score, within the bounds.
-	CHECK(lmr_reduction(10, 3, 2, 1, 0, 0, 0) == 2);
-	CHECK(lmr_reduction(10, 3, -3, 1, 0, 0, 0) == 7);
+	CHECK(lmr_reduction(10, 3, 2, 1, 0, 0, 0, 0) == 2);
+	CHECK(lmr_reduction(10, 3, -3, 1, 0, 0, 0, 0) == 7);
 }
 
 TEST_CASE("LMR: a small divisor acts almost as a sign switch", "[search][lmr]")
 {
 	// d = 10, m = 20: base 8 at the cap. At divisor 64 a score of 64 * (cap - 1) is already R = 1.
 	REQUIRE(base_reduction(10, 20) == 8);
-	CHECK(lmr_reduction(10, 20, 63, 64, 0, 0, 0) == 8);
-	CHECK(lmr_reduction(10, 20, 64, 64, 0, 0, 0) == 7);
-	CHECK(lmr_reduction(10, 20, 7 * 64, 64, 0, 0, 0) == 1);
-	CHECK(lmr_reduction(10, 20, kOrdinaryMax, 64, 0, 0, 0) == 1);
+	CHECK(lmr_reduction(10, 20, 63, 64, 0, 0, 0, 0) == 8);
+	CHECK(lmr_reduction(10, 20, 64, 64, 0, 0, 0, 0) == 7);
+	CHECK(lmr_reduction(10, 20, 7 * 64, 64, 0, 0, 0, 0) == 1);
+	CHECK(lmr_reduction(10, 20, kOrdinaryMax, 64, 0, 0, 0, 0) == 1);
 }
 
 TEST_CASE("LMR: a displaced killer's score reduces it least at small divisors", "[search][lmr]")
 {
 	for (const int divisor : kSmallDivisors)
 		for (int depth = 3; depth <= 40; ++depth)
-			REQUIRE(lmr_reduction(depth, 20, kKillerScore, divisor, 0, 0, 0) == 1);
+			REQUIRE(lmr_reduction(depth, 20, kKillerScore, divisor, 0, 0, 0, 0) == 1);
 	// At the largest divisor the quotient is 0 and the base stands.
-	CHECK(lmr_reduction(6, 3, kKillerScore, 1'000'000, 0, 0, 0) == base_reduction(6, 3));
+	CHECK(lmr_reduction(6, 3, kKillerScore, 1'000'000, 0, 0, 0, 0) == base_reduction(6, 3));
 }
 
 TEST_CASE("LMR: log divisor 0 is the sqrt reduction, whatever the log base", "[search][lmr]")
@@ -107,8 +107,8 @@ TEST_CASE("LMR: log divisor 0 is the sqrt reduction, whatever the log base", "[s
 			for (const int log_base : {75, 1000})
 				for (const int divisor : {0, 64, 8192})
 					for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax, kKillerScore})
-						REQUIRE(lmr_reduction(depth, move, score, divisor, log_base, 0, 0) ==
-						        lmr_reduction(depth, move, score, divisor, 0, 0, 0));
+						REQUIRE(lmr_reduction(depth, move, score, divisor, log_base, 0, 0, 0) ==
+						        lmr_reduction(depth, move, score, divisor, 0, 0, 0, 0));
 }
 
 TEST_CASE("LMR: the screened log bases stay inside [1, depth - 2]", "[search][lmr]")
@@ -119,7 +119,7 @@ TEST_CASE("LMR: the screened log bases stay inside [1, depth - 2]", "[search][lm
 			for (int move = 1; move <= static_cast<int>(MoveList::MAX_MOVES); ++move)
 				for (const int divisor : {0, 64})
 					for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax, kKillerScore}) {
-						const int r = lmr_reduction(depth, move, score, divisor, log_base, log_divisor, 0);
+						const int r = lmr_reduction(depth, move, score, divisor, log_base, log_divisor, 0, 0);
 						REQUIRE(r >= 1);
 						REQUIRE(depth - 1 - r >= 1);
 					}
@@ -128,15 +128,15 @@ TEST_CASE("LMR: the screened log bases stay inside [1, depth - 2]", "[search][lm
 TEST_CASE("LMR: log base 0.75 / 2.25 reduces less than the cap at depth 10 and 4", "[search][lmr]")
 {
 	// d = 10, m = 5/10/20/40: R = 2/3/3/4, so the reduced child searches at 7/6/6/5.
-	const auto child_depth = [](int move) { return 10 - 1 - lmr_reduction(10, move, 0, 0, 75, 225, 0); };
+	const auto child_depth = [](int move) { return 10 - 1 - lmr_reduction(10, move, 0, 0, 75, 225, 0, 0); };
 	CHECK(child_depth(5) == 7);
 	CHECK(child_depth(10) == 6);
 	CHECK(child_depth(20) == 6);
 	CHECK(child_depth(40) == 5);
 	// Depth 4 is not always capped: m = 3 gives 0.75 + 1.52 / 2.25 = 1.43, so R = 1 against the
 	// sqrt base's capped 2.
-	CHECK(lmr_reduction(4, 3, 0, 0, 75, 225, 0) == 1);
-	CHECK(lmr_reduction(4, 3, 0, 0, 0, 0, 0) == 2);
+	CHECK(lmr_reduction(4, 3, 0, 0, 75, 225, 0, 0) == 1);
+	CHECK(lmr_reduction(4, 3, 0, 0, 0, 0, 0, 0) == 2);
 }
 
 TEST_CASE("LMR: cap slack 1 lets a capped quiet's reduced search reach quiescence", "[search][lmr]")
@@ -145,16 +145,16 @@ TEST_CASE("LMR: cap slack 1 lets a capped quiet's reduced search reach quiescenc
 	// slack 0, depth - 1 at slack 1, whose reduced child depth - 1 - R is 0.
 	for (const int log_divisor : {0, 150})
 		for (const int depth : {3, 4}) {
-			CHECK(lmr_reduction(depth, 20, 0, 0, 100, log_divisor, 0) == depth - 2);
-			CHECK(lmr_reduction(depth, 20, 0, 0, 100, log_divisor, 1) == depth - 1);
+			CHECK(lmr_reduction(depth, 20, 0, 0, 100, log_divisor, 0, 0) == depth - 2);
+			CHECK(lmr_reduction(depth, 20, 0, 0, 100, log_divisor, 1, 0) == depth - 1);
 		}
 	// The history adjustment clamps to the same raised cap.
-	CHECK(lmr_reduction(4, 20, -kOrdinaryMax, 64, 100, 150, 1) == 3);
-	CHECK(lmr_reduction(4, 20, kOrdinaryMax, 64, 100, 150, 1) == 1);
+	CHECK(lmr_reduction(4, 20, -kOrdinaryMax, 64, 100, 150, 1, 0) == 3);
+	CHECK(lmr_reduction(4, 20, kOrdinaryMax, 64, 100, 150, 1, 0) == 1);
 	// Slack moves only the cap: an uncapped base is unchanged. d = 10, m = 3: 1 + ln 10 * ln 3 / 1.5
 	// = 2.69, so R = 2 either way.
-	CHECK(lmr_reduction(10, 3, 0, 0, 100, 150, 0) == 2);
-	CHECK(lmr_reduction(10, 3, 0, 0, 100, 150, 1) == 2);
+	CHECK(lmr_reduction(10, 3, 0, 0, 100, 150, 0, 0) == 2);
+	CHECK(lmr_reduction(10, 3, 0, 0, 100, 150, 1, 0) == 2);
 }
 
 TEST_CASE("LMR: at cap slack 1 the reduced child never goes below depth 0", "[search][lmr]")
@@ -163,7 +163,7 @@ TEST_CASE("LMR: at cap slack 1 the reduced child never goes below depth 0", "[se
 		for (int depth = 3; depth < MAX_PLY; ++depth)
 			for (int move = 1; move <= static_cast<int>(MoveList::MAX_MOVES); ++move)
 				for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax, kKillerScore}) {
-					const int r = lmr_reduction(depth, move, score, 64, 100, log_divisor, 1);
+					const int r = lmr_reduction(depth, move, score, 64, 100, log_divisor, 1, 0);
 					REQUIRE(r >= 1);
 					REQUIRE(depth - 1 - r >= 0);
 				}
@@ -205,6 +205,58 @@ TEST_CASE("LMR: a nonzero divisor reaches the search", "[search][lmr][nodes]")
 
 	AIPerlexTestFixture on(fen);
 	on.set_lmr_history_divisor(256);
+	on.get_move_at_threads(1, 8);
+
+	CHECK(on.mainnodes() != off.mainnodes());
+}
+
+TEST_CASE("LMR: the cut-node ply goes on the floored base, under the cap", "[search][lmr]")
+{
+	// d = 6, m = 3: 1 + ln 6 * ln 3 / 1.5 = 2.31, base 2 under a cap of 5; the ply makes it 3.
+	CHECK(lmr_reduction(6, 3, 0, 0, 100, 150, 1, 0) == 2);
+	CHECK(lmr_reduction(6, 3, 0, 0, 100, 150, 1, 1) == 3);
+	// d = 4, m = 20: the base already sits on the cap of 3, so the ply has no room.
+	CHECK(lmr_reduction(4, 20, 0, 0, 100, 150, 1, 0) == 3);
+	CHECK(lmr_reduction(4, 20, 0, 0, 100, 150, 1, 1) == 3);
+	// Log base 0, m = 1: ln 1 = 0 truncates to 0, floored to 1 before the ply adds to it.
+	CHECK(lmr_reduction(5, 1, 0, 0, 0, 150, 1, 0) == 1);
+	CHECK(lmr_reduction(5, 1, 0, 0, 0, 150, 1, 1) == 2);
+}
+
+TEST_CASE("LMR: the cut-node ply comes before the history shift", "[search][lmr]")
+{
+	// d = 4, m = 4: 1 + ln 4 * ln 4 / 1.5 = 2.28, base 2. A marginal +64 shifts one ply off either base.
+	CHECK(lmr_reduction(4, 4, 64, 64, 100, 150, 1, 0) == 1);
+	CHECK(lmr_reduction(4, 4, 64, 64, 100, 150, 1, 1) == 2);
+	// A clearly positive score still reaches R = 1, which a ply added after the shift would override.
+	CHECK(lmr_reduction(4, 4, kOrdinaryMax, 64, 100, 150, 1, 1) == 1);
+	CHECK(lmr_reduction(10, 20, kOrdinaryMax, 64, 100, 150, 1, 1) == 1);
+}
+
+TEST_CASE("LMR: the cut-node ply raises R by at most one, inside [1, cap]", "[search][lmr]")
+{
+	for (const int log_divisor : {0, 150})
+		for (const int slack : {0, 1})
+			for (int depth = 1; depth < MAX_PLY; ++depth)
+				for (int move = 1; move <= static_cast<int>(MoveList::MAX_MOVES); ++move)
+					for (const int score : {-kOrdinaryMax, -64, 0, 64, kOrdinaryMax, kKillerScore}) {
+						const int r0 = lmr_reduction(depth, move, score, 64, 100, log_divisor, slack, 0);
+						const int r1 = lmr_reduction(depth, move, score, 64, 100, log_divisor, slack, 1);
+						REQUIRE(r1 >= r0);
+						REQUIRE(r1 <= r0 + 1);
+						REQUIRE(r1 >= 1);
+						REQUIRE(r1 <= lmr_cap(depth, slack));
+					}
+}
+
+TEST_CASE("LMR: the cut-node option reaches the search", "[search][lmr][nodes]")
+{
+	constexpr const char* fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4";
+	AIPerlexTestFixture off(fen);
+	off.get_move_at_threads(1, 8);
+
+	AIPerlexTestFixture on(fen);
+	on.set_lmr_cut_node_extra(1);
 	on.get_move_at_threads(1, 8);
 
 	CHECK(on.mainnodes() != off.mainnodes());
