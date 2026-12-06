@@ -132,8 +132,8 @@ and JSON/UCI names. JSON and UCI expose different subsets. See
 rejected updates, and [configuration ownership](Architecture.md#configuration-and-input-boundaries)
 to locate the responsible modules.
 
-`LmrCapSlack` (spin, default 0, 0..1) raises the LMR cap from `depth - 2` to `depth - 1`, so a
-late quiet whose reduction sits at the cap is searched in quiescence.
+`LmrCapSlack` (spin, default 1, 0..1) raises the LMR cap from `depth - 2` to `depth - 1`, so a
+late quiet whose reduction sits at the cap is searched in quiescence; 0 restores the `depth - 2` cap.
 
 ## Use the search service from C++
 

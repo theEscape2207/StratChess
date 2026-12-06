@@ -23,6 +23,17 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-06: LMR cap slack on by default (#1016, slice 2)
+
+### Changed
+
+- `LmrCapSlack` defaults to 1: the LMR cap is now `depth - 1`, so a late quiet whose reduction sits at
+  the cap is searched in quiescence. 0 restores the old `depth - 2` cap.
+
+### Results
+
+- Lab (GCC) +3.19 ±2.63 (ci-per-change).
+
 ## 2026-12-06: LMR cap slack option (#1016, slice 1)
 
 ### Added
