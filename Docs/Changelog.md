@@ -23,6 +23,14 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-06: Lab report leads with the Elo figure
+
+### Changed
+
+- The strength lab's report, posted as a PR comment and to the job summary, now puts the pooled
+  Elo ± error and its interval (with arms, the cross-arm table) directly under the heading, ahead of
+  the setup and option tables. The full pool still follows at the end.
+
 ## 2026-12-06: LMR extra ply at expected cut nodes (#1059)
 
 ### Added

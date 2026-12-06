@@ -652,6 +652,10 @@ def self_test():
             assert '**Pooled:' in pooled.read_text() and '0.00 Elo**' in pooled.read_text()
             assert 'Shards favouring the candidate by score:' in pooled.read_text()
             assert ('### Arms' in pooled.read_text()) == bool(arms), 'cross-arm summary missing or spurious'
+            lead = report.split('\n')[2:5]
+            assert (lead[0] == '### Arms' if arms else
+                    lead[0].startswith('**Pooled:') and lead[2].startswith('Interval (Elo +/- error): ')), \
+                f'the figure does not lead the report: {lead}'
             print(f'PASS: actual verify/pool workflow blocks, {"multi" if arms else "single"} arm')
             pooled.unlink()
             (root / 'shards/strength-1-shard-1/match.log').write_text('Ptnml(0-2): [0, 0, 1, 0, 0]\n')

@@ -824,6 +824,16 @@ jobs:
           {
             if [ "$POOL_RESULT" = "success" ]; then
               echo "$HEADING"
+              echo
+              # The figure goes first: a reader of the comment's email should not
+              # scroll past the setup to find it. The full pool still follows below.
+              if [ -n "$CANDIDATE_ARMS" ]; then
+                sed -n '/^### Arms$/,/^### Arm /{/^### Arm /!p;}' /tmp/pooled.md
+              else
+                grep -m1 '^\*\*Pooled:' /tmp/pooled.md
+                echo
+                sed -n 's/^- \(Interval .*\)$/\1/p' /tmp/pooled.md
+              fi
             else
               echo "## Strength lab — DISCARDED"
             fi
