@@ -355,6 +355,7 @@ it is #156's territory, not the schedule's.
 
 **`strength.yml`** is the CI strength lab: `workflow_dispatch` only, candidate against a reference
 ref with both sides built from source by the same GCC. It reports pooled Elo to the job summary and
+the branch's PR, the figure in the heading (with arms, the cross-arm table right under it), and
 uploads every shard's PGN; it gates nothing and is triggered by nobody automatically.
 
 Dispatch-only is not a stepping stone to be skipped past. A measurement harness that is wrong is

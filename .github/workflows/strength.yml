@@ -823,7 +823,19 @@ jobs:
         run: |
           {
             if [ "$POOL_RESULT" = "success" ]; then
-              echo "$HEADING"
+              # The figure goes first, in the heading where one arm gives one figure:
+              # the comment's email preview shows it without scrolling past the setup.
+              # The full pool still follows below.
+              figure=$(sed -n 's/^\*\*Pooled: \(.* Elo\)\*\*.*$/\1/p' /tmp/pooled.md)
+              if [ -z "$CANDIDATE_ARMS" ] && [ -n "$figure" ]; then
+                echo "$HEADING: $figure"
+                echo
+                sed -n 's/^- \(Interval .*\)$/\1/p' /tmp/pooled.md
+              else
+                echo "$HEADING"
+                echo
+                sed -n '/^### Arms$/,/^### Arm /{/^### Arm /!p;}' /tmp/pooled.md
+              fi
             else
               echo "## Strength lab — DISCARDED"
             fi

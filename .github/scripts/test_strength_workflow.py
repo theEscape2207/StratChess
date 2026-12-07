@@ -30,6 +30,9 @@ sys.path.insert(0, str(repo / '.github/scripts'))
 import sprt  # noqa: E402
 bash = 'C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else shutil.which('bash')
 
+# One arm's figure in the heading, its interval on the line after: what an email preview shows.
+FIGURE_LEAD = r': [+-]\d+\.\d+ \+/- \d+\.\d+ Elo\n\nInterval \(Elo \+/- error\): '
+
 def blocks(text):
     result = {}
     sections = re.split(r'(?m)^      - name: ', text)[1:]
@@ -463,7 +466,7 @@ def waved_batch(base, base_env):
         return steps, (root / 'outputs/report.md').read_text(encoding='utf-8')
 
     steps, report = aggregate(*waves)
-    assert report.startswith('## Strength lab (calibration) — does not pass at the cap\n'), report
+    assert re.match(r'## Strength lab \(calibration\) — does not pass at the cap' + FIGURE_LEAD, report), report
     assert '| Games | 16 of 16 planned = 2 shards × 4 of 4 waves, undecided at the cap |' in report
     assert '| Replayed | wave 2: shard 1, 1 slice (runner lost) |' in report and '**Pooled:' in report
     assert 'cap 16 games' in report and len(re.findall(r'(?m)^\| [1-4] \| ', report)) == 4, report
@@ -484,7 +487,7 @@ def waved_batch(base, base_env):
         steps, report = aggregate(*waves[:k - 1], (waves[k - 1][0], {**waves[k - 1][1], 'decision': decision}))
         for name in unplayed:
             shutil.move(root / f'later/{name}', root / f'slices/{name}')
-        assert report.startswith(f'## Strength lab (calibration) — {heading}\n'), report
+        assert re.match(re.escape(f'## Strength lab (calibration) — {heading}') + FIGURE_LEAD, report), report
         assert f'| Games | {4 * k} of 16 planned = 2 shards × {k} of 4 waves, stopped by SPRT {decision} |' in report
         assert len(re.findall(r'(?m)^\| [1-4] \| ', report)) == k and f'Pooled Ptnml(0-2): {pooled}' in report
         assert ('| Replayed | wave 2: shard 1, 1 slice (runner lost) |' in report) == (k >= 2), report
@@ -647,11 +650,13 @@ def self_test():
             pooled = root / 'outputs/pooled.md'
             run(root, 'Report', {**env, 'POOL_RESULT': 'success'})
             report = (root / 'outputs/report.md').read_text(encoding='utf-8')
-            assert report.startswith('## Strength lab\n') and '| Replayed |' not in report and '**Pooled:' in report, \
-                'a fixed run without a repair keeps the plain heading and no Replayed row'
+            assert report.startswith('## Strength lab' + ('\n' if arms else ': ')) and '| Replayed |' not in report \
+                and '**Pooled:' in report, 'a fixed run without a repair keeps the plain heading and no Replayed row'
             assert '**Pooled:' in pooled.read_text() and '0.00 Elo**' in pooled.read_text()
             assert 'Shards favouring the candidate by score:' in pooled.read_text()
             assert ('### Arms' in pooled.read_text()) == bool(arms), 'cross-arm summary missing or spurious'
+            assert (report.split('\n')[2] == '### Arms' if arms else re.match(r'## Strength lab' + FIGURE_LEAD, report)), \
+                f'the figure does not lead the report: {report[:300]}'
             print(f'PASS: actual verify/pool workflow blocks, {"multi" if arms else "single"} arm')
             pooled.unlink()
             (root / 'shards/strength-1-shard-1/match.log').write_text('Ptnml(0-2): [0, 0, 1, 0, 0]\n')
