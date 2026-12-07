@@ -962,7 +962,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// below alpha -- a draw, or a transposition hit whose stored value lies past the child's bound. At
 	// depth 2 a child that refutes by searching hands back our quiescence value after its reply, usually
 	// below the floor, so binding is the common case there; it only ever raises the value. A frame that
-	// also has an LMP or quiet-SEE skip is raised further, to alpha, by the floor below.
+	// also has an LMP, quiet-SEE, capture-SEE or history skip is raised further, to alpha, by the floor below.
 	// Still <= alpha, so the bound stays UPPER. Like null move's stored bound it comes from a
 	// selective search and is not reproducible: a skipped move may later be a killer and searched.
 	if (frontier_skipped) {
