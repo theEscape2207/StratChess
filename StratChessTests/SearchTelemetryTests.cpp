@@ -131,6 +131,7 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	fired.lmp.skips = 6;
 	fired.quiet_see.skips = 8;
 	fired.capture_see.skips = 10;
+	fired.history_pruning.skips = 11;
 	fired.aspiration = {.iterations = 1, .fail_lows = 2, .fail_highs = 3, .full_windows = 4, .fail_nodes = 5};
 	fired.tt = {.main_probes = 1,
 	            .main_hits = 2,
@@ -179,7 +180,7 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	CHECK(payloads_of(fired) ==
 	      std::vector<std::string>{
 	          "singular eligible 1 verified 2 extended 3 verifynodes 4", "singular multicut 9", "frontier skips 5",
-	          "lmp skips 6", "quietsee skips 8", "capturesee skips 10", fired_tt,
+	          "lmp skips 6", "quietsee skips 8", "capturesee skips 10", "histprune skips 11", fired_tt,
 	          "aspiration iterations 1 faillow 2 failhigh 3 fullwindow 4 failnodes 5", fired_ordering,
 	          "lmr reduced 1 reducednodes 2 researched 3 confirmed 4 researchnodes 5",
 	          "lmrhistory capped 6 less 7 more 8 killer 9", "lmrcut raised 10 altonly 11 kmonly 12", fired_nodetypes,
@@ -208,6 +209,10 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	SearchTelemetry capture_see_only;
 	capture_see_only.capture_see.skips = 10;
 	CHECK(payloads_of(capture_see_only) == std::vector<std::string>{"capturesee skips 10", zero_tt});
+
+	SearchTelemetry history_only;
+	history_only.history_pruning.skips = 11;
+	CHECK(payloads_of(history_only) == std::vector<std::string>{"histprune skips 11", zero_tt});
 
 	// Singular prints on eligibility, even with no verification run.
 	SearchTelemetry singular_eligible_only;

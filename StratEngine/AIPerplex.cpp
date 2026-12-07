@@ -628,6 +628,12 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	    capture_see_pruning_eligible(td.board, depth, alpha, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
 	bool capture_see_skipped = false;
 
+	// History pruning: a shallow non-PV quiet whose history says it rarely works is skipped. Off at the
+	// default HistoryPruningMaxDepth=0, where no frame is eligible and every move-level term below is false.
+	const bool history_node =
+	    history_pruning_eligible(depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
+	bool history_skipped = false;
+
 	// Search profile: a late cut's cost is the nodes spent since the loop began up to the cutting
 	// move, minus the late-cut nodes already counted by nodes nested in that span.
 	const int64_t profile_loop_nodes = td.nodes_searched + td.qnodes_searched;
@@ -700,17 +706,31 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		                           !MoveHelper::IsPromote(move) && move != td.killers[ply][0] &&
 		                           move != td.killers[ply][1] && move != hash_move;
 
+		// The pre-move half of the history-pruning guards. The score is the ordering score LMR reads; a
+		// hash move scores far above any quiet, so the score test excludes it. A killer is compared live:
+		// unstaged quiets are scored before singular verification, which can store a new killer at this
+		// ply, so a killer may carry a stale negative score; the compares follow the score test, so a
+		// non-candidate never pays for them. zugzwang_safe stands in for the late index or eval margin
+		// LMP and frontier have and this guard lacks: from index 1 with no eval term, a K+P ending could
+		// lose every move but the first. While every searched move is mated, the rescue is often a move
+		// history never rewarded. Castling is excluded, as in the probe that measured this set.
+		const bool history_candidate = history_node && !frontier_candidate && !lmp_candidate &&
+		                               legal_moves_searched >= 1 && best_value > -GameValues::Mate_Threshold &&
+		                               ThreadData::is_quiet(move) && !MoveHelper::IsCastle(move) &&
+		                               scored_idx[si].first < -tuning_.history_pruning_threshold &&
+		                               move != td.killers[ply][0] && move != td.killers[ply][1];
+
 		// The pre-move half of the quiet-SEE guards; SEE needs the unmade board and is the costliest term,
 		// so it runs last. The hash move sorts first, so its exemption is defence in depth behind the
-		// legal count. A frontier or late-move candidate skips under the same post-move gates, so its SEE
-		// call would be wasted. While every searched move has returned a mated score the only rescue is often
+		// legal count. A frontier, late-move or history candidate skips under the same post-move gates, so
+		// its SEE call would be wasted; that precedence moves skip counts between pruners, never the tree. While every searched move has returned a mated score the only rescue is often
 		// a sacrificial block, which is exactly what SEE calls losing. best_value starts below that bound, so
 		// that term alone also keeps the first legal move; the legal count states the rule outright.
 		const bool quiet_see_candidate =
-		    quiet_see_node && !frontier_candidate && !lmp_candidate && legal_moves_searched >= 1 &&
-		    best_value > -GameValues::Mate_Threshold && ThreadData::is_quiet(move) && !MoveHelper::IsCastle(move) &&
-		    move != td.killers[ply][0] && move != td.killers[ply][1] && move != hash_move &&
-		    !See::see_ge(td.board, move, -tuning_.quiet_see_pruning_margin * depth * depth);
+		    quiet_see_node && !frontier_candidate && !lmp_candidate && !history_candidate &&
+		    legal_moves_searched >= 1 && best_value > -GameValues::Mate_Threshold && ThreadData::is_quiet(move) &&
+		    !MoveHelper::IsCastle(move) && move != td.killers[ply][0] && move != td.killers[ply][1] &&
+		    move != hash_move && !See::see_ge(td.board, move, -tuning_.quiet_see_pruning_margin * depth * depth);
 
 		// The pre-move half of the capture-SEE guards; the other guards all exclude captures. A capture landing
 		// where the opponent's last move did is kept: such recaptures beat alpha far more often than other
@@ -751,6 +771,16 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				td.board.UndoMove(move);
 				td.telemetry.lmp.skips++;
 				lmp_skipped = true;
+				continue;
+			}
+
+			// The post-move half, the same as every quiet pruner's. A skipped move takes no malus: its
+			// searched bit stays clear, so nothing in this frame updates its history. A malus would
+			// compound the evidence that caused the skip, with nothing searched to justify it.
+			if (history_candidate && !td.check_draws(ply + 1) && !td.board.InCheck()) {
+				td.board.UndoMove(move);
+				td.telemetry.history_pruning.skips++;
+				history_skipped = true;
 				continue;
 			}
 
@@ -959,7 +989,14 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// A capture SEE skip claims alpha for the same reason and on the same terms: its linear threshold keeps
 	// the depth-monotonic argument, and the bound is reused, without a matching skip, by a visit where the
 	// capture is a recapture or the hash move, and by quiescence.
-	if (quiet_see_skipped || capture_see_skipped ||
+	//
+	// A history skip claims alpha and stores the same way, with no monotonic argument: history is not a
+	// function of the position. The selective entry is reused where the move would no longer be skipped --
+	// after its history changed or it became a killer, by a transposition whose continuation rows score
+	// it differently, by another thread's tables, and by quiescence. It skips far more often than quiet
+	// SEE, so far more shallow fail-lows rest on unsearched moves, and correction history learns from the
+	// raised value; the lab prices that exposure.
+	if (quiet_see_skipped || capture_see_skipped || history_skipped ||
 	    (lmp_skipped && (depth == kLateMovePruningDepth3 ||
 	                     (depth == kLateMovePruningDepth && tuning_.late_move_pruning_depth2_store_upper))))
 		best_value = std::max(best_value, original_alpha);
@@ -1618,6 +1655,25 @@ bool AIPerplex::capture_see_pruning_eligible(const Board& board, int depth, int 
 	// Quiescence's gate, for its reason: SEE discards the sacrifices whose value is an endgame-scale change.
 	// zugzwang_safe already excludes most such nodes, so this is insurance; last, as the one popcount here.
 	return enough_men_for_see_pruning(board);
+}
+
+// SearchTuning.def writes HistoryPruningThreshold's maximum as a literal: the lowest quiet ordering score,
+// where the threshold stops skipping anything.
+static_assert(3 * ThreadData::HISTORY_MAX == 49152, "HistoryPruningThreshold's maximum must track HISTORY_MAX");
+
+bool AIPerplex::history_pruning_eligible(int depth, int alpha, int beta, bool is_pv_node, bool in_check,
+                                         bool is_exclusion_frame, bool zugzwang_safe) const
+{
+	// HistoryPruningMaxDepth=0 is off: no depth of a pvs() frame is at or below it.
+	if (depth < 1 || depth > tuning_.history_pruning_max_depth)
+		return false;
+	// A verification search's fail-low grants a singular extension, so it must come from a search.
+	if (is_exclusion_frame || is_pv_node || in_check)
+		return false;
+	// No late index or eval margin backs this guard, so a sparse ending could lose every move but the first.
+	if (!zugzwang_safe)
+		return false;
+	return std::abs(alpha) < GameValues::Mate_Threshold && std::abs(beta) < GameValues::Mate_Threshold;
 }
 
 // No hash move also covers a MAIN entry stored without one, such as a fail-low, and a quiescence
