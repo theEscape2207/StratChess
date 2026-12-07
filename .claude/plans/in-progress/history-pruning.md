@@ -291,12 +291,13 @@ Engine tier, Full PrePR.
   main/quiescence node split, not aggregate nps, which the changed node mix makes hard to read (A1).
   A third run at `HistoryPruningMaxDepth=1` shows depth 2's share of `histprune skips` and of
   elapsed time before the lab.
-- **Elo:** lab, owner-approved separately. Full: `games=26568`, `shards=18`, `threads=1`,
-  `sprt=true`, SPRT [0, 3], default equal clocks; arm 1 (`HistoryPruningMaxDepth=2`, threshold 0)
+- **Elo:** lab, owner-approved separately. Night (owner's choice at dispatch, 2026-12-08, run
+  47941642597): `games=36000`, `shards=20`, `threads=1`, fixed-size (Night takes no `sprt`),
+  default equal clocks; arm 1 (`HistoryPruningMaxDepth=2`, threshold 0)
   against current `main`, with the reference SHA pinned at dispatch and recorded beside the resolved
-  options. Ship on H1. On H0 at `MaxDepth=2`, the depth-1-only arm is still open, because depth 2
+  options. Ship when Elo − error > 0. Otherwise the depth-1-only arm is still open, because depth 2
   holds both most of the saving and the 4× miss rate (D4). The owner chooses between one
-  `HistoryPruningMaxDepth=1` run, priced separately, and deleting the option outright. At the cap, the lab's fallback applies (Elo − error > 0). The verdict goes to the
+  `HistoryPruningMaxDepth=1` run, priced separately, and deleting the option outright. The verdict goes to the
   `Measurements/` ledger. A second threshold arm, if any, is a fixed-size run priced at approval.
 
 ## Cost
@@ -306,7 +307,7 @@ Engine tier, Full PrePR.
 - **Blast radius:** engine tier, and the UCI-facing option list grows by two. Default off, so
   shipped play is unchanged until the lab.
 - **Review:** one search-reviewer pass on the diff, plus the code review.
-- **Lab:** one SPRT run, ≈1–4 h, approved separately.
+- **Lab:** one Night run, ≈5 h holding all 20 CI slots, approved separately.
 
 ## Harvest
 
