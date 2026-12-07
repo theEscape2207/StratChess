@@ -28,9 +28,9 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
 ### Added
 
 - `HistoryPruningMaxDepth` (default 0 = off, 0..3) and `HistoryPruningThreshold` (default 0,
-  0..49152). Within the band, at a non-PV frame with two non-pawn pieces, a quiet from the second legal
-  move whose ordering score is below minus the threshold is skipped, unless it checks, draws on the spot,
-  castles or is a live killer. A skipped fail-low claims alpha and stores UPPER, as quiet SEE pruning
+  0..49152). Within the band, at a non-PV frame with two non-pawn pieces and a window outside the mate
+  range, a quiet from the second legal move whose ordering score is below minus the threshold is skipped,
+  unless it checks, draws on the spot, castles or is a live killer, or every searched move so far was mated. A skipped fail-low claims alpha and stores UPPER, as quiet SEE pruning
   does; that claim rests on unsearched moves with no depth-monotonic argument, so the band stops at 3.
   Skips get no history malus. Off is node-identical. `histprune skips N` counts skips. The lab arm is
   `HistoryPruningMaxDepth=2`, threshold 0; the default changes only after it passes.

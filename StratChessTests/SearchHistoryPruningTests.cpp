@@ -1,4 +1,4 @@
-// SearchHistoryPruningTests.cpp — history pruning (#1015): a shallow non-PV quiet whose ordering score is
+// SearchHistoryPruningTests.cpp — history pruning: a shallow non-PV quiet whose ordering score is
 // below -HistoryPruningThreshold is skipped, at depths 1..HistoryPruningMaxDepth.
 //
 // The eligibility tests move one node-level guard at a time off a passing baseline. The node tests seed
@@ -232,6 +232,22 @@ TEST_CASE("History pruning: threshold 0 skips any negative score but never an un
 	CHECK(fix.histprune_skips() == tally.candidates);
 }
 
+TEST_CASE("History pruning: a continuation malus alone puts a quiet below the threshold", "[search][histprune]")
+{
+	// The guard reads the ordering score LMR reads, continuation entries included: here the butterfly entry
+	// stays 0, so only the 1-ply continuation entry makes Ne4 negative.
+	auto fix = isolated_fixture(kMixedFen);
+	fix.set_previous_move_to(/*ply=*/1, "c3d5");
+	fix.penalize_continuation_uci(/*ply=*/1, "c3e4", 3);
+
+	const Tally tally = fix.tally_history_pruning(/*ply=*/1, 0);
+	REQUIRE(tally.candidates == 1);
+
+	search_depth1(fix, kHighAlpha);
+
+	CHECK(fix.histprune_skips() == 1);
+}
+
 TEST_CASE("History pruning: the first legal move is always searched", "[search][histprune]")
 {
 	// Every move is quiet and negative, so the first in search order is a candidate but for its index. The
@@ -313,7 +329,7 @@ TEST_CASE("History pruning: a killer a singular verification stored after scorin
 	fix.search_node(/*depth=*/1, kPly, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
 
 	REQUIRE(fix.singular_verifications() == 1);
-	REQUIRE(fix.killer_uci(kPly, 0) == "g1f3");
+	REQUIRE(fix.first_killer_uci(kPly) == "g1f3");
 	CHECK(fix.histprune_skips() == tally.candidates - 1);
 	CHECK(fix.search_board_restored());
 }
@@ -336,6 +352,9 @@ TEST_CASE("History pruning: a skipped fail-low returns alpha and stores UPPER at
 	const Tally tally = fix.tally_history_pruning(/*ply=*/1, 0);
 	REQUIRE(tally.candidates == 2);
 	REQUIRE(tally.negative_draws == 0);
+	// The pawn pushes are the only quiets that do not draw, so every searched child returns the draw, which
+	// is below alpha.
+	REQUIRE(fix.tally_late_moves(/*ply=*/1, 0).candidates == 2);
 
 	const int score = fix.search_node(/*depth=*/2, /*ply=*/1, kAlpha, kAlpha + 1, /*is_pv_node=*/false);
 

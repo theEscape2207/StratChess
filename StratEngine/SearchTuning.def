@@ -150,13 +150,13 @@ TUNING_FLAG(capture_see_pruning_enabled,   true, false, true, true, "CaptureSeeP
 TUNING_FIELD(int,     capture_see_pruning_max_depth, 4,   1,     MAX_PLY, true, "CaptureSeePruningMaxDepth", true)
 TUNING_FIELD(int,     capture_see_pruning_margin,    100, 0,     1000,    true, "CaptureSeePruningMargin",   true)
 
-// History pruning (#1015): at a non-PV frame of depth 1..max, a quiet from the second legal move on whose
-// ordering score -- the one LMR reads: butterfly plus both continuation entries -- is below -threshold is
-// skipped. Max depth 0 is off and node-identical. 3 tops the shallow band the fail-low claim in pvs() is
-// argued for, so a deeper arm needs its own design, not a wider domain. The threshold is a magnitude
-// because read_uci() refuses a sign: 0 skips any negative score, never an unseen move's 0. It is flat
-// across depth: in the probe a skip's miss rate did not fall with magnitude, and scores do not grow with
-// depth. 49152 is 3 * ThreadData::HISTORY_MAX, the lowest quiet score, where the threshold skips nothing.
+// History pruning: at a non-PV frame of depth 1..max, a quiet from the second legal move on whose ordering
+// score -- the one LMR reads: butterfly plus both continuation entries -- is below -threshold is skipped.
+// Max depth 0 is off and node-identical. 3 tops the shallow band the fail-low claim in pvs() is argued
+// for, so a deeper band needs its own argument, not a wider domain. The threshold is a magnitude because
+// read_uci() refuses a sign: 0 skips any negative score, never an unseen move's 0. It is flat across depth:
+// a skipped move's chance of beating alpha does not fall as its score grows more negative, and scores do
+// not grow with depth. 49152 is 3 * ThreadData::HISTORY_MAX, the lowest quiet score, where it skips nothing.
 TUNING_FIELD(int,     history_pruning_max_depth,     0,   0,     3,       true, "HistoryPruningMaxDepth",    true)
 TUNING_FIELD(int,     history_pruning_threshold,     0,   0,     49152,   true, "HistoryPruningThreshold",   true)
 

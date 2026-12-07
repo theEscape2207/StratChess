@@ -141,9 +141,10 @@ opposite of its parent, while the root, PV frames and null-move and singular-ver
 not cut. 0 adds no ply.
 
 `HistoryPruningMaxDepth` (spin, default 0, 0..3) and `HistoryPruningThreshold` (spin, default 0,
-0..49152) gate history pruning. At a non-PV frame of depth 1..max with two non-pawn pieces, a quiet from
-the second legal move whose ordering score (butterfly plus continuation history, the score LMR reads) is
-below minus the threshold is skipped, unless it checks, draws on the spot, castles or is a killer. 0 is
+0..49152) gate history pruning. At a non-PV frame of depth 1..max with two non-pawn pieces and a window
+outside the mate range, a quiet from the second legal move whose ordering score (butterfly plus
+continuation history, the score LMR reads) is below minus the threshold is skipped, unless it checks,
+draws on the spot, castles or is a killer, or every searched move so far was mated. 0 is
 off and searches the same tree; threshold 0 skips any negative score but never an unseen move's 0.
 
 ## Use the search service from C++

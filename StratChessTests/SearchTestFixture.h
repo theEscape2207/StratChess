@@ -430,7 +430,21 @@ class AIPerlexTestFixture {
 		ai->td_.penalize_history(on.GetCurrentColor(), move, depth);
 	}
 
-	// What history pruning should do at a node on an empty TT and no continuation keys, worked out
+	// Gives one quiet move a continuation malus under the cont_key[ply] a test set, and no butterfly one.
+	void penalize_continuation_uci(int ply, std::string_view uci, int depth) const
+	{
+		const Move move = MoveFormatter::FromUCI(uci, board_);
+		REQUIRE_FALSE(move.is_null());
+		const ContinuationRows rows = ai->td_.continuation_rows(ply, 1);
+		REQUIRE(rows.one_ply != nullptr);
+		ai->td_.board = board_;
+		const eColor side = board_.GetCurrentColor();
+		const int32_t butterfly = ai->td_.history[side][move.from()][move.to()];
+		ai->td_.penalize_history(side, move, depth, rows);
+		ai->td_.history[side][move.from()][move.to()] = butterfly;
+	}
+
+	// What history pruning should do at a node on an empty TT, scored with the node's continuation rows, worked out
 	// independently of the search: `candidates` must equal its skip count once the node is eligible, and
 	// each other field is a quiet an exemption keeps searched. A negative score is one below -threshold.
 	struct HistoryPruneTally {
@@ -457,7 +471,8 @@ class AIPerlexTestFixture {
 		const Move k1 = ai->td_.killers[ply][1];
 		ScoredMoves scored{};
 		const int n = static_cast<int>(list.size());
-		MoveSorter::ScoreMoves(list, n, {copy, k0, k1, ai->td_.history, {}}, Move::EmptyMove(), scored);
+		const ContinuationRows rows = ai->td_.continuation_rows(ply, ai->tuning_.continuation_history_plies);
+		MoveSorter::ScoreMoves(list, n, {copy, k0, k1, ai->td_.history, rows}, Move::EmptyMove(), scored);
 
 		HistoryPruneTally tally;
 		int legal_index = 0;
@@ -752,10 +767,7 @@ class AIPerlexTestFixture {
 
 	void poke_killer(int ply) const { ai->td_.store_killer(ply, AnyLegalMove()); }
 	bool has_killer(int ply) const { return !ai->td_.killers[ply][0].is_null(); }
-	std::string killer_uci(int ply, int slot) const
-	{
-		return MoveFormatter::ToUCI(ai->td_.killers[ply][static_cast<size_t>(slot)]);
-	}
+	std::string first_killer_uci(int ply) const { return MoveFormatter::ToUCI(ai->td_.killers[ply][0]); }
 
 	// --- PV table pokes ---
 	// A row seeded here stands in for what a real search leaves behind: row 0 for a completed
