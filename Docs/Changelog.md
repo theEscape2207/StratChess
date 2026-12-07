@@ -23,7 +23,7 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
-## 2026-12-06: Lab report leads with the Elo figure
+## 2026-12-07: Lab report leads with the Elo figure
 
 ### Changed
 
