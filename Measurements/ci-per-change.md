@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-08 | 9bbb9b49, `LmrMinDepth` 3 → 4: LMR starts at depth 4 under the `depth - 1` cap, so depth 3 keeps a main-tree ply (#1061; PR #1072, run `48126034788`, 3 of 18 shards favour it) | 455ecee0 (main, min depth 3) | 6660 | 10+0.1 | **-12.00 +/- 6.30** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.92 at the first wave); default stays 3 |
 | 2026-12-08 | 41ad53bf, `HistoryPruningMaxDepth=2` at **Threads=4**: Lazy SMP check of #1015's Threads=1 gain (#1069; option-only run on `main`, run `48015486827`, 17 of 18 shards favour it) | 41ad53bf (same commit, max depth 0) | 6660 | 10+0.1 | **+21.94 +/- 5.97** | gain holds under Lazy SMP (fixed-size, attribution only); within error of +23.65, no cross-thread bound fix |
 | 2026-12-08 | b9efdc53, `HistoryPruningMaxDepth=2`: history pruning at depth 1-2, threshold 0, skips a non-PV quiet with a negative ordering score (#1015; PR #1067, run `47941642597`, 20 of 20 shards favour it) | c72f7ef0 (main, no history pruning) | 36000 | 10+0.1 | **+23.65 +/- 2.65** | gain (fixed Night batch, Elo − err > 0); default set to 2 |
 | 2026-12-06 | 3941545f, `LmrCutNodeExtra=1`: one more LMR ply for a late quiet at an alternation-labelled cut node (#1059; PR #1064, run `47664089249`, 15 of 18 shards favour it) | 3941545f (same commit, extra 0) | 26568 | 10+0.1 | **+3.43 +/- 3.05** | gain (SPRT [0, 3] undecided at the cap, LLR +2.39; Elo − err > 0); default set to 1 |
@@ -145,6 +146,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-08 -- 9bbb9b49, LMR min depth 4 (#1061) (6660 games)
+
+Ptnml [325, 788, 1265, 696, 256], interval [-18.31, -5.70]. `LmrMinDepth` has no UCI option, so the branch changed the default rather than running option-only.
 
 ### 2026-12-08 -- 41ad53bf, history pruning max depth 2 at Threads=4 (#1069) (6660 games)
 
