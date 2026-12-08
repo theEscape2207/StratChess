@@ -23,6 +23,17 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-08: LMR starts at depth 4 (#1061)
+
+### Changed
+
+- `lmr_min_depth` 3 → 4. Under the `depth - 1` cap (#1016) a capped quiet's reduced search at
+  depth 3 drops straight into quiescence; starting LMR at depth 4 keeps one main-tree ply there.
+
+### Results
+
+- Lab (GCC) pending.
+
 ## 2026-12-08: History pruning (#1015)
 
 ### Added

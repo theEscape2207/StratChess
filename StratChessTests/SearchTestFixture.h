@@ -749,6 +749,7 @@ class AIPerlexTestFixture {
 	void set_continuation_history_plies(int plies) const { ai->tuning_.continuation_history_plies = plies; }
 	void set_lmr_history_divisor(int divisor) const { ai->tuning_.lmr_history_divisor = divisor; }
 	void set_lmr_cap_slack(int slack) const { ai->tuning_.lmr_cap_slack = slack; }
+	void set_lmr_min_depth(int depth) const { ai->tuning_.lmr_min_depth = depth; }
 	void set_lmr_cut_node_extra(int extra) const { ai->tuning_.lmr_cut_node_extra = extra; }
 	void set_lmr_log(int base, int divisor) const
 	{

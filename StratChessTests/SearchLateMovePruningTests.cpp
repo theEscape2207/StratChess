@@ -655,15 +655,18 @@ TEST_CASE("Late move pruning depth 3: a searched cutoff after a skip stores LOWE
 
 TEST_CASE("Late move pruning depth 3: a skipped move is not reduced", "[search][lmp]")
 {
-	// lmr.capped is written on every reach at depth 3 and on none below it, so the two arms differ by
-	// exactly the moves that left before LMR. Both fail low, so both visit every move.
+	// lmr.capped is written on every LMR reach at depth 3 and on none below it, so the two arms differ by
+	// exactly the moves that left before LMR. Both fail low, so both visit every move. LMR is pinned to
+	// start at depth 3 so this frame reaches it.
 	auto on = depth3_fixture(kMixedFen);
+	on.set_lmr_min_depth(3);
 	const Tally tally = late_moves(on);
 	REQUIRE(tally.candidates > 0);
 	CHECK(search_depth3(on, kHighAlpha) == kHighAlpha);
 	REQUIRE(on.lmp_skips() == tally.candidates);
 
 	auto off = depth3_fixture(kMixedFen);
+	off.set_lmr_min_depth(3);
 	off.set_late_move_pruning_depth3(false);
 	CHECK(search_depth3(off, kHighAlpha) <= kHighAlpha);
 	REQUIRE(off.lmp_skips() == 0);

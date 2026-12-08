@@ -177,7 +177,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.aspiration_initial_delta == 50);
 	CHECK(tuning.aspiration_max_retries == 4);
 	CHECK(tuning.aspiration_enabled);
-	CHECK(tuning.lmr_min_depth == 3);
+	CHECK(tuning.lmr_min_depth == 4);
 	CHECK(tuning.lmr_min_move_index == 3);
 	CHECK(tuning.lmr_enabled);
 	CHECK(tuning.lmr_history_divisor == 64);
