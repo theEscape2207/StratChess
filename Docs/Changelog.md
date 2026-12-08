@@ -23,6 +23,21 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-08: History pruning (#1015)
+
+### Added
+
+- `HistoryPruningMaxDepth` (default 2, 0 = off, 0..3) and `HistoryPruningThreshold` (default 0,
+  0..49152). Within the band, at a non-PV frame with two non-pawn pieces and a window outside the mate
+  range, a quiet from the second legal move whose ordering score is below minus the threshold is skipped,
+  unless it checks, draws on the spot, castles or is a live killer, or every searched move so far was mated. A skipped fail-low claims alpha and stores UPPER, as quiet SEE pruning
+  does; that claim rests on unsearched moves with no depth-monotonic argument, so the band stops at 3.
+  Skips get no history malus. 0 is node-identical to the old search. `histprune skips N` counts skips.
+
+### Results
+
+- Lab (GCC) +23.65 ±2.65 (ci-per-change).
+
 ## 2026-12-07: Lab report leads with the Elo figure
 
 ### Changed

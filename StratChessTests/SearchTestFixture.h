@@ -405,6 +405,110 @@ class AIPerlexTestFixture {
 		return ai->quiet_see_pruning_eligible(depth, alpha, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
 	}
 
+	// --- History pruning pokes ---
+	void set_history_pruning(int max_depth, int threshold = 0) const
+	{
+		ai->tuning_.history_pruning_max_depth = max_depth;
+		ai->tuning_.history_pruning_threshold = threshold;
+	}
+	int64_t histprune_skips() const { return ai->td_.telemetry.history_pruning.skips; }
+
+	bool history_pruning_eligible(int depth, int alpha, int beta, bool is_pv_node, bool in_check,
+	                              bool is_exclusion_frame, bool zugzwang_safe) const
+	{
+		return ai->history_pruning_eligible(depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame,
+		                                    zugzwang_safe);
+	}
+
+	// Gives one quiet move of `on`'s side to move the butterfly malus a searched quiet takes below a
+	// cutter: from an empty entry, depth 1 leaves -1, depth 2 -4 and depth 3 -9.
+	void penalize_history_uci(std::string_view uci, int depth) const { penalize_history_uci(board_, uci, depth); }
+	void penalize_history_uci(const Board& on, std::string_view uci, int depth) const
+	{
+		const Move move = MoveFormatter::FromUCI(uci, on);
+		REQUIRE_FALSE(move.is_null());
+		ai->td_.penalize_history(on.GetCurrentColor(), move, depth);
+	}
+
+	// Gives one quiet move a continuation malus under the cont_key[ply] a test set, and no butterfly one.
+	void penalize_continuation_uci(int ply, std::string_view uci, int depth) const
+	{
+		const Move move = MoveFormatter::FromUCI(uci, board_);
+		REQUIRE_FALSE(move.is_null());
+		const ContinuationRows rows = ai->td_.continuation_rows(ply, 1);
+		REQUIRE(rows.one_ply != nullptr);
+		ai->td_.board = board_;
+		const eColor side = board_.GetCurrentColor();
+		const int32_t butterfly = ai->td_.history[side][move.from()][move.to()];
+		ai->td_.penalize_history(side, move, depth, rows);
+		ai->td_.history[side][move.from()][move.to()] = butterfly;
+	}
+
+	// What history pruning should do at a node on an empty TT, scored with the node's continuation rows, worked out
+	// independently of the search: `candidates` must equal its skip count once the node is eligible, and
+	// each other field is a quiet an exemption keeps searched. A negative score is one below -threshold.
+	struct HistoryPruneTally {
+		int candidates = 0;
+		int negative_first = 0;
+		int negative_castles = 0;
+		int negative_checks = 0;
+		int negative_draws = 0;
+		int at_threshold = 0; // quiets scored exactly -threshold, threshold > 0
+		int unseen = 0;       // quiets scored exactly 0
+	};
+
+	HistoryPruneTally tally_history_pruning(int ply, int threshold) const
+	{
+		return tally_history_pruning(board_, ply, threshold);
+	}
+
+	HistoryPruneTally tally_history_pruning(Board copy, int ply, int threshold) const
+	{
+		MoveList list;
+		MoveGenerator::ComputeLegalMoves(copy, list);
+
+		const Move k0 = ai->td_.killers[ply][0];
+		const Move k1 = ai->td_.killers[ply][1];
+		ScoredMoves scored{};
+		const int n = static_cast<int>(list.size());
+		const ContinuationRows rows = ai->td_.continuation_rows(ply, ai->tuning_.continuation_history_plies);
+		MoveSorter::ScoreMoves(list, n, {copy, k0, k1, ai->td_.history, rows}, Move::EmptyMove(), scored);
+
+		HistoryPruneTally tally;
+		int legal_index = 0;
+		for (int i = 0; i < n; ++i) {
+			const Move move = list[scored[i].second];
+			const int score = scored[i].first;
+			if (!copy.DoMove(move))
+				continue;
+			const bool gives_check = copy.InCheck();
+			const bool draws = copy.is_repetition(ply + 1) || copy.halfmove_clock() >= HALFMOVE_CLOCK_LIMIT;
+			copy.UndoMove(move);
+
+			const bool first = legal_index++ == 0;
+			if (MoveHelper::IsCapture(move) || MoveHelper::IsPromote(move))
+				continue;
+			if (score == 0)
+				++tally.unseen;
+			if (threshold > 0 && score == -threshold)
+				++tally.at_threshold;
+			if (score >= -threshold)
+				continue;
+
+			if (first)
+				++tally.negative_first;
+			else if (MoveHelper::IsCastle(move))
+				++tally.negative_castles;
+			else if (gives_check)
+				++tally.negative_checks;
+			else if (draws)
+				++tally.negative_draws;
+			else
+				++tally.candidates;
+		}
+		return tally;
+	}
+
 	// --- Capture SEE pruning pokes ---
 	void set_capture_see_pruning(bool enabled, int max_depth = 4, int margin = 100) const
 	{
@@ -663,6 +767,7 @@ class AIPerlexTestFixture {
 
 	void poke_killer(int ply) const { ai->td_.store_killer(ply, AnyLegalMove()); }
 	bool has_killer(int ply) const { return !ai->td_.killers[ply][0].is_null(); }
+	std::string first_killer_uci(int ply) const { return MoveFormatter::ToUCI(ai->td_.killers[ply][0]); }
 
 	// --- PV table pokes ---
 	// A row seeded here stands in for what a real search leaves behind: row 0 for a completed

@@ -140,6 +140,13 @@ node, before the history shift and under the cap. Cut nodes alternate: a null-wi
 opposite of its parent, while the root, PV frames and null-move and singular-verification children are
 not cut. 0 adds no ply.
 
+`HistoryPruningMaxDepth` (spin, default 2, 0..3) and `HistoryPruningThreshold` (spin, default 0,
+0..49152) gate history pruning. At a non-PV frame of depth 1..max with two non-pawn pieces and a window
+outside the mate range, a quiet from the second legal move whose ordering score (butterfly plus
+continuation history, the score LMR reads) is below minus the threshold is skipped, unless it checks,
+draws on the spot, castles or is a killer, or every searched move so far was mated. 0 is
+off and searches the same tree; threshold 0 skips any negative score but never an unseen move's 0.
+
 ## Use the search service from C++
 
 Inside a target that compiles the engine sources, include `AIPerplex.h` and supply a root position
@@ -203,6 +210,7 @@ These payloads follow `info string`; zero-only categories can be absent:
 | `lmp skips N` | Moves skipped by late move pruning, at depth 2 and depth 3 (`LateMovePruningDepth3`). It takes precedence over quiet SEE pruning, so most depth-3 skips count here, not under `quietsee skips` |
 | `quietsee skips N` | Moves skipped by quiet SEE pruning (`QuietSeePruning`, on by default; `QuietSeePruningMinDepth`, `QuietSeePruningMaxDepth` and `QuietSeePruningMargin` shape it) |
 | `capturesee skips N` | Captures skipped by capture SEE pruning (`CaptureSeePruning`, on by default; `CaptureSeePruningMaxDepth` and `CaptureSeePruningMargin` shape it) |
+| `histprune skips N` | Quiets skipped by history pruning (`HistoryPruningMaxDepth`; `HistoryPruningThreshold` shapes it). It takes precedence over quiet SEE pruning, so with it on, SEE-losing negative-history quiets count here, not under `quietsee skips` |
 | `aspiration iterations N faillow N failhigh N fullwindow N failnodes N` | Iterations, failed windows, full-window fallbacks and nodes spent in failed windows |
 
 For node units and comparisons across revisions, see [Workflow](Workflow.md#speed-and-nps).

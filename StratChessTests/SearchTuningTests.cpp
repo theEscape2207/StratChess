@@ -58,6 +58,8 @@ namespace {
 		int quiet_see_pruning_margin;
 		int capture_see_pruning_max_depth;
 		int capture_see_pruning_margin;
+		int history_pruning_max_depth;
+		int history_pruning_threshold;
 		int iir_min_depth;
 		int continuation_history_plies;
 		int contempt;
@@ -134,6 +136,8 @@ namespace {
 	SAME_MEMBER(capture_see_pruning_enabled)
 	SAME_MEMBER(capture_see_pruning_max_depth)
 	SAME_MEMBER(capture_see_pruning_margin)
+	SAME_MEMBER(history_pruning_max_depth)
+	SAME_MEMBER(history_pruning_threshold)
 	SAME_MEMBER(iir_enabled)
 	SAME_MEMBER(iir_min_depth)
 	SAME_MEMBER(staged_generation_enabled)
@@ -541,6 +545,20 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("QuietSeePruningMargin", "1001") == Code::OutOfRange);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("HistoryPruningMaxDepth", "2", tuning));
+	expected.history_pruning_max_depth = 2;
+	CHECK(tuning == expected);
+	// The band stops at 3: a deeper arm needs its own design, not a wider domain.
+	CHECK(uci_rejection("HistoryPruningMaxDepth", "4") == Code::OutOfRange);
+
+	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("HistoryPruningThreshold", "49152", tuning));
+	expected.history_pruning_threshold = 49152;
+	CHECK(tuning == expected);
+	// 3 * HISTORY_MAX is the lowest quiet score, so the threshold is inert there.
+	CHECK(uci_rejection("HistoryPruningThreshold", "49153") == Code::OutOfRange);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("CaptureSeePruning", "false", tuning));
 	expected.capture_see_pruning_enabled = false;
 	CHECK(tuning == expected);
@@ -764,6 +782,8 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name CaptureSeePruning type check default true",
 	    "option name CaptureSeePruningMaxDepth type spin default 4 min 1 max 256",
 	    "option name CaptureSeePruningMargin type spin default 100 min 0 max 1000",
+	    "option name HistoryPruningMaxDepth type spin default 2 min 0 max 3",
+	    "option name HistoryPruningThreshold type spin default 0 min 0 max 49152",
 	    "option name InternalIterativeReduction type check default true",
 	    "option name IirMinDepth type spin default 4 min 2 max 256",
 	    // No negative half: SearchTuningSchema's read_uci() accepts unsigned decimal digits only,
