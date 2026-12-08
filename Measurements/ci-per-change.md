@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-08 | 41ad53bf, `HistoryPruningMaxDepth=2` at **Threads=4**: Lazy SMP check of #1015's Threads=1 gain (#1069; option-only run on `main`, run `48015486827`, 17 of 18 shards favour it) | 41ad53bf (same commit, max depth 0) | 6660 | 10+0.1 | **+21.94 +/- 5.97** | gain holds under Lazy SMP (fixed-size, attribution only); within error of +23.65, no cross-thread bound fix |
 | 2026-12-08 | b9efdc53, `HistoryPruningMaxDepth=2`: history pruning at depth 1-2, threshold 0, skips a non-PV quiet with a negative ordering score (#1015; PR #1067, run `47941642597`, 20 of 20 shards favour it) | c72f7ef0 (main, no history pruning) | 36000 | 10+0.1 | **+23.65 +/- 2.65** | gain (fixed Night batch, Elo − err > 0); default set to 2 |
 | 2026-12-06 | 3941545f, `LmrCutNodeExtra=1`: one more LMR ply for a late quiet at an alternation-labelled cut node (#1059; PR #1064, run `47664089249`, 15 of 18 shards favour it) | 3941545f (same commit, extra 0) | 26568 | 10+0.1 | **+3.43 +/- 3.05** | gain (SPRT [0, 3] undecided at the cap, LLR +2.39; Elo − err > 0); default set to 1 |
 | 2026-12-06 | 04e03b56, `LmrLogDivisor=125`: more aggressive log LMR base under the `depth - 1` cap (#1060; option-only run on `main`, run `47627961951`, 7 of 18 shards favour it) | 04e03b56 (same commit, divisor 150) | 26568 | 10+0.1 | **-0.47 +/- 3.06** | inconclusive @ 26568 (SPRT [0, 3], LLR -2.43); fails Elo − err > 0, default stays 150 |
@@ -144,6 +145,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-08 -- 41ad53bf, history pruning max depth 2 at Threads=4 (#1069) (6660 games)
+
+**Close to the Threads=1 figure under the rule declared in #1069 before dispatch (+21.94 against +23.65; interval [+15.97, +27.91]), so #1069 closes and no fix for the cross-thread selective bound is opened.** [Run `48015486827`](https://github.com/theEscape2207/StratChess/actions/runs/48015486827), about 2 h 53 min, 18 shards x 185 pairs, `threads=4`, concurrency 1, both sides `main` `41ad53bf` (identical binary), reference options `HistoryPruningMaxDepth=0`. All 21 jobs are green, no shard lost. Pooled Ptnml(0-2) [170, 707, 1276, 887, 290], score 53.15%. The ±6 bar catches a collapse, not a modest shrink: a cross-thread cost up to about 8 Elo is not excluded. Lab runners are 2 physical cores x 2 SMT, so Threads=4 is about 2 physical cores and understates real 4-core scaling.
 
 ### 2026-12-08 -- b9efdc53, history pruning max depth 2 (#1015) (36000 games)
 
