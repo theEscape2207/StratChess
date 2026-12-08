@@ -157,7 +157,7 @@ TUNING_FIELD(int,     capture_see_pruning_margin,    100, 0,     1000,    true, 
 // read_uci() refuses a sign: 0 skips any negative score, never an unseen move's 0. It is flat across depth:
 // a skipped move's chance of beating alpha does not fall as its score grows more negative, and scores do
 // not grow with depth. 49152 is 3 * ThreadData::HISTORY_MAX, the lowest quiet score, where it skips nothing.
-TUNING_FIELD(int,     history_pruning_max_depth,     0,   0,     3,       true, "HistoryPruningMaxDepth",    true)
+TUNING_FIELD(int,     history_pruning_max_depth,     2,   0,     3,       true, "HistoryPruningMaxDepth",    true)
 TUNING_FIELD(int,     history_pruning_threshold,     0,   0,     49152,   true, "HistoryPruningThreshold",   true)
 
 // Internal iterative reduction: a non-PV node with no hash move searches one ply shallower, and the

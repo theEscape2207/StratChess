@@ -4,8 +4,8 @@
 // The eligibility tests move one node-level guard at a time off a passing baseline. The node tests seed
 // butterfly maluses, hold the engine's skip count against the fixture's independent tally, and first
 // require that the position puts a negative-scored move behind the exemption under test. Every other
-// pruner that could take the same moves is off, so the counts are history pruning's alone. The option
-// ships off (HistoryPruningMaxDepth=0), so every case sets the band it asserts about.
+// pruner that could take the same moves is off, so the counts are history pruning's alone. Every case sets
+// the band it asserts about.
 
 #include <catch2/catch_test_macros.hpp>
 #include "SearchTestFixture.h"
@@ -86,12 +86,13 @@ namespace {
 // Eligibility
 // ============================================================================
 
-TEST_CASE("History pruning: ships off, and max depth 0 makes every node ineligible", "[search][histprune]")
+TEST_CASE("History pruning: ships at max depth 2, and max depth 0 makes every node ineligible", "[search][histprune]")
 {
 	AIPerlexTestFixture fix(kBaselineFen);
-	CHECK(SearchTuning{}.history_pruning_max_depth == 0);
+	CHECK(SearchTuning{}.history_pruning_max_depth == 2);
 	CHECK(SearchTuning{}.history_pruning_threshold == 0);
 
+	fix.set_history_pruning(0, /*threshold=*/0);
 	for (int depth = 0; depth <= 4; ++depth)
 		CHECK_FALSE(eligible(fix, depth));
 }
@@ -428,6 +429,7 @@ TEST_CASE("History pruning: a searched cutoff after a skip stores LOWER", "[sear
 TEST_CASE("History pruning: max depth 0 searches the same tree whatever the threshold", "[search][histprune][nodes]")
 {
 	AIPerlexTestFixture base(kBaselineFen);
+	base.set_history_pruning(0, /*threshold=*/0);
 	const SearchResult base_result = base.result_to_depth(6);
 
 	AIPerlexTestFixture off(kBaselineFen);

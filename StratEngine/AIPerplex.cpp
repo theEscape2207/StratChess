@@ -629,8 +629,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	    capture_see_pruning_eligible(td.board, depth, alpha, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
 	bool capture_see_skipped = false;
 
-	// History pruning: a shallow non-PV quiet whose history says it rarely works is skipped. Off at the
-	// default HistoryPruningMaxDepth=0, where no frame is eligible and every move-level term below is false.
+	// History pruning: a shallow non-PV quiet whose history says it rarely works is skipped. Off at
+	// HistoryPruningMaxDepth=0, where no frame is eligible and every move-level term below is false.
 	const bool history_node =
 	    history_pruning_eligible(depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
 	bool history_skipped = false;

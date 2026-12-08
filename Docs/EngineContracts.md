@@ -176,7 +176,7 @@ repeats the aborted-frame tripwire; change both together.
   Disabling the depth-2 store returns entry alpha without storing that fail-low; searched cutoffs
   still store LOWER. At the default `FrontierFutilityMaxDepth=2`, a depth-2 fail-low whose every skip was
   frontier futility's has no LMP skip, so it stores frontier's floor as UPPER whatever this option
-  says. History pruning (`HistoryPruningMaxDepth`, default off) claims alpha and stores the same way
+  says. History pruning (`HistoryPruningMaxDepth`, default 2) claims alpha and stores the same way
   with no depth-monotonic argument: history is not a function of the position, so a later visit, another
   move order, another thread or quiescence reuses the bound where the move would no longer be skipped.
   See the comment at the floor in `pvs()`.

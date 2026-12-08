@@ -782,7 +782,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name CaptureSeePruning type check default true",
 	    "option name CaptureSeePruningMaxDepth type spin default 4 min 1 max 256",
 	    "option name CaptureSeePruningMargin type spin default 100 min 0 max 1000",
-	    "option name HistoryPruningMaxDepth type spin default 0 min 0 max 3",
+	    "option name HistoryPruningMaxDepth type spin default 2 min 0 max 3",
 	    "option name HistoryPruningThreshold type spin default 0 min 0 max 49152",
 	    "option name InternalIterativeReduction type check default true",
 	    "option name IirMinDepth type spin default 4 min 2 max 256",
