@@ -91,14 +91,17 @@ pre-launch, without live ETA updates or extra banners.
 The lab is `workflow_dispatch` only — it gates nothing and nothing triggers it automatically:
 
 ```
-gh workflow run strength.yml --ref <branch> -f reference_ref=<merge-base|tag|sha> -f batch=full
+pwsh -File <abs>\Scripts\Start-StrengthLab.ps1 -Ref <branch> [-ReferenceRef <merge-base|tag|sha>] [-Batch full]
 ```
+
+It prints the run URL and its end in Copenhagen time, or that it queued behind a running lab;
+relay that line as printed. Other inputs pass through as `-Field name=value`.
 
 That is the ship gate, and the default batch. `batch=max` holds all 20 CI slots, so it is dispatched
 only on the owner's go in this session; an issue naming Max sets the batch, never the time.
 `reference_ref` defaults to `merge-base`, which attributes the result to **this change alone**; a
 tag like `elo-reference-v2` measures cumulative strength instead. A feature that ships default-off is
-measured with `-f candidate_uci_options="Name=Value"` rather than a probe branch, so the binary that
+measured with `-Field candidate_uci_options=Name=Value` rather than a probe branch, so the binary that
 plays is the one that will merge. The run fails fast on an option the engine does not advertise, or
 a value its parser would reject (a spin takes unsigned decimal digits, a check `true` or `false`),
 since the engine would otherwise ignore it and report a null result. Shard count, pooling, the ship

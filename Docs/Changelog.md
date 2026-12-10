@@ -24,6 +24,19 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-10: Start-StrengthLab.ps1 dispatches the lab and prints its Copenhagen end (#1083)
+
+- `Scripts/Start-StrengthLab.ps1` replaces the raw `gh workflow run strength.yml` line in
+  `measure-strength`. It finds the new run, prints its URL and converts `setup`'s UTC end
+  announcement to Copenhagen time, so the agent copies an end time instead of computing one
+  (#1069's was off by the zone offset). The estimate still has one source, `strength.yml`.
+- It refuses a ref whose origin copy differs from the local branch, since the lab would measure
+  origin's, and warns when main changed the lab harness since the ref forked, since the ref
+  supplies the workflow too (a 2026-08-17 batch was lost to an old harness). It refuses while a
+  lab run is pending, because a second pending run silently cancels the first. A run queued behind a running lab is reported as queued, without an end time.
+- An end more than an hour away, or unknown, prints a reminder to end the session with a start
+  prompt: idle sessions are compacted after ~55 min.
+
 ## 2026-12-10: Changelog headings carry the authoring date (#1081)
 
 - A heading is dated the day its entry was written or last changed, not the merge day. The

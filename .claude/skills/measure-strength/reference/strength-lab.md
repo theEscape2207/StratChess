@@ -4,8 +4,6 @@ The dispatch line is in the skill body; this is what it does and what the inputs
 built from source by the same GCC, sharded (default 18), pooled **pentanomially** over
 colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength lab.
 
-- `--ref` supplies the **workflow file** as well as the candidate source, so dispatching against an
-  old commit runs that commit's harness too.
 - `reference_ref` beyond the `merge-base` default: a tag like `elo-reference-v2` measures cumulative
   strength; the candidate's own SHA is a null test only when build configuration, effective options
   and playing conditions also match.
