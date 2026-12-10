@@ -520,6 +520,7 @@ decides. Simulated at production wave sizes (#963), it passes a change as often 
 batch it replaces, within half a point at every true Elo, while a clear gain or loss stops after about 1 h of 4. Unlike the local SPRT, a
 run undecided at the cap falls back to the fixed-batch rule `Elo − err > 0`. Night runs stay
 fixed-size: they use a lab nobody is waiting for, and the simulation validated only the Full cap.
+A Night batch, dispatched in an owner-stated free window, ships at that same `Elo − err > 0`.
 
 Every run uploads the annotated PGN of every game it played, retained 90 days.
 [`MoveQuality.md`](MoveQuality.md) is the method for reading them: the pooled Elo says whether a

@@ -28,7 +28,7 @@ series against the merge base, and the baseline build that silently skews it:
 
 | Question | Instrument | Cost | Gives you |
 |---|---|---|---|
-| Is this worth shipping? | **CI strength lab** (`strength.yml`), `batch=full`; `batch=night` in an owner-stated free window | Full: ~1–4 h, 18 of 20 CI slots. Night: ~5 h, all 20 | **SPRT [0, 3] decision**, or ±3.0 Elo at the cap — decisive |
+| Is this worth shipping? | **CI strength lab** (`strength.yml`), `batch=full`; `batch=night` in an owner-stated free window | Full: ~1–4 h, 18 of 20 CI slots. Night: ~5 h, all 20 | Full: **SPRT [0, 3] decision**, or ±3.0 Elo at the cap. Night: ±2.6, ships at Elo − err > 0 |
 
 **The lab is the gate for anything meant to gain Elo.** A local SPRT's floor is ±10 Elo and most
 changes are worth 3-25, so it mostly returns inconclusive; the lab resolves ±3
@@ -41,7 +41,7 @@ Once a candidate is correct and its comparison valid, its lab run comes first; c
 capacity is recorded as unmeasured. A probe asked for "first" is there to inform the next decision:
 when it cannot change that decision, say so and run it conditionally or alongside. A follow-up whose
 whole work is one small lab run (a tuning arm, a 0–3 Elo probe) is filed with "(idle-lab candidate)"
-in its title and a Priority line to run it as a Night batch in a window the owner states is free. **Before dispatch, state the keep/delete rule** in the issue,
+in its title and a Priority line to run it as a Night batch (`batch=night`; dispatch only with the owner's go). **Before dispatch, state the keep/delete rule** in the issue,
 design doc or PR body: the lab's ship rule
 ([`reference/strength-lab.md`](reference/strength-lab.md#the-ship-rule)), quoted as it stands.
 
@@ -142,7 +142,8 @@ measurement and is not one.
   the turn. Polling keeps a large context alive for hours, the prompt cache expires underneath it,
   and the whole context is re-read at full price on wake.
 - A lab run holds 18 of 20 CI slots for up to 4 h (Night: all 20 for ~5 h) and can delay every
-  other PR. State the slots held and the end time when proposing one and at dispatch, as its cost, not as a reason to fall back on an instrument that will not answer.
+  other PR. State the slots held and the end time when proposing one and at dispatch, as its
+  cost, not as a reason to fall back on an instrument that will not answer.
 
 ## Where the result came from
 

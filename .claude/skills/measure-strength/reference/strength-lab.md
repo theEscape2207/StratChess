@@ -10,7 +10,8 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
   strength; the candidate's own SHA is a null test only when build configuration, effective options
   and playing conditions also match.
 - **One run at a time, repository-wide** (concurrency group `strength-lab`), holding one of the 20
-  concurrent job slots per shard: 18 for Full and Normal, all 20 for Night ([Batch sizes](#batch-sizes)). A second dispatch queues behind the running one, so two lab runs
+  concurrent job slots per shard: 18 for Full and Normal, all 20 for Night
+  ([Batch sizes](#batch-sizes)). A second dispatch queues behind the running one, so two lab runs
   never overlap.
 - **A failed shard discards the whole batch**, not just itself: the survivors are the ones that
   happened to avoid whatever went wrong, so pooling them would be a biased subset wearing a full
@@ -47,7 +48,7 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
 | Batch | Dispatch | Slots held | Time | Error bar | Use for | Not for |
 |---|---|---|---|---|---|---|
 | Full, the ship gate | `-f batch=full` | 18 of 20 | 1–4 h, stops at the first SPRT decision | ±3.02 at the cap | A ship decision, any time of day | A size: an early stop decides without sizing |
-| Night | `-f batch=night` | **20 of 20** | ~4 h 55 (worst shard ~292 of the job's 340 min) | ±2.60 | Any candidate, ship decisions included, once the owner states CI is free for ~5 h; idle-lab candidates wait for that window | A dispatch without the owner's go this session |
+| Night | `-f batch=night` | **20 of 20** | ~5 h with the build (worst shard ~292 of the job's 340 min) | ±2.60 | Any candidate, ship decisions included, once the owner states CI is free for ~5 h; idle-lab candidates wait for that window | A dispatch without the owner's go this session |
 | Normal | `-f batch=normal` | 18 of 20 | ~3 h | ±3.48 | A size: an anchor step, a choice between two candidates | A ship decision Full can make |
 | Multi-arm | `candidate_arms` on Normal or Night | as its batch | as its batch | ~√K × its batch, per arm | Screening; confirm the winner in a single-candidate run | A claimed gain |
 
@@ -59,7 +60,8 @@ CI slots until ~HH:MM` in the owner's timezone. Every batch's run summary and an
 slots held and estimated end.
 
 `batch=custom`, the default, takes `games`, `shards` and `sprt` as given: repairs and
-calibration. A preset refuses a raw `games`, `shards` or `sprt` that contradicts it.
+calibration. A preset refuses a raw `games`, `shards` or `sprt` that is neither its input default nor
+the preset's own value; one typed at its default is indistinguishable from unset, so it yields.
 
 ## The ship rule
 

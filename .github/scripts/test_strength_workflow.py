@@ -566,7 +566,7 @@ def resolve_batch(root):
                                              'MATCH_CONCURRENCY': '3', 'SPRT': 'false', **env})
         return summary.read_text()
     night = announce(SHARDS='20', GAMES_PER_SHARD='1800')
-    assert 'all 20 of 20 concurrent-job slots' in night and 'about 5 h 5 min, ending ~' in night, night
+    assert 'all 20 of 20 concurrent-job slots' in night and 'about 5 h 5 min, ending ~' in night and 'at the earliest' in night, night
     full = announce(SHARDS='18', GAMES_PER_SHARD='1476', SPRT='true')
     assert '18 of 20 concurrent-job slots, leaving 2' in full and 'at most 4 h 13 min' in full, full
     assert 'no end-time estimate' in announce(SHARDS='18', GAMES_PER_SHARD='1476', THREADS='4')
