@@ -2,6 +2,9 @@
 
 **Issue:** #1013
 
+**Approved** by the owner on 2026-12-10: the design, D3's 5% second-arm bar, and no
+`MATERIAL_PRUNING_MIN_PIECES` guard (D6).
+
 ## Goal
 
 At a non-PV node where null move failed or was not tried, the engine finds a fail-high on a winning
@@ -160,7 +163,7 @@ from 200 and inside the measured grid's range, and they are a choice, not a deri
   - **Otherwise, unconfirmed share at 100 at most 5%:** the second arm is 100.
   - **Otherwise, or with no statistic:** there is no second arm, and the code is deleted.
 
-The 5% is a decision threshold chosen for this statistic and **needs the owner's approval**. Slice
+The 5% is a decision threshold chosen for this statistic, **approved by the owner on 2026-12-10**. Slice
 1's 5% was a share of all nodes, so it does not calibrate this one. The second arm also needs clean
 tactical gates at its margin and the owner's approval of its lab budget.
 
@@ -201,9 +204,9 @@ hold much of the opportunity: at margin 200 the two bench endgames hold 13.2% of
 and rook-endgm alone 13.4%. The risk that remains in sparse positions is a long conversion that
 depth − 4 misses. The tactical gates and the lab cover it.
 
-**Optional, for the owner:** add the guard anyway as a node term, at one line. It would cost
-whatever share of the endgame opportunity falls below four men a side, which the diagnostic did not
-split out.
+**Owner decision, 2026-12-10: no guard.** The rejected option was the guard as a one-line node
+term, costing whatever share of the endgame opportunity falls below four men a side, which the
+diagnostic did not split out.
 
 ### D7: The corrected eval, through the frame's cache
 
