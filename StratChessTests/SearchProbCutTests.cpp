@@ -196,9 +196,10 @@ TEST_CASE("ProbCut: an aborted attempt keeps nothing", "[search][probcut]")
 	SECTION("inside the probe") { CHECK(aborted_at(3) == 1); }
 }
 
-TEST_CASE("ProbCut: off by default and silent", "[search][probcut]")
+TEST_CASE("ProbCut: off is silent", "[search][probcut]")
 {
 	AIPerlexTestFixture fix(kKiwipeteFen);
+	fix.set_probcut(false);
 	const SearchResult result = fix.result_to_depth(7);
 
 	REQUIRE_FALSE(result.best_move.is_null());

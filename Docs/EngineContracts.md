@@ -149,7 +149,7 @@ repeats the aborted-frame tripwire; change both together.
   Neither consumer checks the halfmove clock, though the key omits it (#347; #549 measured zero
   exposure in ordinary play). A rule-50 guard added for #347 must cover both while keeping the
   hash move usable.
-- **A ProbCut cut (`ProbCut`, default off) stores a selective LOWER at depth − 3 and returns `beta`.**
+- **A ProbCut cut (`ProbCut`) stores a selective LOWER at depth − 3 and returns `beta`.**
   The value is one capture's depth − 4 search against `beta + ProbCutMargin`. Later readers reuse it
   without repeating that evidence: the non-PV TT cutoff at depth ≤ depth − 3, quiescence at any positive
   depth, reverse futility's TT refinement, and singular candidacy within `SingularTtDepthMargin`. The

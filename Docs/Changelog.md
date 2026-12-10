@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-10: ProbCut on by default (#1013, slice 3)
+
+### Changed
+
+- `ProbCut` defaults to true, at margin 200 and minimum depth 5. `ProbCut=false` restores the old
+  search.
+
+### Results
+
+- Lab (GCC) +3.90 ±3.07 (ci-per-change), passing at the cap. It measures ProbCut with the static-eval
+  TT stores and correction-history updates its eval read adds, which it cannot separate.
+
 ## 2026-12-10: ProbCut, default off (#1013, slice 2)
 
 - New UCI options `ProbCut` (default false), `ProbCutMargin` (200) and `ProbCutMinDepth` (5, its
