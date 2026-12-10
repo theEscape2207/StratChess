@@ -30,8 +30,10 @@ entry, such as filling its lab result, re-dates it.
   `measure-strength`. It finds the new run, prints its URL and converts `setup`'s UTC end
   announcement to Copenhagen time, so the agent copies an end time instead of computing one
   (#1069's was off by the zone offset). The estimate still has one source, `strength.yml`.
-- It refuses while a lab run is pending, because a second pending run silently cancels the
-  first. A run queued behind a running lab is reported as queued, without an end time.
+- It refuses a ref whose origin copy differs from the local branch, since the lab would measure
+  origin's, and warns when main changed the lab harness since the ref forked, since the ref
+  supplies the workflow too (a 2026-08-17 batch was lost to an old harness). It refuses while a
+  lab run is pending, because a second pending run silently cancels the first. A run queued behind a running lab is reported as queued, without an end time.
 - An end more than an hour away, or unknown, prints a reminder to end the session with a start
   prompt: idle sessions are compacted after ~55 min.
 

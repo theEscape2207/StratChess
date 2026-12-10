@@ -9,7 +9,10 @@
     this script waits for that annotation, converts it to Europe/Copenhagen, and
     prints it. The duration estimate therefore has one source: strength.yml.
 
-    Before dispatching it refuses when a lab run is already pending: GitHub keeps
+    Before dispatching it refuses a ref whose origin copy differs from the local
+    branch (unpushed commits would go unmeasured), warns when main has changed
+    the lab harness since the ref forked (the ref supplies the workflow too), and
+    refuses when a lab run is already pending: GitHub keeps
     one pending run per concurrency group, so a new dispatch would silently cancel
     it. After dispatching, a run that queues behind a running lab is reported as
     queued, without an end time.
@@ -135,6 +138,94 @@ function Format-EndLine {
         (Format-OwnerTime $EndUtc), $EndUtc.ToString('HH:mm', $script:Invariant), $sprtNote)
 }
 
+function Get-StaleRefProblem {
+    <#
+      .SYNOPSIS
+        Why dispatching Ref would measure something other than the local branch, or
+        $null. The lab builds origin's copy, so unpushed commits go unmeasured.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [AllowEmptyString()][string]$LocalSha,
+        [AllowEmptyString()][string]$RemoteSha
+    )
+
+    if (-not $RemoteSha) { return "'$Name' is not on origin; push it first." }
+    if ($LocalSha -and $LocalSha -ne $RemoteSha) {
+        return "local '$Name' is at $($LocalSha.Substring(0, 8)) but origin has $($RemoteSha.Substring(0, 8)); the lab would measure origin's. Push first."
+    }
+    return $null
+}
+
+function Get-HarnessDrift {
+    <#
+      .SYNOPSIS
+        Harness files main changed since RefSha forked. The dispatched ref supplies
+        the workflow as well as the candidate, so these run in their older form.
+    #>
+    param([Parameter(Mandatory)][string]$RefSha, [Parameter(Mandatory)][string]$MainRef)
+
+    $base = (& git merge-base $RefSha $MainRef)
+    if ($LASTEXITCODE -ne 0) { throw "git merge-base $RefSha $MainRef failed" }
+    # The harness is the lab workflows plus the .github/scripts files they name;
+    # other scripts there (dependency checks, sanitizer gates) don't touch the lab.
+    $workflows = @(& git ls-tree --full-tree --name-only "$MainRef" .github/workflows/ | Where-Object { $_ -like '.github/workflows/strength*.yml' })
+    if ($LASTEXITCODE -ne 0) { throw "git ls-tree $MainRef failed" }
+    $text = ($workflows | ForEach-Object { & git show "$($MainRef):$_" }) -join [Environment]::NewLine
+    $named = @([regex]::Matches($text, '\.github/scripts/[\w.-]+') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+    $harness = @($workflows + $named | ForEach-Object { ":(top)$_" })
+    if ($harness.Count -eq 0) { return @() }
+    $changed = @(& git diff --name-only $base $MainRef -- @harness)
+    if ($LASTEXITCODE -ne 0) { throw 'git diff over the harness paths failed' }
+    return @($changed | Where-Object { $_ })
+}
+
+function Test-HarnessDriftFixture {
+    <#
+      .SYNOPSIS
+        Get-HarnessDrift against a throwaway repository: a branch forked before main
+        changed strength.yml or a script it names reports it; a branch that already
+        has the change, and a change to a script the lab doesn't name, do not.
+    #>
+    $root = Join-Path ([IO.Path]::GetTempPath()) ("start-strength-lab-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path (Join-Path $root '.github/workflows') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $root '.github/scripts') -Force | Out-Null
+    Push-Location $root
+    try {
+        & git init -q -b main | Out-Host
+        & git config user.email 'selftest@example.invalid' | Out-Host
+        & git config user.name 'selftest' | Out-Host
+        Set-Content -Path '.github/workflows/strength.yml' -Value 'run: python .github/scripts/sprt.py'
+        Set-Content -Path '.github/scripts/sprt.py' -Value 'v1'
+        Set-Content -Path '.github/scripts/unrelated.py' -Value 'v1'
+        & git add -A | Out-Host
+        & git commit -q -m base | Out-Host
+        & git branch old | Out-Host
+        Set-Content -Path '.github/scripts/unrelated.py' -Value 'v2'
+        & git commit -q -am unrelated | Out-Host
+        $unrelatedOnly = @(Get-HarnessDrift -RefSha 'old' -MainRef 'main') -join ','
+        Set-Content -Path '.github/scripts/sprt.py' -Value 'v2'
+        & git commit -q -am script | Out-Host
+        $namedScript = @(Get-HarnessDrift -RefSha 'old' -MainRef 'main') -join ','
+        Set-Content -Path '.github/workflows/strength.yml' -Value 'run: python .github/scripts/sprt.py --v2'
+        & git commit -q -am workflow | Out-Host
+        & git branch fresh | Out-Host
+        # From a subdirectory: the live run's pathspecs must not resolve relative to it.
+        Push-Location '.github'
+        try { $fromSubdir = @(Get-HarnessDrift -RefSha 'old' -MainRef 'main') -join ',' } finally { Pop-Location }
+        return @{
+            UnrelatedOnly = $unrelatedOnly
+            NamedScript   = $namedScript
+            Old           = $fromSubdir
+            Fresh         = (@(Get-HarnessDrift -RefSha 'fresh' -MainRef 'main') -join ',')
+        }
+    }
+    finally {
+        Pop-Location
+        Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
+    }
+}
+
 $script:StartPromptReminder = 'Reminder: end this session with a start prompt for reading the result; an idle session is compacted after ~55 min.'
 
 function Invoke-SelfTest {
@@ -160,9 +251,18 @@ function Invoke-SelfTest {
     }
 
     $now = ConvertTo-Utc '2026-12-10T12:00:00Z'
+    $drift = Test-HarnessDriftFixture
     $checks = @(
         @{ Name = 'midnight end lands on the next day'; Actual = (Resolve-EndUtc -TimeOfDay ([timespan]'03:10:00') -AnchorUtc (ConvertTo-Utc '2026-12-08T22:40:00Z')).ToString('yyyy-MM-dd', $script:Invariant); Expect = '2026-12-09' }
         @{ Name = 'datetime input stays UTC';  Actual = (ConvertTo-Utc ([datetime]::SpecifyKind([datetime]'2026-12-10T12:00:00', [DateTimeKind]::Utc))).ToString('HH:mm', $script:Invariant); Expect = '12:00' }
+        @{ Name = 'stale: not on origin';        Actual = [bool](Get-StaleRefProblem -Name 'b' -LocalSha 'aaaaaaaaaa' -RemoteSha ''); Expect = $true }
+        @{ Name = 'stale: unpushed commits';     Actual = [bool](Get-StaleRefProblem -Name 'b' -LocalSha 'aaaaaaaaaa' -RemoteSha 'bbbbbbbbbb'); Expect = $true }
+        @{ Name = 'stale: in sync';              Actual = [bool](Get-StaleRefProblem -Name 'b' -LocalSha 'aaaaaaaaaa' -RemoteSha 'aaaaaaaaaa'); Expect = $false }
+        @{ Name = 'stale: no local branch (tag)'; Actual = [bool](Get-StaleRefProblem -Name 'b' -LocalSha '' -RemoteSha 'aaaaaaaaaa'); Expect = $false }
+        @{ Name = 'drift: unnamed script ignored';       Actual = $drift.UnrelatedOnly; Expect = '' }
+        @{ Name = 'drift: named script reported';        Actual = $drift.NamedScript; Expect = '.github/scripts/sprt.py' }
+        @{ Name = 'drift: workflow + script, from subdir'; Actual = $drift.Old; Expect = '.github/scripts/sprt.py,.github/workflows/strength.yml' }
+        @{ Name = 'drift: branch has the change';        Actual = $drift.Fresh; Expect = '' }
         @{ Name = 'no estimate parses to null';  Actual = ($null -eq (Get-AnnouncedEnd 'Batch custom holds 4 of 20 concurrent-job slots, leaving 16 for PR CI; no end-time estimate outside 10+0.1, Threads=1, concurrency 3.')); Expect = $true }
         @{ Name = '59 min away: no reminder';    Actual = (Test-NeedsStartPrompt -EndUtc $now.AddMinutes(59) -NowUtc $now); Expect = $false }
         @{ Name = '61 min away: reminder';       Actual = (Test-NeedsStartPrompt -EndUtc $now.AddMinutes(61) -NowUtc $now); Expect = $true }
@@ -202,6 +302,28 @@ function Get-LabRuns {
     $json = Invoke-Gh -Argument @('run', 'list', '--workflow', 'strength.yml', '--limit', '20',
         '--json', 'databaseId,status,url,createdAt,startedAt,headBranch')
     return @($json | ConvertFrom-Json)
+}
+
+& git fetch -q origin main | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'git fetch origin main failed' }
+$remoteLines = @(& git ls-remote origin "refs/heads/$Ref" "refs/tags/$Ref" "refs/tags/$Ref^{}")
+$peeled = @($remoteLines | Where-Object { $_ -like '*^{}' })
+$remoteLine = if ($peeled.Count -gt 0) { $peeled[0] } else { $remoteLines | Select-Object -First 1 }
+$remoteSha = if ($remoteLine) { ($remoteLine -split '\s+')[0] } else { '' }
+$localSha = (& git rev-parse --verify --quiet "refs/heads/$Ref")
+if ($LASTEXITCODE -ne 0) { $localSha = '' }
+$staleProblem = Get-StaleRefProblem -Name $Ref -LocalSha $localSha -RemoteSha $remoteSha
+if ($staleProblem) {
+    Write-Host "REFUSED: $staleProblem" -ForegroundColor Red
+    exit 1
+}
+& git fetch -q origin $remoteSha | Out-Host
+$drift = @(Get-HarnessDrift -RefSha $remoteSha -MainRef 'origin/main')
+if ($drift.Count -gt 0) {
+    Write-Host "WARNING: main changed the lab harness since '$Ref' forked, and the run uses the ref's copy:" -ForegroundColor Yellow
+    foreach ($d in $drift) { Write-Host "  $d" -ForegroundColor Yellow }
+    Write-Host '  Rebase onto origin/main first. For an already-merged commit, branch at it and check out' -ForegroundColor Yellow
+    Write-Host "  origin/main's harness files in one commit." -ForegroundColor Yellow
 }
 
 $before = @(Get-LabRuns)
