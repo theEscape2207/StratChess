@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Wraps 'gh workflow run strength.yml' so the end time comes from the run itself
-    rather than from mental arithmetic across time zones (#1083). The workflow's
+    rather than from mental arithmetic across time zones. The workflow's
     setup job announces the run's expected end in UTC ("Announce the slots held");
     this script waits for that annotation, converts it to Europe/Copenhagen, and
     prints it. The duration estimate therefore has one source: strength.yml.
@@ -35,9 +35,6 @@
     Any other strength.yml input as name=value, passed through as -f, e.g.
     -Field 'candidate_uci_options=Contempt=20'.
 
-.PARAMETER SetupTimeoutMinutes
-    How long to wait for the setup job's announcement.
-
 .PARAMETER SelfTest
     Run the end-time and reminder logic against fixed cases and exit.
 
@@ -56,16 +53,11 @@ param(
     [string]$ReferenceRef = 'merge-base',
 
     [Parameter(ParameterSetName = 'Run')]
-    [ValidateSet('full', 'max', 'normal', 'custom')]
     [string]$Batch = 'full',
 
     [Parameter(ParameterSetName = 'Run')]
     [AllowEmptyCollection()]
     [string[]]$Field = @(),
-
-    [Parameter(ParameterSetName = 'Run')]
-    [ValidateRange(1, 30)]
-    [int]$SetupTimeoutMinutes = 5,
 
     [Parameter(Mandatory, ParameterSetName = 'SelfTest')]
     [switch]$SelfTest
@@ -77,10 +69,13 @@ $ErrorActionPreference = 'Stop'
 $script:OwnerZone = [TimeZoneInfo]::FindSystemTimeZoneById('Europe/Copenhagen')
 $script:StartPromptAfterMinutes = 60
 $script:Invariant = [Globalization.CultureInfo]::InvariantCulture
+$script:SetupTimeoutMinutes = 5
 
 function ConvertTo-Utc {
-    param([Parameter(Mandatory)][string]$Value)
+    param([Parameter(Mandatory)]$Value)
 
+    # ConvertFrom-Json already yields a [datetime]; only a string is parsed.
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
     return [datetime]::Parse($Value, $script:Invariant,
         [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal)
 }
@@ -136,7 +131,7 @@ function Format-EndLine {
     param([Parameter(Mandatory)][datetime]$EndUtc, [Parameter(Mandatory)][bool]$Waved)
 
     $sprtNote = if ($Waved) { ', earlier if the SPRT decides at a wave' } else { '' }
-    return ('Ends ~{0} Copenhagen ({1} UTC){2}; later while PR CI holds slots.' -f
+    return ('Ends ~{0} Copenhagen ({1} UTC){2}.' -f
         (Format-OwnerTime $EndUtc), $EndUtc.ToString('HH:mm', $script:Invariant), $sprtNote)
 }
 
@@ -167,6 +162,7 @@ function Invoke-SelfTest {
     $now = ConvertTo-Utc '2026-12-10T12:00:00Z'
     $checks = @(
         @{ Name = 'midnight end lands on the next day'; Actual = (Resolve-EndUtc -TimeOfDay ([timespan]'03:10:00') -AnchorUtc (ConvertTo-Utc '2026-12-08T22:40:00Z')).ToString('yyyy-MM-dd', $script:Invariant); Expect = '2026-12-09' }
+        @{ Name = 'datetime input stays UTC';  Actual = (ConvertTo-Utc ([datetime]::SpecifyKind([datetime]'2026-12-10T12:00:00', [DateTimeKind]::Utc))).ToString('HH:mm', $script:Invariant); Expect = '12:00' }
         @{ Name = 'no estimate parses to null';  Actual = ($null -eq (Get-AnnouncedEnd 'Batch custom holds 4 of 20 concurrent-job slots, leaving 16 for PR CI; no end-time estimate outside 10+0.1, Threads=1, concurrency 3.')); Expect = $true }
         @{ Name = '59 min away: no reminder';    Actual = (Test-NeedsStartPrompt -EndUtc $now.AddMinutes(59) -NowUtc $now); Expect = $false }
         @{ Name = '61 min away: reminder';       Actual = (Test-NeedsStartPrompt -EndUtc $now.AddMinutes(61) -NowUtc $now); Expect = $true }
@@ -228,21 +224,21 @@ for ($i = 0; $i -lt 15 -and -not $run; $i++) {
     $run = @(Get-LabRuns | Where-Object { $_.databaseId -notin $knownIds -and $_.headBranch -eq $Ref }) | Select-Object -First 1
 }
 if (-not $run) {
-    Write-Host "Dispatched, but no new strength.yml run on '$Ref' appeared within 30 s. Check: gh run list --workflow strength.yml" -ForegroundColor Yellow
-    exit 1
+    Write-Host "Dispatched, but no new strength.yml run on '$Ref' appeared within 30 s; do not re-dispatch. Find it with: gh run list --workflow strength.yml" -ForegroundColor Yellow
+    exit 0
 }
 Write-Host "Run: $($run.url)" -ForegroundColor Cyan
 
 $running = @(Get-LabRuns | Where-Object { $_.status -eq 'in_progress' -and $_.databaseId -ne $run.databaseId })
 if ($running.Count -gt 0) {
-    $since = Format-OwnerTime (ConvertTo-Utc ([string]$running[0].startedAt))
+    $since = Format-OwnerTime (ConvertTo-Utc $running[0].startedAt)
     Write-Host "Queued behind $($running[0].url) (running since $since Copenhagen); this run starts when that one ends." -ForegroundColor Yellow
     Write-Host $script:StartPromptReminder -ForegroundColor Yellow
     exit 0
 }
 
 # Wait for setup to finish: its last step announces the slots held and the end.
-$deadline = (Get-Date).ToUniversalTime().AddMinutes($SetupTimeoutMinutes)
+$deadline = (Get-Date).ToUniversalTime().AddMinutes($script:SetupTimeoutMinutes)
 $setup = $null
 while ((Get-Date).ToUniversalTime() -lt $deadline) {
     $jobs = @(((Invoke-Gh -Argument @('run', 'view', "$($run.databaseId)", '--json', 'jobs')) | ConvertFrom-Json).jobs)
@@ -251,7 +247,7 @@ while ((Get-Date).ToUniversalTime() -lt $deadline) {
     Start-Sleep -Seconds 10
 }
 if (-not $setup -or $setup.status -ne 'completed') {
-    Write-Host "setup did not finish within $SetupTimeoutMinutes min; read the end time from the run summary." -ForegroundColor Yellow
+    Write-Host "setup did not finish within $($script:SetupTimeoutMinutes) min; read the end time from the run summary." -ForegroundColor Yellow
     Write-Host $script:StartPromptReminder -ForegroundColor Yellow
     exit 0
 }
@@ -274,7 +270,7 @@ $nowUtc = (Get-Date).ToUniversalTime()
 $timeOfDay = Get-AnnouncedEnd $announcement.message
 $endUtc = $null
 if ($null -ne $timeOfDay) {
-    $endUtc = Resolve-EndUtc -TimeOfDay $timeOfDay -AnchorUtc (ConvertTo-Utc ([string]$setup.completedAt))
+    $endUtc = Resolve-EndUtc -TimeOfDay $timeOfDay -AnchorUtc (ConvertTo-Utc $setup.completedAt)
     Write-Host (Format-EndLine -EndUtc $endUtc -Waved ($announcement.message -match 'at most')) -ForegroundColor Green
 }
 if (Test-NeedsStartPrompt -EndUtc $endUtc -NowUtc $nowUtc) {

@@ -117,8 +117,8 @@ builds neither, and only `-ReferenceExe <merge-base build>` attributes a delta t
 - **Do not hold the session open across a long match.** Start it, report that it is running, and end
   the turn. Polling keeps a large context alive for hours, the prompt cache expires underneath it,
   and the whole context is re-read at full price on wake.
-- State a lab run's slots held and end time when proposing it and at dispatch (copy the script's line),
-  as its cost, not as a reason to fall back on an instrument that will not answer.
+- State a lab run's slots held and end time when proposing it and at dispatch, as its cost, not as
+  a reason to fall back on an instrument that will not answer.
 
 ## Where the result came from
 
