@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Tear down a merged worktree: directory, local branch, and remote branch.
+    Tear down a merged worktree: directory and local branch.
 
 .DESCRIPTION
     Post-merge cleanup, which CLAUDE.md treats as part of finishing a task rather than an
@@ -35,7 +35,9 @@
     5. **A directory git cannot delete** does not stop branch cleanup. Windows can hold it
        open, and an unregistered directory is not a worktree; the script reports it instead.
 
-    Deletes the remote branch only if it exists. Optionally syncs `master` afterwards.
+    Leaves the remote branch to the PR closed cleanup workflow, its only owner: deleting
+    it here too raced that job, and whichever side lost reported a failure. Optionally
+    syncs `master` afterwards.
 
 .PARAMETER Name
     Worktree directory name under .claude/worktrees, or the Codex-managed parent
@@ -61,9 +63,6 @@
     Pass --force to `git worktree remove`, discarding modified and untracked files in
     that worktree. A resolved branch must still be merged, unless -AcceptUnmerged is
     also given. A detached worktree with no resolved branch has no merge check.
-
-.PARAMETER KeepRemote
-    Leave the remote branch alone.
 
 .PARAMETER SyncMaster
     Run Sync-Master.ps1 afterwards so local master reflects the merge.
@@ -107,7 +106,6 @@ param(
     [string]$Branch,
     [switch]$AcceptUnmerged,
     [switch]$DiscardChanges,
-    [switch]$KeepRemote,
     [switch]$SyncMaster,
     [switch]$FromInside,
     [Parameter(Mandatory = $true, ParameterSetName = 'SelfTest')]
@@ -352,7 +350,7 @@ if ($SelfTest) {
             & git -C $fixtureMain show-ref --verify --quiet refs/heads/codex/foo
             if ($LASTEXITCODE -eq 0) { throw "$layout local branch remains." }
             $remoteBranch = & git -C $fixtureMain ls-remote --heads origin codex/foo
-            if ($remoteBranch) { throw "$layout remote branch remains." }
+            if (-not $remoteBranch) { throw "$layout remote branch was deleted; the PR closed cleanup workflow owns it." }
             if ($layout -eq 'Claude') {
                 $mainHead = & git -C $fixtureMain rev-parse main
                 $masterHead = & git -C $fixtureMain rev-parse master
@@ -586,22 +584,10 @@ if ($resolvedBranch) {
     Write-Host "`n==> Deleting local branch" -ForegroundColor Cyan
     & git -C $MainCheckout branch -D $resolvedBranch
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "FAIL: local branch was not deleted; remote branch is unchanged." -ForegroundColor Red
+        Write-Host "FAIL: local branch was not deleted." -ForegroundColor Red
         exit 1
     }
     Write-Host "PASS: local branch deleted." -ForegroundColor Green
-
-    if (-not $KeepRemote) {
-        Write-Host "`n==> Deleting remote branch" -ForegroundColor Cyan
-        $remoteRef = & git -C $MainCheckout ls-remote --heads origin $resolvedBranch
-        if ($remoteRef) {
-            & git -C $MainCheckout push origin --delete $resolvedBranch
-            if ($LASTEXITCODE -ne 0) { Write-Host "FAIL: remote branch was not deleted." -ForegroundColor Red; exit 1 }
-            Write-Host "PASS: remote branch deleted." -ForegroundColor Green
-        } else {
-            Write-Host "Remote branch already gone." -ForegroundColor Green
-        }
-    }
 }
 
 if ($SyncMaster) {
