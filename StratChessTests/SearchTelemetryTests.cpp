@@ -170,6 +170,14 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	fired.nullmove = {.tried = 1, .cutoffs = 2, .failed = 3, .fail_nodes = 4};
 	fired.pruning = {.rfp = {1, 2, 3, 4, 5, 6}, .floor_binds = 7};
 	fired.qsearch = {.roots = 1, .delta = 2, .see = 3, .max_depth = 4};
+	fired.probcut = {.eligible = 1,
+	                 .tt_skips = 2,
+	                 .tried = 3,
+	                 .qsearches = 4,
+	                 .later = 5,
+	                 .probes = 6,
+	                 .cutoffs = 7,
+	                 .fail_nodes = 8};
 
 	const std::string fired_tt = "ttstats mainprobes 1 mainhits 2 maincutoffs 3 qsprobes 4 qshits 5 qscutoffs 6 "
 	                             "stores 45 declined 7 filled 8 refreshed 9 evictstale 10 evictcurrent 11 "
@@ -185,7 +193,8 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	          "lmr reduced 1 reducednodes 2 researched 3 confirmed 4 researchnodes 5",
 	          "lmrhistory capped 6 less 7 more 8 killer 9", "lmrcut raised 10 altonly 11 kmonly 12", fired_nodetypes,
 	          "nullmove tried 1 cutoffs 2 failed 3 failnodes 4", "pruning rfp 1/2/3/4/5/6 floorbinds 7",
-	          "qsearch roots 1 delta 2 see 3 maxdepth 4"});
+	          "qsearch roots 1 delta 2 see 3 maxdepth 4",
+	          "probcut eligible 1 ttskips 2 tried 3 qsearches 4 later 5 probes 6 cutoffs 7 failnodes 8"});
 
 	// Singular, frontier, lmp, quietsee and capturesee stay silent when they did not fire; ttstats prints whenever compiled.
 	const std::string zero_tt = "ttstats mainprobes 0 mainhits 0 maincutoffs 0 qsprobes 0 qshits 0 qscutoffs 0 "
@@ -277,6 +286,23 @@ TEST_CASE("SearchTelemetry - info string payloads keep their parsed wording and 
 	nullmove_untried.nullmove = {.tried = 0, .cutoffs = 1, .failed = 1, .fail_nodes = 1};
 	CHECK(payloads_of(nullmove_untried) == std::vector<std::string>{zero_tt});
 
+	// ProbCut prints on eligibility, so a transcript with the option off is unchanged.
+	SearchTelemetry probcut_only;
+	probcut_only.probcut.eligible = 2;
+	CHECK(payloads_of(probcut_only) ==
+	      std::vector<std::string>{zero_tt, "probcut eligible 2 ttskips 0 tried 0 qsearches 0 later 0 probes 0 "
+	                                        "cutoffs 0 failnodes 0"});
+	SearchTelemetry probcut_ineligible;
+	probcut_ineligible.probcut = {.eligible = 0,
+	                              .tt_skips = 1,
+	                              .tried = 1,
+	                              .qsearches = 1,
+	                              .later = 1,
+	                              .probes = 1,
+	                              .cutoffs = 1,
+	                              .fail_nodes = 1};
+	CHECK(payloads_of(probcut_ineligible) == std::vector<std::string>{zero_tt});
+
 	SearchTelemetry rfp_only;
 	rfp_only.pruning.rfp[5] = 3;
 	CHECK(payloads_of(rfp_only) == std::vector<std::string>{zero_tt, "pruning rfp 0/0/0/0/0/3 floorbinds 0"});
@@ -314,6 +340,42 @@ TEST_CASE("SearchTelemetry - singular counters sum across threads", "[search][te
 	CHECK(total.extensions == 33);
 	CHECK(total.verification_nodes == 44);
 	CHECK(total.multicuts == 55);
+}
+
+TEST_CASE("SearchTelemetry - probcut counters sum across threads and reset", "[search][telemetry][probcut]")
+{
+	SearchTelemetry total;
+	total.probcut = {.eligible = 1,
+	                 .tt_skips = 2,
+	                 .tried = 3,
+	                 .qsearches = 4,
+	                 .later = 5,
+	                 .probes = 6,
+	                 .cutoffs = 7,
+	                 .fail_nodes = 8};
+	SearchTelemetry helper;
+	helper.probcut = {.eligible = 10,
+	                  .tt_skips = 20,
+	                  .tried = 30,
+	                  .qsearches = 40,
+	                  .later = 50,
+	                  .probes = 60,
+	                  .cutoffs = 70,
+	                  .fail_nodes = 80};
+	total.add(helper);
+	const ProbCutStats& sum = total.probcut;
+	CHECK(sum.eligible == 11);
+	CHECK(sum.tt_skips == 22);
+	CHECK(sum.tried == 33);
+	CHECK(sum.qsearches == 44);
+	CHECK(sum.later == 55);
+	CHECK(sum.probes == 66);
+	CHECK(sum.cutoffs == 77);
+	CHECK(sum.fail_nodes == 88);
+
+	total.reset();
+	CHECK(total.probcut.eligible == 0);
+	CHECK(total.probcut.fail_nodes == 0);
 }
 
 // The profile counters' bookkeeping identities, on a search large enough to fill every bin.

@@ -365,6 +365,14 @@ struct NodeTypeStats {
 	}
 };
 
+// Adds a failed attempt's nodes to fail_nodes, nesting-exclusive. spent is the attempt's node span;
+// fail_nodes_before, fail_nodes when it began. Nested failures already added their own nodes, so only the
+// rest of the span is new.
+constexpr void add_exclusive_fail_nodes(int64_t& fail_nodes, int64_t spent, int64_t fail_nodes_before) noexcept
+{
+	fail_nodes += spent - (fail_nodes - fail_nodes_before);
+}
+
 // Null-move attempts. An aborted attempt is in tried only, so cutoffs + failed <= tried. failnodes
 // (both trees) is nesting-exclusive: a failed attempt inside another's subtree is counted once.
 struct NullMoveStats {
@@ -375,12 +383,10 @@ struct NullMoveStats {
 	int64_t failed = 0; // completed below beta
 	int64_t fail_nodes = 0;
 
-	// spent is the attempt's node span; fail_nodes_before, fail_nodes when it began. Nested failures
-	// already added their own nodes, so only the rest of the span is new.
 	void record_failed(int64_t spent, int64_t fail_nodes_before) noexcept
 	{
 		failed++;
-		fail_nodes += spent - (fail_nodes - fail_nodes_before);
+		add_exclusive_fail_nodes(fail_nodes, spent, fail_nodes_before);
 	}
 
 	void add(const NullMoveStats& other) noexcept
@@ -396,6 +402,49 @@ struct NullMoveStats {
 		if (tried != 0)
 			sink("nullmove tried " + std::to_string(tried) + " cutoffs " + std::to_string(cutoffs) + " failed " +
 			     std::to_string(failed) + " failnodes " + std::to_string(fail_nodes));
+	}
+};
+
+// ProbCut attempts. Frames unless marked. An aborted attempt is in tried only, so cutoffs plus
+// the frames behind failnodes are at most tried. failnodes (both trees) is nesting-exclusive, as null
+// move's. A TT-skipped frame never runs SEE, so the candidates the skip removes are not counted.
+struct ProbCutStats {
+	static constexpr bool compiled = kSearchProfileCompiled;
+
+	int64_t eligible = 0;   // passed probcut_eligible(), before the TT skip
+	int64_t tt_skips = 0;   // eligible, then turned away by the TT skip
+	int64_t tried = 0;      // ran a quiescence pre-test on at least one capture
+	int64_t qsearches = 0;  // captures: legal, SEE-qualified, given the pre-test
+	int64_t later = 0;      // captures: qsearches after the frame's first
+	int64_t probes = 0;     // captures: pre-tests passed, so a depth - 4 search started
+	int64_t cutoffs = 0;    // frames cut
+	int64_t fail_nodes = 0; // nodes of tried frames that completed without a cut
+
+	void record_failed(int64_t spent, int64_t fail_nodes_before) noexcept
+	{
+		add_exclusive_fail_nodes(fail_nodes, spent, fail_nodes_before);
+	}
+
+	void add(const ProbCutStats& other) noexcept
+	{
+		eligible += other.eligible;
+		tt_skips += other.tt_skips;
+		tried += other.tried;
+		qsearches += other.qsearches;
+		later += other.later;
+		probes += other.probes;
+		cutoffs += other.cutoffs;
+		fail_nodes += other.fail_nodes;
+	}
+
+	// Silent while nothing was eligible, so a transcript with ProbCut off is unchanged.
+	template <class Sink> void append_info(Sink&& sink) const
+	{
+		if (eligible != 0)
+			sink("probcut eligible " + std::to_string(eligible) + " ttskips " + std::to_string(tt_skips) + " tried " +
+			     std::to_string(tried) + " qsearches " + std::to_string(qsearches) + " later " + std::to_string(later) +
+			     " probes " + std::to_string(probes) + " cutoffs " + std::to_string(cutoffs) + " failnodes " +
+			     std::to_string(fail_nodes));
 	}
 };
 
@@ -561,6 +610,7 @@ struct SearchTelemetry {
 	CaptureSeePruningStats capture_see{};
 	CorrectionStats correction{};
 	HistoryPruningStats history_pruning{};
+	ProbCutStats probcut{};
 
 	void reset() noexcept
 	{
@@ -594,6 +644,8 @@ struct SearchTelemetry {
 			qsearch = QSearchStats{};
 		if constexpr (CorrectionStats::compiled)
 			correction = CorrectionStats{};
+		if constexpr (ProbCutStats::compiled)
+			probcut = ProbCutStats{};
 	}
 
 	void add(const SearchTelemetry& other) noexcept
@@ -628,6 +680,8 @@ struct SearchTelemetry {
 			qsearch.add(other.qsearch);
 		if constexpr (CorrectionStats::compiled)
 			correction.add(other.correction);
+		if constexpr (ProbCutStats::compiled)
+			probcut.add(other.probcut);
 	}
 
 	// Calls sink(std::string) once per payload, in the order UCI reports them.
@@ -663,5 +717,7 @@ struct SearchTelemetry {
 			qsearch.append_info(sink);
 		if constexpr (CorrectionStats::compiled)
 			correction.append_info(sink);
+		if constexpr (ProbCutStats::compiled)
+			probcut.append_info(sink);
 	}
 };

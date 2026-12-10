@@ -1050,6 +1050,22 @@ class AIPerlexTestFixture {
 	void set_null_move_depth_divisor(int divisor) const { ai->tuning_.null_move_depth_divisor = divisor; }
 	bool null_move_enabled() const { return ai->tuning_.null_move_enabled; }
 
+	void set_probcut(bool enabled, int margin = SearchTuning{}.probcut_margin) const
+	{
+		ai->tuning_.probcut_enabled = enabled;
+		ai->tuning_.probcut_margin = margin;
+	}
+	void set_probcut_min_depth(int depth) const { ai->tuning_.probcut_min_depth = depth; }
+	bool probcut_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame) const
+	{
+		return ai->probcut_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame);
+	}
+	static bool probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta)
+	{
+		return AIPerplex::probcut_tt_skips(entry, depth, probcut_beta);
+	}
+	const ProbCutStats& probcut_stats() const { return ai->td_.telemetry.probcut; }
+
 	bool search_is_aborted() const { return ai->control_.IsAborted(); }
 
 	// The same search, but handing back the whole result. The abort tests need game_state and

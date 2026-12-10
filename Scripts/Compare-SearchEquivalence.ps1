@@ -232,7 +232,7 @@ function ConvertTo-ComparableLines {
 }
 
 # 'info string' keys compared only when both builds emit them; see the help above.
-$OptionalInfoKeys = @('treenodes', 'ordering', 'lmr', 'lmrhistory', 'lmrcut', 'nodetypes', 'nullmove', 'pruning', 'qsearch', 'correction')
+$OptionalInfoKeys = @('treenodes', 'ordering', 'lmr', 'lmrhistory', 'lmrcut', 'nodetypes', 'nullmove', 'pruning', 'qsearch', 'correction', 'probcut')
 
 # The 'info string' keys a STRAT_SEARCH_PROFILE build adds: the first word of every sink() line in a
 # SearchTelemetry.h struct compiled under kSearchProfileCompiled, whether the line starts as a literal

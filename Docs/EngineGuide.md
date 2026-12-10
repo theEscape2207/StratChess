@@ -147,6 +147,13 @@ continuation history, the score LMR reads) is below minus the threshold is skipp
 draws on the spot, castles or is a killer, or every searched move so far was mated. 0 is
 off and searches the same tree; threshold 0 skips any negative score but never an unseen move's 0.
 
+`ProbCut` (check, default false), `ProbCutMargin` (spin, default 200, 0..1000) and `ProbCutMinDepth`
+(spin, default 5, 5..256) gate ProbCut (#1013). At a non-PV frame of at least the minimum depth, not in
+check, whose `beta` and `beta + margin` window lie outside the mate range, each capture that SEE says can
+clear `beta + margin` from the corrected eval gets a quiescence search, and on a pass a depth − 4 search,
+against that bar. The first to clear it cuts the frame: it stores LOWER at depth − 3 and returns `beta`.
+A TT entry at least that deep and valued below the bar skips the attempt. Off searches the same tree.
+
 ## Use the search service from C++
 
 Inside a target that compiles the engine sources, include `AIPerplex.h` and supply a root position
@@ -261,7 +268,7 @@ game, or one long `go movetime` from a middlegame position, and compare sizes on
 ### Search profile
 
 A build configured with `-DSTRAT_SEARCH_PROFILE=1` prints per-node counters for
-move ordering, LMR, node types, null move, pruning and quiescence after each search, each line only
+move ordering, LMR, node types, null move, pruning, quiescence and ProbCut after each search, each line only
 when its first field is non-zero (`pruning`: when either field is):
 
 ```
@@ -273,6 +280,7 @@ info string nullmove tried N cutoffs N failed N failnodes N
 info string pruning rfp D1/D2/D3/D4/D5/D6plus floorbinds N
 info string qsearch roots N delta N see N maxdepth N
 info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6plus sum D1/../D6plus sumsq D1/../D6plus
+info string probcut eligible N ttskips N tried N qsearches N later N probes N cutoffs N failnodes N
 ```
 
 - `cuts` are `pvs()` fail-highs below the root, singular verification frames excluded. `index` bins the cutting move's legal index.
@@ -321,6 +329,11 @@ info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6p
   `CorrectionHistoryNonPawnWeight`: per consumer read (the update's own read is not counted), the non-pawn
   tables' share of the correction, as reads that found it non-zero and a signed and an absolute sum.
   `Compare-SearchProfile.ps1` does not parse either.
+- `probcut` prints only while ProbCut found an eligible frame, so never with `ProbCut=false`. Frames:
+  `eligible` passed every guard, `ttskips` of those the TT skip turned away, `tried` ran a quiescence
+  pre-test, `cutoffs` were cut. Captures: `qsearches` were pre-tested, `later` of them not a frame's first,
+  `probes` passed and started a depth − 4 search. `failnodes` counts the nodes of tried frames that did
+  not cut, a nested failure once. An aborted frame is in `tried` only.
 
 The counting code is compiled out of the default build. With the tie-break seed unset or zero,
 profiling preserves the search tree. See [telemetry contracts](EngineContracts.md#telemetry-and-output)

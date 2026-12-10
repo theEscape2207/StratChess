@@ -41,6 +41,8 @@ namespace {
 		int null_move_reduction;
 		int null_move_min_depth;
 		int null_move_depth_divisor;
+		int probcut_margin;
+		int probcut_min_depth;
 		int see_pruning_margin;
 		int singular_min_depth;
 		int singular_tt_depth_margin;
@@ -67,6 +69,7 @@ namespace {
 		bool aspiration_enabled;
 		bool lmr_enabled;
 		bool null_move_enabled;
+		bool probcut_enabled;
 		bool see_pruning_enabled;
 		bool singular_extensions_enabled;
 		bool singular_multicut_enabled;
@@ -106,6 +109,9 @@ namespace {
 	SAME_MEMBER(null_move_reduction)
 	SAME_MEMBER(null_move_min_depth)
 	SAME_MEMBER(null_move_depth_divisor)
+	SAME_MEMBER(probcut_enabled)
+	SAME_MEMBER(probcut_margin)
+	SAME_MEMBER(probcut_min_depth)
 	SAME_MEMBER(see_pruning_enabled)
 	SAME_MEMBER(see_pruning_margin)
 	SAME_MEMBER(singular_extensions_enabled)
@@ -651,6 +657,24 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("NullMoveDepthDivisor", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("ProbCut", "true", tuning));
+	expected.probcut_enabled = true;
+	CHECK(tuning == expected);
+
+	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("ProbCutMargin", "100", tuning));
+	expected.probcut_margin = 100;
+	CHECK(tuning == expected);
+	CHECK(uci_rejection("ProbCutMargin", "1001") == Code::OutOfRange);
+
+	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("ProbCutMinDepth", "6", tuning));
+	expected.probcut_min_depth = 6;
+	CHECK(tuning == expected);
+	// At depth 4 the probe would be a quiescence, a different heuristic: the floor is policy.
+	CHECK(uci_rejection("ProbCutMinDepth", "4") == Code::OutOfRange);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("SeePruningMargin", "200", tuning));
 	expected.see_pruning_margin = 200;
 	CHECK(tuning == expected);
@@ -753,6 +777,9 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrCapSlack type spin default 1 min 0 max 1",
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
+	    "option name ProbCut type check default false",
+	    "option name ProbCutMargin type spin default 200 min 0 max 1000",
+	    "option name ProbCutMinDepth type spin default 5 min 5 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
 	    "option name SingularMinDepth type spin default 6 min 1 max 256",

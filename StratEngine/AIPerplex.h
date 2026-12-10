@@ -326,6 +326,21 @@ class AIPerplex final {
 	static bool has_two_non_pawn_pieces(const Board& board);
 	bool should_try_null_move(const ThreadData& td, int depth, int beta, int ply, bool is_pv_node, bool in_check,
 	                          bool zugzwang_safe) const;
+	// Every ProbCut guard but the TT skip, flag first, so a search with ProbCut off pays one test.
+	bool probcut_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame) const;
+	// ProbCut's TT skip; static so the tests can hand it entries directly. See the definition.
+	static bool probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta) noexcept;
+	enum class ProbCutOutcome : uint8_t { NoCut, Cut, Aborted };
+	struct ProbCutResult {
+		ProbCutOutcome outcome = ProbCutOutcome::NoCut;
+		int value = 0; // the probe's fail-soft value, on a cut
+		Move move;     // the capture that cut
+	};
+	// ProbCut's capture loop: the pre-tests and probes, not the frame's store or return. PruningEval is
+	// pvs()'s cached pruning_eval(), read once a capture exists.
+	template <class PruningEval>
+	ProbCutResult probcut(ThreadData& td, int depth, int probcut_beta, int ply, const Move& hash_move,
+	                      const PruningEval& pruning_eval, TranspositionTable& tt);
 	// Every reverse-futility guard except the static evaluation itself, so pvs() only pays for
 	// that evaluation on a node a cutoff could actually apply to.
 	bool reverse_futility_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame,
