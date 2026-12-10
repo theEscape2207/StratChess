@@ -3,9 +3,7 @@
     Sync local `master` up to date with `origin/main`.
 
 .DESCRIPTION
-    `origin/main` is the single canonical shared branch (`origin/master` was retired --
-    it was a leftover from an incomplete master->main rename and was never actually
-    relied on as a backup). Local `master` is a personal/scratch integration branch:
+    `origin/main` is the single canonical shared branch. Local `master` is a personal/scratch integration branch:
     safe to commit to directly, safe to let drift, and this script is how it gets
     reconciled with origin/main on demand -- fast-forwarded when possible, merged
     (preserving any local-only commits) when master has diverged.
