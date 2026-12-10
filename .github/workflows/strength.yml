@@ -44,10 +44,10 @@ on:
         description: "Book openings to skip before shard 0's slice. Give each run of a multi-run experiment its own range, so a confirmation never replays the openings a screen selected on"
         default: "0"
       batch:
-        description: "Standard batch. full: the ship gate, 26568 games on 18 shards with sprt, 1-4 h. normal: 20088 on 18, ~3 h, for a size. night: 36000 on 20, ~5 h, holding EVERY CI slot -- only with the owner's go for a window with no PR CI. custom: games, shards and sprt as given, e.g. a repair. A preset refuses a games, shards or sprt that contradicts it"
+        description: "full (default): the ship gate, 26568 games on 18 shards with sprt, 1-4 h. max: 36000 on 20, ~5 h, the smallest error bar, holding EVERY CI slot -- only on the owner's go for a window with no PR CI. normal: 20088 on 18, ~3 h, fixed. custom: games, shards and sprt as given, for repairs and calibration. A preset refuses a games, shards or sprt that contradicts it"
         type: choice
-        options: [custom, full, normal, night]
-        default: custom
+        options: [full, max, normal, custom]
+        default: full
       games:
         description: "Total games across all shards (2 per opening pair; rounded down to fit the shards evenly). Ignored by a batch preset unless it contradicts it"
         default: "20088"
@@ -73,7 +73,7 @@ on:
 
 # One strength run at a time, repository-wide. The group is deliberately a
 # constant rather than keyed on the ref: a run takes 18 of the 20 concurrent
-# jobs (a night batch all 20), so two runs on different refs would not queue -- they would both start,
+# jobs (a max batch all 20), so two runs on different refs would not queue -- they would both start,
 # take nine shards each, and starve normal CI for far longer than either needs.
 #
 # Never cancel a running match: a superseded build is cheap to redo, an
@@ -262,14 +262,20 @@ jobs:
           GAMES_INPUT: ${{ inputs.games }}
           SHARDS_INPUT: ${{ inputs.shards }}
           SPRT_INPUT: ${{ inputs.sprt }}
+          CANDIDATE_ARMS: ${{ inputs.candidate_arms }}
         run: |
           set -euo pipefail
+          # full is the default, so a screen dispatched without a batch lands here first.
+          if [ "$BATCH" = full ] && [ -n "$CANDIDATE_ARMS" ]; then
+            echo "::error::candidate_arms runs fixed-size, and batch=full is an SPRT run. Use batch=max or batch=normal."
+            exit 1
+          fi
           case "$BATCH" in
             custom) games=$GAMES_INPUT shards=$SHARDS_INPUT sprt=$SPRT_INPUT ;;
             full)   games=26568 shards=18 sprt=true ;;
             normal) games=20088 shards=18 sprt=false ;;
-            night)  games=36000 shards=20 sprt=false ;;
-            *) echo "::error::batch must be custom, full, normal or night ('$BATCH')"; exit 1 ;;
+            max)    games=36000 shards=20 sprt=false ;;
+            *) echo "::error::batch must be full, max, normal or custom ('$BATCH')"; exit 1 ;;
           esac
           # A raw input left at its default defers to the preset; any other value
           # contradicts it, and guessing which one was meant would mis-size the run.

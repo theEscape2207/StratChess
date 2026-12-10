@@ -18,32 +18,35 @@ The goal is measured positive Elo — speed serves that, it is not the objective
 | Did behaviour change at all? | `Compare-SearchEquivalence.ps1` | minutes | exact node/bestmove equality |
 | Slower or faster? | `Compare-Bench.ps1` (paired `Run-Bench` nps) | ~5 min | a speed verdict, not Elo |
 | Does the speed change differ on the lab's GCC? | `Compare-BenchLinux.ps1` (WSL) | ~15 min | a trend, read beside a lab row |
-| Did I break something? | local **SPRT** `NonRegression` | 40 min – 1 h | a verdict, if the effect is big enough |
 
 **Regression check** for a change meant to leave search alone — equivalence plus a paired bench
 series against the merge base, and the baseline build that silently skews it:
 [`reference/regression-check.md`](reference/regression-check.md).
 
-**Showing a change gained something** — one instrument:
+**Showing a change gained something** — the CI strength lab (`strength.yml`):
 
-| Question | Instrument | Cost | Gives you |
+| Batch | When | Cost | Gives you |
 |---|---|---|---|
-| Is this worth shipping? | **CI strength lab** (`strength.yml`), `batch=full`; `batch=night` in an owner-stated free window | Full: ~1–4 h, 18 of 20 CI slots. Night: ~5 h, all 20 | Full: **SPRT [0, 3] decision**, or ±3.0 Elo at the cap. Night: ±2.6, ships at Elo − err > 0 |
+| `batch=full`, the default | Any change meant to gain Elo | ~1–4 h, 18 of 20 CI slots | **SPRT [0, 3] decision**, or ±3.0 Elo at the cap |
+| `batch=max` | The owner says CI is free for ~5 h | ~5 h, **all 20** CI slots | ±2.6 Elo; ships at Elo − err > 0 |
 
-**The lab is the gate for anything meant to gain Elo.** A local SPRT's floor is ±10 Elo and most
-changes are worth 3-25, so it mostly returns inconclusive; the lab resolves ±3
-([`reference/why-the-lab-is-the-default.md`](reference/why-the-lab-is-the-default.md)). Run the
-local SPRT first if you like, as a 40-minute smoke test, but plan the lab run as the gate from the
-start rather than arriving at it after two inconclusive sessions.
+Choosing between them, multi-arm screens and the fixed `normal` batch:
+[`reference/strength-lab.md`](reference/strength-lab.md#batch-sizes).
+
+**A local match is for what the lab cannot answer**: a question about the shipping clang-cl binary
+(a compiler flag, PGO), since the lab builds with GCC, or a lab that is blocked (a red Nightly
+sanitizer, a CI outage). One box plays ~12 games/min, so an overnight match resolves ±10 Elo at best against
+the lab's ±3, and most changes are worth 3–25. A local point estimate is not a measurement: "+8 ±26"
+recorded as +8 is how false confidence accumulates.
 
 Once a candidate is correct and its comparison valid, its lab run comes first; cost attribution
 (profile, wall clock) runs alongside or after, never as a prerequisite. A run deferred for budget or
 capacity is recorded as unmeasured. A probe asked for "first" is there to inform the next decision:
 when it cannot change that decision, say so and run it conditionally or alongside. A follow-up whose
 whole work is one small lab run (a tuning arm, a 0–3 Elo probe) is filed with "(idle-lab candidate)"
-in its title and a Priority line to run it as a Night batch (`batch=night`; dispatch only with the owner's go). **Before dispatch, state the keep/delete rule** in the issue,
-design doc or PR body: the lab's ship rule
-([`reference/strength-lab.md`](reference/strength-lab.md#the-ship-rule)), quoted as it stands.
+in its title and a Priority line to run it when CI is otherwise unoccupied, preferably as Max.
+**Before dispatch, state the keep/delete rule** in the issue, design doc or PR body: the lab's
+ship rule ([`reference/strength-lab.md`](reference/strength-lab.md#the-ship-rule)), quoted as it stands.
 
 **Explaining a result** (how a search change reshaped the tree, which helps read its wall-clock or
 Elo result): `Compare-SearchProfile.ps1 -Before -After` on two
@@ -59,12 +62,6 @@ effect (`Measurements/profile-screen.md`). Field meanings and emission condition
 [EngineGuide](../../../Docs/EngineGuide.md#interpret-search-output). Fixed-depth wall clock is
 `Compare-WallClock.ps1 -Baseline <merge-base exe> -Candidate <exe>` (~6-9 min at its defaults: 8.8 min on 2026-11-06, 5.5 min on 2026-12-05).
 Neither screen predicts Elo: #545 and #634 parked on wall clock and later passed the lab.
-
-A **local fixed batch** (500 games, ~40 min, ±25 Elo) is supported but is not the default: a third
-of the lab's wall-clock for a fraction of its precision, so it mostly buys inconclusive runs. Reach
-for it when the lab is unavailable. Its point estimate is not a measurement — "+8 ±26" recorded as
-+8 is how false confidence accumulates. Below ~5% nps difference, nothing resolves it at any
-affordable game count.
 
 ## Before a local measurement: quiet window
 
@@ -97,10 +94,8 @@ The lab is `workflow_dispatch` only — it gates nothing and nothing triggers it
 gh workflow run strength.yml --ref <branch> -f reference_ref=<merge-base|tag|sha> -f batch=full
 ```
 
-That is the ship gate: a Full run that stops at the first SPRT decision. `batch=normal` when the size
-matters, such as an anchor step or a choice between two candidates. `batch=night` holds all 20 CI
-slots and needs the owner's go this session, whatever an issue says:
-[`reference/strength-lab.md`](reference/strength-lab.md) → Batch sizes, which picks the batch.
+That is the ship gate, and the default batch. `batch=max` holds all 20 CI slots, so it is dispatched
+only on the owner's go in this session; an issue naming Max sets the batch, never the time.
 `reference_ref` defaults to `merge-base`, which attributes the result to **this change alone**; a
 tag like `elo-reference-v2` measures cumulative strength instead. A feature that ships default-off is
 measured with `-f candidate_uci_options="Name=Value"` rather than a probe branch, so the binary that
@@ -109,41 +104,18 @@ a value its parser would reject (a spin takes unsigned decimal digits, a check `
 since the engine would otherwise ignore it and report a null result. Shard count, pooling, the ship
 rule and the failed-shard rule: [`reference/strength-lab.md`](reference/strength-lab.md).
 
-Locally, build the candidate first (`.\build.ps1 main`) — `Run-EloMatch.ps1` does not build it, and
-`build.ps1` builds the shipping clang-cl binary.
-
-```
-pwsh -ExecutionPolicy Bypass -File <abs>\Scripts\Run-Bench.ps1 -Exe <path>
-
-# fixed batch against the default anchor — "where do we stand"
-pwsh -ExecutionPolicy Bypass -File <abs>\Scripts\Run-EloMatch.ps1
-
-# does the pipeline work at all — 20 games, ~2 min, resolves nothing
-... Run-EloMatch.ps1 -Smoke
-
-# against the merge base rather than the anchor — the only way to attribute a delta to one change.
-# Every -Sprt form needs that same isolating reference, so build the merge base first.
-... Run-EloMatch.ps1 -ReferenceExe <merge-base build> -ReferenceTag <commit>
-... Run-EloMatch.ps1 -Sprt NonRegression -ReferenceExe <...> -ReferenceTag <...>   # "not worse"
-... Run-EloMatch.ps1 -Sprt Gain         -ReferenceExe <...> -ReferenceTag <...>   # "worth >= ~10"
-... Run-EloMatch.ps1 -Sprt Custom -Elo0 0 -Elo1 5 -ReferenceExe <...> -ReferenceTag <...>
-
-# a cumulative verdict, asked for deliberately — "how far ahead of the anchor are we"
-... Run-EloMatch.ps1 -Sprt Custom -Elo0 0 -Elo1 20 -AnchorSprt
-```
-
-`-Sprt Custom` requires both `-Elo0` and `-Elo1`. `-Sprt` cannot be combined with `-Smoke`: a
-20-game run can never reach a decision, so it would always read "inconclusive", which looks like a
-measurement and is not one.
+Locally, build the candidate and the merge base first (`.\build.ps1 main`): `Run-EloMatch.ps1`
+builds neither, and only `-ReferenceExe <merge-base build>` attributes a delta to one change.
+`Run-EloMatch.ps1 -?` lists the fixed, `-Smoke` and `-Sprt` forms; sizing them:
+[`reference/sizing-a-batch.md`](reference/sizing-a-batch.md).
 
 - **CI measurement budget is the user's call.** Report what deciding would cost and let them
   choose before dispatching the lab. Local-run permission follows the quiet-window rule above.
 - **Do not hold the session open across a long match.** Start it, report that it is running, and end
   the turn. Polling keeps a large context alive for hours, the prompt cache expires underneath it,
   and the whole context is re-read at full price on wake.
-- A lab run holds 18 of 20 CI slots for up to 4 h (Night: all 20 for ~5 h) and can delay every
-  other PR. State the slots held and the end time when proposing one and at dispatch, as its
-  cost, not as a reason to fall back on an instrument that will not answer.
+- State a lab run's slots held and end time when proposing it and at dispatch, as its cost, not as
+  a reason to fall back on an instrument that will not answer.
 
 ## Where the result came from
 
@@ -193,7 +165,7 @@ carrying a table per run instead of a verdict row — `Measurements/README.md` s
 reporting a time loss, illegal move or disconnect is discarded, never reported — a time loss most
 likely means the box was oversubscribed, which invalidates the batch rather than the one game.
 
-**Two more references, beyond the three linked above:**
+**Two more references, beyond those linked above:**
 
 - [`reference/reading-a-result.md`](reference/reading-a-result.md) — what each outcome licenses you
   to claim, and whether more games would help.

@@ -535,7 +535,8 @@ def resolve_batch(root):
         return re.search(rf'(?m)^      {name}:\n(?:        (?!default:).*\n)*        default: "?([^"\n]*)"?$', workflow)[1]
     output, summary = root / 'batch-output', root / 'batch-summary.md'
     base = {'GITHUB_OUTPUT': output.as_posix(), 'GITHUB_STEP_SUMMARY': summary.as_posix(),
-            'GAMES_INPUT': default('games'), 'SHARDS_INPUT': default('shards'), 'SPRT_INPUT': default('sprt')}
+            'GAMES_INPUT': default('games'), 'SHARDS_INPUT': default('shards'), 'SPRT_INPUT': default('sprt'),
+            'CANDIDATE_ARMS': ''}
 
     def resolve(batch, expected=0, **raw):
         output.unlink(missing_ok=True)
@@ -548,14 +549,16 @@ def resolve_batch(root):
 
     assert resolve('full') == ('26568', '18', 'true')
     assert resolve('normal') == ('20088', '18', 'false')
-    assert resolve('night') == ('36000', '20', 'false')
+    assert resolve('max') == ('36000', '20', 'false')
+    assert default('batch') == 'full', 'Full is the default batch'
     assert resolve('custom') == (default('games'), default('shards'), default('sprt'))
     assert resolve('custom', GAMES_INPUT='8', SHARDS_INPUT='2', SPRT_INPUT='true') == ('8', '2', 'true')
     # Repeating a preset's own value is not a contradiction; anything else is.
-    assert resolve('night', GAMES_INPUT='36000', SHARDS_INPUT='20') == ('36000', '20', 'false')
+    assert resolve('max', GAMES_INPUT='36000', SHARDS_INPUT='20') == ('36000', '20', 'false')
     assert resolve('full', SPRT_INPUT='true') == ('26568', '18', 'true')
-    for batch, raw in [('night', {'SHARDS_INPUT': '19'}), ('normal', {'SPRT_INPUT': 'true'}),
-                       ('full', {'GAMES_INPUT': '20000'}), ('weekend', {})]:
+    assert resolve('max', CANDIDATE_ARMS='X=1;X=2') == ('36000', '20', 'false')
+    for batch, raw in [('max', {'SHARDS_INPUT': '19'}), ('normal', {'SPRT_INPUT': 'true'}),
+                       ('full', {'GAMES_INPUT': '20000'}), ('full', {'CANDIDATE_ARMS': 'X=1;X=2'}), ('weekend', {})]:
         resolve(batch, expected=1, **raw)
     print('PASS: batch presets resolve, and a contradicting raw input is refused')
 
@@ -565,8 +568,9 @@ def resolve_batch(root):
                                              'CANDIDATE_TC': '10+0.1', 'REFERENCE_TC': '10+0.1', 'THREADS': '1',
                                              'MATCH_CONCURRENCY': '3', 'SPRT': 'false', **env})
         return summary.read_text()
-    night = announce(SHARDS='20', GAMES_PER_SHARD='1800')
-    assert 'all 20 of 20 concurrent-job slots' in night and 'about 5 h 5 min, ending ~' in night and 'at the earliest' in night, night
+    maximal = announce(SHARDS='20', GAMES_PER_SHARD='1800')
+    assert 'all 20 of 20 concurrent-job slots' in maximal and 'about 5 h 5 min, ending ~' in maximal \
+        and 'at the earliest' in maximal, maximal
     full = announce(SHARDS='18', GAMES_PER_SHARD='1476', SPRT='true')
     assert '18 of 20 concurrent-job slots, leaving 2' in full and 'at most 4 h 13 min' in full, full
     assert 'no end-time estimate' in announce(SHARDS='18', GAMES_PER_SHARD='1476', THREADS='4')

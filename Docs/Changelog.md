@@ -27,17 +27,24 @@ GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
 ### Added
 
-- `strength.yml` input `batch` (`full | normal | night`, default `custom`) sets `games`, `shards`
-  and `sprt` together, so a dispatch no longer depends on someone recalling that Night is 36000
-  games on 20 shards. A raw value that contradicts the preset is refused. `setup` states the slots
-  held and the estimated end in the run summary and as an annotation.
+- `strength.yml` input `batch`: `full` (the default), `max` (the former Night batch, renamed
+  away from Nightly), `normal` or `custom`. It sets `games`, `shards` and `sprt` together, so a
+  dispatch no longer depends on recalling that the 5-hour batch is 36000 games on 20 shards. A raw
+  value that contradicts the preset is refused, and `setup` states the slots held and the earliest
+  end. Repairs and calibration now pass `batch=custom`.
 
 ### Changed
 
-- `measure-strength`: one decision table for the batches, with slots held and when not to use
-  each, and corrected "18 of 20" lines that read as if every batch held 18. A Night batch needs the
-  owner's go in the current session; an issue naming Night sets the size, never the time. On
-  2026-12-09 an issue's "fixed Night batch" was dispatched in the daytime and blocked PR CI for ~5 h.
+- `measure-strength`: Full is the default batch, Max is used when the owner says CI is free for
+  ~5 h, and Normal sits between them. A Max batch needs the owner's go in the current session; an
+  issue naming it sets the size, never the time. On 2026-12-09 an issue's "fixed Night batch" was
+  dispatched in the daytime and blocked PR CI for ~5 h. A local match is now only for what the lab
+  cannot answer: a clang-cl-only question, or a blocked lab.
+
+### Removed
+
+- `measure-strength/reference/why-the-lab-is-the-default.md`: its one live fact, the local ±10 Elo
+  floor, moved into the skill.
 
 ## 2026-12-10: Remote branch deletion has one owner
 
