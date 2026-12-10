@@ -24,6 +24,23 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-10: ProbCut, default off (#1013, slice 2)
+
+- New UCI options `ProbCut` (default false), `ProbCutMargin` (200) and `ProbCutMinDepth` (5, its
+  minimum). At a non-PV frame, after null move, a capture whose quiescence and then depth − 4 search
+  both clear `beta + margin` cuts the frame: it stores LOWER at depth − 3 and returns `beta`. With the
+  option off the search is node-identical. It ships off so the strength lab can measure the option alone
+  on the merging binary; a pass flips the default in a follow-up.
+- The lab plan: arm 1 is margin 200, and only a non-pass leads on. Then a throwaway confirmation spike
+  re-searches a sample of each margin's cuts with ProbCut off. Above 5% unconfirmed at 200, the second
+  arm is 250; otherwise, at most 5% unconfirmed at 100, it is 100; otherwise the code is deleted, as it
+  is after a second non-pass. The 5% is an owner-approved decision threshold, not a calibrated one.
+- Trade-offs accepted: no material guard (`MATERIAL_PRUNING_MIN_PIECES`), since SEE only filters here
+  and the cut comes from real searches; the TT skip takes any bound, trading missed cuts for probes never
+  started; and the eval read goes through the frame's cache, so with the option on such a frame also
+  stores its static eval and may update correction history, and the lab measures those effects with it.
+- Search-profile builds print `info string probcut …` (`Docs/EngineGuide.md`).
+
 ## 2026-12-10: Start-StrengthLab.ps1 dispatches the lab and prints its Copenhagen end (#1083)
 
 - `Scripts/Start-StrengthLab.ps1` replaces the raw `gh workflow run strength.yml` line in

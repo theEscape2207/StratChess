@@ -90,6 +90,8 @@ repeats the aborted-frame tripwire; change both together.
   - **The pawn-structure cache** (`PawnCache.h`, one per thread) memoises a pure function of its
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
+  - **`cont_key[ply + 1]`** is scratch for the child about to be searched, overwritten before any
+    other reader, so null move and ProbCut write it above the guard, as the move loop does.
   - **`seldepth`** is written at frame entry and kept from frames that never finished: it reports
     how deep the search went, and no search decision reads it.
 - **A multi-PV rank after the first stores nothing at the root key.** Its root searches a smaller
@@ -147,6 +149,14 @@ repeats the aborted-frame tripwire; change both together.
   Neither consumer checks the halfmove clock, though the key omits it (#347; #549 measured zero
   exposure in ordinary play). A rule-50 guard added for #347 must cover both while keeping the
   hash move usable.
+- **A ProbCut cut (`ProbCut`, default off) stores a selective LOWER at depth − 3 and returns `beta`.**
+  The value is one capture's depth − 4 search against `beta + ProbCutMargin`. Later readers reuse it
+  without repeating that evidence: the non-PV TT cutoff at depth ≤ depth − 3, quiescence at any positive
+  depth, reverse futility's TT refinement, and singular candidacy within `SingularTtDepthMargin`. The
+  same-key policy can let it replace a deeper entry of an older generation (a previous-generation depth-5
+  CUT entry ranks 768, a fresh depth-4 one 1024). The cutting frame writes no killer, history, PV or
+  correction entry, since its return sits above them; completed descendants of the probe keep theirs.
+  An exclusion frame never tries ProbCut: its captures include the excluded move.
 - **TT clearing is a lifecycle operation.** `TranspositionTable::clear()` takes a table-wide mutex
   to serialize clears. Probes and stores are lock-free and do not take that mutex; callers must
   exclude concurrent stores. See [TranspositionTable.h](../StratEngine/TranspositionTable.h).
