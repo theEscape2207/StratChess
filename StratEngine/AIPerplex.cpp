@@ -203,6 +203,100 @@ namespace {
 	}
 } // namespace
 
+// ProbCut's TT skip: the frame's MAIN entry is at least as deep as the store a cut would make (depth - 3)
+// and valued below probcut_beta, so the table already holds a search as deep as the probe that came out
+// below its bar. Any bound, not only UPPER or EXACT, which alone prove the probe would fail: a LOWER entry
+// there proves nothing either way, yet it is the common case -- an iterative-deepening revisit holds the
+// last iteration's LOWER at depth - 1 -- and skipping it trades missed cuts for probes never started.
+// ProbCutStats counts the skips; narrowing to UPPER and EXACT is a one-term follow-up. A QUIESCENCE
+// entry carries another depth unit and is ignored, as at the cutoff.
+bool AIPerplex::probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta) noexcept
+{
+	return entry && entry->phase == SearchPhase::MAIN && entry->depth >= depth - 3 && entry->value < probcut_beta;
+}
+
+// Out of line for has_no_legal_move()'s reason: the capture list would otherwise sit on the frame of every
+// pvs() node, not only the few that try ProbCut.
+//
+// A capture is tried only when SEE says it can clear probcut_beta from the corrected eval. The threshold is
+// not clamped: with the eval already above probcut_beta it is negative, so a capture SEE calls slightly
+// losing still qualifies -- the rule #1013's diagnostic measured. Each qualifying capture first runs a
+// quiescence pre-test against the raised bar, and only a pass pays for the depth - 4 probe; without the
+// pre-test every failure would cost a probe rather than a quiescence.
+//
+// The probe child is not a cut node: the probe cuts only if that child fails low, the null-move child's
+// reasoning. Its abort guards are the move loop's, one after the pre-test so an aborted quiescence never
+// launches a probe, one after UndoMove; an aborted attempt keeps nothing (see the caller).
+template <class PruningEval>
+STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int depth, int probcut_beta, int ply,
+                                                           const Move& hash_move, const PruningEval& pruning_eval,
+                                                           TranspositionTable& tt)
+{
+	// ComputeCaptures also adds quiet promotions; the loop skips them, keeping capture-promotions. Ordered by
+	// MVV-LVA, the order ScoreMoves gives inside a capture tier, with the hash move first when it is a capture.
+	MoveList captures;
+	MoveGenerator::ComputeCaptures(td.board, captures);
+	MoveSorter::SortMovesByValue(captures, td.board);
+	if (const auto hash_at = std::find(captures.begin(), captures.end(), hash_move); hash_at != captures.end())
+		std::rotate(captures.begin(), hash_at, hash_at + 1);
+
+	auto& stats = td.telemetry.probcut;
+	const int64_t start_nodes = td.nodes_searched + td.qnodes_searched;
+	const int64_t start_fail_nodes = stats.fail_nodes;
+
+	// Read through the frame's cache once a capture exists, so with ProbCut on, a frame that reaches here
+	// knows its static eval and then stores it in the TT and may update correction history at the bottom
+	// of pvs(). Accepted (#1013 D7): an uncached read would make ProbCut the one eval reader bypassing the
+	// cache, and would pay an Evaluate() the frame then throws away. So a lab arm with only this option
+	// changed measures ProbCut together with those effects.
+	std::optional<int> see_threshold;
+	int pretests = 0;
+	for (const Move move : captures) {
+		if (!MoveHelper::IsCapture(move))
+			continue;
+		if (!see_threshold)
+			see_threshold = probcut_beta - pruning_eval();
+		if (!See::see_ge(td.board, move, *see_threshold))
+			continue;
+		if (!td.board.DoMove(move))
+			continue;
+
+		// Scratch like the move loop's, and a searched edge like its moves.
+		td.cont_key[ply + 1] = static_cast<uint16_t>(continuation_index(td.board.GetPiece(move.to()), move.to()));
+		td.nodes_searched++;
+		if constexpr (kSearchProfileCompiled) {
+			stats.tried += pretests == 0 ? 1 : 0;
+			stats.later += pretests == 0 ? 0 : 1;
+			stats.qsearches++;
+		}
+		++pretests;
+
+		int value = -quiescence(td, -probcut_beta, -probcut_beta + 1, QSEARCH_BUDGET, ply + 1, tt);
+		if (control_.IsAborted()) {
+			td.board.UndoMove(move);
+			return {ProbCutOutcome::Aborted, 0, Move::EmptyMove()};
+		}
+		if (value >= probcut_beta) {
+			if constexpr (kSearchProfileCompiled) {
+				stats.probes++;
+				td.telemetry.nodetypes.expect_null_child(ply);
+			}
+			value = -pvs(td, depth - 4, -probcut_beta, -probcut_beta + 1, ply + 1, false, false, tt);
+		}
+		td.board.UndoMove(move);
+
+		if (control_.IsAborted())
+			return {ProbCutOutcome::Aborted, 0, Move::EmptyMove()};
+		if (value >= probcut_beta)
+			return {ProbCutOutcome::Cut, value, move};
+	}
+
+	if constexpr (kSearchProfileCompiled)
+		if (pretests != 0)
+			stats.record_failed(td.nodes_searched + td.qnodes_searched - start_nodes, start_fail_nodes);
+	return {};
+}
+
 int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, bool cut_node,
                    TranspositionTable& tt)
 {
@@ -493,6 +587,47 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 
 		if constexpr (kSearchProfileCompiled)
 			null_stats.record_failed(td.nodes_searched + td.qnodes_searched - null_start, null_start_fail);
+	}
+
+	// ProbCut (#1013, ProbCut off by default): a winning capture that clears beta + margin in quiescence and
+	// then at depth - 4 is taken as proof the frame would fail high at full depth. Here, after null move, so a
+	// frame null move cut never reaches it, and before the singular verification, which a cut pre-empts
+	// along with multi-cut. The guards are in probcut_eligible().
+	//
+	// No material guard (MATERIAL_PRUNING_MIN_PIECES): that protects moves SEE prunes unverified, while
+	// here SEE only filters, and the cut comes from real searches scored by the real eval, endgame scale
+	// included. In a scaled ending SEE can forgo a cut but not create one; the risk left is a long
+	// conversion depth - 4 misses, which the tactical gates and the lab cover.
+	if (probcut_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame)) {
+		const int probcut_beta = beta + tuning_.probcut_margin;
+		if constexpr (kSearchProfileCompiled)
+			td.telemetry.probcut.eligible++;
+		if (probcut_tt_skips(tt_entry, depth, probcut_beta)) {
+			if constexpr (kSearchProfileCompiled)
+				td.telemetry.probcut.tt_skips++;
+		} else {
+			const ProbCutResult probe = probcut(td, depth, probcut_beta, ply, hash_move, pruning_eval, tt);
+			// The unwind invariant: an aborted attempt stores nothing and best_value is still the sentinel.
+			if (probe.outcome == ProbCutOutcome::Aborted)
+				return best_value;
+			if (probe.outcome == ProbCutOutcome::Cut) {
+				if constexpr (kSearchProfileCompiled)
+					td.telemetry.probcut.cutoffs++;
+				// LOWER at depth - 3: the capture plus its depth - 4 child is nominally a depth - 3 search of
+				// this node, and the child's fail-soft value bounds it there. A full-depth store (null move's
+				// rule) would let one probe answer later visits at depth - 1 and depth. The same-key policy
+				// decides whether it lands, and can replace a deeper entry of an older generation. It is reused
+				// unrepeated by the TT cutoff, quiescence, reverse futility's refinement and singular candidacy
+				// (Docs/EngineContracts.md). Then fail-hard beta: the claim at this depth is the speculative
+				// one, so the null-window caller gets exactly its alpha -- no killer, history or PV write --
+				// and this frame makes no ordering or correction write either: the return is above them.
+				record_tt_store(td,
+				                tt.store(key, static_cast<int16_t>(probe.value), static_cast<int16_t>(depth - 3),
+				                         static_cast<int16_t>(ply), probe.move, BoundType::LOWER, NodeType::CUT_NODE,
+				                         SearchPhase::MAIN, storable_static_eval(td, static_eval_known, static_eval)));
+				return beta;
+			}
+		}
 	}
 
 	// In check, only the legal evasions, typically a handful of the pseudo-legal moves, in the same
@@ -1600,6 +1735,28 @@ bool AIPerplex::should_try_null_move(const ThreadData& td, int depth, int beta, 
 	// single-piece endgames won by domination/zugzwang (KQ vs KR,
 	// where the lone rook loses only because its side must move).
 	return zugzwang_safe;
+}
+
+bool AIPerplex::probcut_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame) const
+{
+	if (!tuning_.probcut_enabled)
+		return false;
+	if (is_pv_node || in_check)
+		return false;
+	// Load-bearing, not defence in depth: a verification frame skipped its TT probe and its captures
+	// include the excluded move, so a cut would answer for the full move set and could deny a singular
+	// extension on the strength of the very move under test.
+	if (is_exclusion_frame)
+		return false;
+	if (depth < tuning_.probcut_min_depth)
+		return false;
+	if (std::abs(beta) >= GameValues::Mate_Threshold)
+		return false;
+	// The shifted window must stay finite too. Near the top a margin pushes it into the mate band, where an
+	// ordinary stand-pat fail-high would be stored as a synthetic mate and rebased by ply; at margin 0 and
+	// the lowest finite beta, its lower edge reaches -Mate_Threshold.
+	const int probcut_beta = beta + tuning_.probcut_margin;
+	return probcut_beta < GameValues::Mate_Threshold && probcut_beta - 1 > -GameValues::Mate_Threshold;
 }
 
 bool AIPerplex::frontier_futility_eligible(int depth, int alpha, bool is_pv_node, bool in_check,

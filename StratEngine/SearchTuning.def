@@ -68,6 +68,13 @@ TUNING_FIELD(int,     null_move_min_depth, 3,    1,     std::numeric_limits<int>
 // is the kill switch.
 TUNING_FIELD(int,     null_move_depth_divisor, 4, 0,    MAX_PLY,                         true, "NullMoveDepthDivisor", true)
 
+// ProbCut (#1013): a capture whose quiescence and depth - 4 search both clear beta + margin cuts a
+// non-PV frame (see pvs()). Off until the strength lab rules on it. The depth floor of 5 is policy,
+// not a crash guard: at 4 the probe would be a quiescence, a second stand-pat cut nothing measured.
+TUNING_FLAG(probcut_enabled,   false, false, true,    true, "ProbCut",         true)
+TUNING_FIELD(int,     probcut_margin,    200,   0,     1000,    true, "ProbCutMargin",   true)
+TUNING_FIELD(int,     probcut_min_depth, 5,     5,     MAX_PLY, true, "ProbCutMinDepth", true)
+
 // Gates SEE pruning in quiescence only, never the SEE capture tiers in ScoreMoves, and turning it
 // off must leave the search node-identical. The !in_check guard at the pruning site is
 // correctness, not tuning, and is deliberately outside this flag.
