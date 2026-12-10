@@ -23,6 +23,19 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-10: Remote branch deletion has one owner
+
+### Changed
+
+- `Remove-Worktree.ps1` no longer deletes the remote branch; `pr-closed-cleanup.yml` is its only
+  deleter, and passes when the branch is already gone. Both used to delete it after a merge, and
+  whichever ran second failed: the script exited before `-SyncMaster`, or the CI job went red on
+  HTTP 422. Accepted: a branch pushed without ever opening a PR now stays on the remote.
+
+### Removed
+
+- `Remove-Worktree.ps1 -KeepRemote`, which had no callers.
+
 ## 2026-12-08: History pruning (#1015)
 
 ### Added

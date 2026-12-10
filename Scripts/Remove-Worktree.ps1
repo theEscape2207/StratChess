@@ -35,9 +35,10 @@
     5. **A directory git cannot delete** does not stop branch cleanup. Windows can hold it
        open, and an unregistered directory is not a worktree; the script reports it instead.
 
-    Leaves the remote branch to the PR closed cleanup workflow, its only owner: deleting
-    it here too raced that job, and whichever side lost reported a failure. Optionally
-    syncs `master` afterwards.
+    Leaves the remote branch to the PR closed cleanup workflow, which deletes it when its
+    PR closes: deleting it here too raced that job, and whichever side lost reported a
+    failure. A branch never given a PR stays on the remote. Optionally syncs `master`
+    afterwards.
 
 .PARAMETER Name
     Worktree directory name under .claude/worktrees, or the Codex-managed parent
@@ -393,7 +394,6 @@ if ($SelfTest) {
             if (-not (Test-Path -LiteralPath $squashedDirty)) { throw "-AcceptUnmerged discarded a dirty file." }
             & git -C $fixtureMain show-ref --verify --quiet refs/heads/codex/squashed
             if ($LASTEXITCODE -ne 0) { throw "Refused -AcceptUnmerged deleted the local branch." }
-            if (-not (& git -C $fixtureMain ls-remote --heads origin codex/squashed)) { throw "Refused -AcceptUnmerged deleted the remote branch." }
 
             Remove-Item -LiteralPath $squashedDirty
             & pwsh -ExecutionPolicy Bypass -File $fixtureScript -Name squashed -AcceptUnmerged 2>&1 | Out-Null
