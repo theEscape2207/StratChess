@@ -33,8 +33,7 @@
     - Safe to run unconditionally / repeatedly -- it's a no-op if already up to date.
 
 .PARAMETER SelfTest
-    Run the stash-restore assertions against a throwaway fixture
-    repository and exit.
+    Run the stash-restore assertions against a throwaway fixture repository and exit.
     Touches nothing outside the fixture. Exits 1 on any failure.
 
 .HOW TO INVOKE (from bash, cmd, or PowerShell)

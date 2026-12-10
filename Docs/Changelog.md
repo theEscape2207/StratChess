@@ -16,20 +16,21 @@ its result in `Measurements/` instead. What goes where:
 - **PR body only:** validation evidence — equivalence, tests, codegen, tactical runs, reviews.
 - **`Measurements/` ledgers:** the full measurement detail.
 
-Dates up to 2026-12-10 are PR merge dates, verified against `gh pr list`/`gh pr view`. A handful of
+Dates up to and including #1075 are PR merge dates, verified against `gh pr list`/`gh pr view`. A handful of
 entries couldn't be matched with confidence — those remain in the undated pocket below.
 
 Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Date a heading
-the day its entry was written or last changed (Copenhagen).
+the day its entry was written or last changed (Copenhagen); a later commit that changes the
+entry, such as filling its lab result, re-dates it.
 
 ## 2026-12-10: Changelog headings carry the authoring date (#1081)
 
 - A heading is dated the day its entry was written or last changed, not the merge day. The
   merge day is unknown while the PR is written, so every PR merged after midnight needed a
   follow-up date fix. Order comes from the entry's position and release membership from git
-  tags; nothing read the dates. A lab-result commit that fills the Results line re-dates the
-  heading, which covers the usual overnight-lab case.
+  tags; nothing read the dates. A lab-result commit re-dates the heading, which covers
+  the usual overnight-lab case.
 - Removed: `Sync-Master.ps1`'s merge-day check and its self-test case.
 
 ## 2026-12-10: Strength lab batch presets (#1075)

@@ -123,8 +123,7 @@ happened on PR #148). Same rule for creation — never `gh pr create`.
 
 **Changelog:** every PR above Docs tier adds an entry, or says `none — <reason>` under the body's
 `## Changelog`; when one is due and what it holds: the `Docs/Changelog.md` header. Follow its
-heading convention, dated the day you write or last change the entry (Copenhagen), never
-`Unreleased`.
+heading and dating convention, never `Unreleased`.
 
 ## 3. PR body
 
