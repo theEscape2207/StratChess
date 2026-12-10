@@ -657,8 +657,8 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("NullMoveDepthDivisor", "-1") == Code::InvalidType);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("ProbCut", "true", tuning));
-	expected.probcut_enabled = true;
+	REQUIRE_FALSE(parse_uci("ProbCut", "false", tuning));
+	expected.probcut_enabled = false;
 	CHECK(tuning == expected);
 
 	expected = SearchTuning{};
@@ -777,7 +777,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrCapSlack type spin default 1 min 0 max 1",
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
-	    "option name ProbCut type check default false",
+	    "option name ProbCut type check default true",
 	    "option name ProbCutMargin type spin default 200 min 0 max 1000",
 	    "option name ProbCutMinDepth type spin default 5 min 5 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
