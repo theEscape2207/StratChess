@@ -306,7 +306,9 @@ when it is changed deliberately — see `.claude/plans/retained/full-build-test-
 
 `check-starting-fen.yml` is path-filtered to `StratChessEvolved/game_settings.json` and does not run
 otherwise. `pr-closed-cleanup.yml` fires once per closed PR — deleting same-repository head branches
-and caches scoped to the PR ref whether the PR merged or was cancelled. Both gate nothing.
+and caches scoped to the PR ref whether the PR merged or was cancelled. It is the only deleter of a
+PR's remote branch (`Remove-Worktree.ps1` leaves it), and a branch already gone passes. Both gate
+nothing.
 
 Self-play stays local-only (`Validate-PrePR.ps1`); its timeout-based nondeterminism is not worth CI
 flakiness. The `[slow]` Catch2 tier runs in `extended-tests` and `sanitize-extended` nightly jobs.

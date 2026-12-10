@@ -7,7 +7,9 @@ on:
     types: [closed]
 
 jobs:
-  # Dependabot manages its own branches, so the DELETE may 404.
+  # The only owner of a PR's head branch: Remove-Worktree.ps1 leaves it here,
+  # since deleting it on both sides raced. A branch already gone (deleted from
+  # the PR page) passes. Dependabot manages its own branches, so they are skipped.
   delete-branch:
     if: github.event.pull_request.head.repo.full_name == github.repository && !contains(fromJSON('["master", "main"]'), github.event.pull_request.head.ref) && !startsWith(github.event.pull_request.head.ref, 'dependabot/')
     runs-on: ubuntu-latest
@@ -15,9 +17,19 @@ jobs:
     permissions:
       contents: write
     steps:
-      - run: gh api -X DELETE repos/${{ github.repository }}/git/refs/heads/${{ github.event.pull_request.head.ref }}
+      - run: |
+          set -uo pipefail
+          if out=$(gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_REF" 2>&1); then
+            echo "Deleted $HEAD_REF."
+          elif grep -q 'Reference does not exist' <<< "$out"; then
+            echo "$HEAD_REF was already deleted."
+          else
+            echo "$out"
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
 
   # A cache written on refs/pull/N/merge can only ever be restored by another run
   # on that same PR -- actions/cache reads from the run's own ref or from the
