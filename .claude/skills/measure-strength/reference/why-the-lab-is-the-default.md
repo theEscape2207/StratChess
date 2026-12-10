@@ -13,7 +13,7 @@ resolved nothing.
 
 ## Cost is not the tie-breaker people assume
 
-What a lab run spends is wall-clock and 18 of 20 CI slots — runner minutes have never been the
+What a lab run spends is wall-clock and CI slots (18 of 20; a Night batch all 20) — runner minutes have never been the
 constraint. A local SPRT spends the **user's own machine, exclusively** — no builds, no tests, no
 second match — and any of those started alongside it invalidates the batch. Between a 3 h lab run
 and a 3 h local SPRT, the lab is cheaper in the resource that is actually scarce, and it is the one

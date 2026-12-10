@@ -23,6 +23,22 @@ Newest first. Entry headings use `## yyyy-mm-dd: <title> (#<issue number>)`,
 retaining the issue reference and any slice qualifier where applicable. Convert
 GitHub's `mergedAt` to Europe/Copenhagen for the date.
 
+## 2026-12-10: Strength lab batch presets (#1075)
+
+### Added
+
+- `strength.yml` input `batch` (`full | normal | night`, default `custom`) sets `games`, `shards`
+  and `sprt` together, so a dispatch no longer depends on someone recalling that Night is 36000
+  games on 20 shards. A raw value that contradicts the preset is refused. `setup` states the slots
+  held and the estimated end in the run summary and as an annotation.
+
+### Changed
+
+- `measure-strength`: one decision table for the batches, with slots held and when not to use
+  each, and corrected "18 of 20" lines that read as if every batch held 18. A Night batch needs the
+  owner's go in the current session; an issue naming Night sets the size, never the time. On
+  2026-12-09 an issue's "fixed Night batch" was dispatched in the daytime and blocked PR CI for ~5 h.
+
 ## 2026-12-10: Remote branch deletion has one owner
 
 ### Changed

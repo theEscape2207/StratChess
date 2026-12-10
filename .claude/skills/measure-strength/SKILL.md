@@ -28,7 +28,7 @@ series against the merge base, and the baseline build that silently skews it:
 
 | Question | Instrument | Cost | Gives you |
 |---|---|---|---|
-| Is this worth shipping? | **CI strength lab** (`strength.yml`), Full with `sprt=true` | ~1–4 h, 18 of 20 CI slots | **SPRT [0, 3] decision**, or ±3.0 Elo at the cap — decisive |
+| Is this worth shipping? | **CI strength lab** (`strength.yml`), `batch=full`; `batch=night` in an owner-stated free window | Full: ~1–4 h, 18 of 20 CI slots. Night: ~5 h, all 20 | **SPRT [0, 3] decision**, or ±3.0 Elo at the cap — decisive |
 
 **The lab is the gate for anything meant to gain Elo.** A local SPRT's floor is ±10 Elo and most
 changes are worth 3-25, so it mostly returns inconclusive; the lab resolves ±3
@@ -41,7 +41,7 @@ Once a candidate is correct and its comparison valid, its lab run comes first; c
 capacity is recorded as unmeasured. A probe asked for "first" is there to inform the next decision:
 when it cannot change that decision, say so and run it conditionally or alongside. A follow-up whose
 whole work is one small lab run (a tuning arm, a 0–3 Elo probe) is filed with "(idle-lab candidate)"
-in its title and a Priority line to run it only when the lab would otherwise sit idle. **Before dispatch, state the keep/delete rule** in the issue,
+in its title and a Priority line to run it as a Night batch in a window the owner states is free. **Before dispatch, state the keep/delete rule** in the issue,
 design doc or PR body: the lab's ship rule
 ([`reference/strength-lab.md`](reference/strength-lab.md#the-ship-rule)), quoted as it stands.
 
@@ -94,12 +94,13 @@ pre-launch, without live ETA updates or extra banners.
 The lab is `workflow_dispatch` only — it gates nothing and nothing triggers it automatically:
 
 ```
-gh workflow run strength.yml --ref <branch> -f reference_ref=<merge-base|tag|sha> -f games=26568 -f sprt=true
+gh workflow run strength.yml --ref <branch> -f reference_ref=<merge-base|tag|sha> -f batch=full
 ```
 
-That is the ship gate: a Full run that stops at the first SPRT decision. Drop `sprt` when the size
-matters, such as an anchor step or a choice between two candidates. A requested **Night run** is the
-Night batch, not Normal: [`reference/strength-lab.md`](reference/strength-lab.md) → Batch sizes.
+That is the ship gate: a Full run that stops at the first SPRT decision. `batch=normal` when the size
+matters, such as an anchor step or a choice between two candidates. `batch=night` holds all 20 CI
+slots and needs the owner's go this session, whatever an issue says:
+[`reference/strength-lab.md`](reference/strength-lab.md) → Batch sizes, which picks the batch.
 `reference_ref` defaults to `merge-base`, which attributes the result to **this change alone**; a
 tag like `elo-reference-v2` measures cumulative strength instead. A feature that ships default-off is
 measured with `-f candidate_uci_options="Name=Value"` rather than a probe branch, so the binary that
@@ -140,8 +141,8 @@ measurement and is not one.
 - **Do not hold the session open across a long match.** Start it, report that it is running, and end
   the turn. Polling keeps a large context alive for hours, the prompt cache expires underneath it,
   and the whole context is re-read at full price on wake.
-- A lab run holds 18 of 20 CI slots for up to 4 h and can delay every other PR. Say that when
-  proposing one, as its cost, not as a reason to fall back on an instrument that will not answer.
+- A lab run holds 18 of 20 CI slots for up to 4 h (Night: all 20 for ~5 h) and can delay every
+  other PR. State the slots held and the end time when proposing one and at dispatch, as its cost, not as a reason to fall back on an instrument that will not answer.
 
 ## Where the result came from
 

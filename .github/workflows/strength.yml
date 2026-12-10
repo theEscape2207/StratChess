@@ -43,8 +43,13 @@ on:
       opening_offset:
         description: "Book openings to skip before shard 0's slice. Give each run of a multi-run experiment its own range, so a confirmation never replays the openings a screen selected on"
         default: "0"
+      batch:
+        description: "Standard batch. full: the ship gate, 26568 games on 18 shards with sprt, 1-4 h. normal: 20088 on 18, ~3 h, for a size. night: 36000 on 20, ~5 h, holding EVERY CI slot -- only with the owner's go for a window with no PR CI. custom: games, shards and sprt as given, e.g. a repair. A preset refuses a games, shards or sprt that contradicts it"
+        type: choice
+        options: [custom, full, normal, night]
+        default: custom
       games:
-        description: "Total games across all shards (2 per opening pair; rounded down to fit the shards evenly)"
+        description: "Total games across all shards (2 per opening pair; rounded down to fit the shards evenly). Ignored by a batch preset unless it contradicts it"
         default: "20088"
       shards:
         description: "Parallel match jobs. 18x1116 games is ~3 h wall-clock and leaves 2 of the 20 concurrent-job slots free, so other PRs still move; 20 consumes the whole allowance. Below ~16 a shard can exceed the job timeout"
@@ -68,7 +73,7 @@ on:
 
 # One strength run at a time, repository-wide. The group is deliberately a
 # constant rather than keyed on the ref: a run takes 18 of the 20 concurrent
-# jobs, so two runs on different refs would not queue -- they would both start,
+# jobs (a night batch all 20), so two runs on different refs would not queue -- they would both start,
 # take nine shards each, and starve normal CI for far longer than either needs.
 #
 # Never cancel a running match: a superseded build is cheap to redo, an
@@ -125,6 +130,7 @@ jobs:
       wave_plan: ${{ steps.waves.outputs.wave_plan }}
       games_per_shard: ${{ steps.plan.outputs.games_per_shard }}
       actual_games: ${{ steps.plan.outputs.actual_games }}
+      shards: ${{ steps.batch.outputs.shards }}
       reference_sha: ${{ steps.reference.outputs.reference_sha }}
       shard_arms: ${{ steps.arms.outputs.shard_arms }}
       cmake_defines_validated: ${{ steps.defines.outputs.validated }}
@@ -246,11 +252,48 @@ jobs:
       - name: Verify workflow integrity boundaries
         run: python3 .github/scripts/test_strength_workflow.py --self-test
 
+      # The standard batches by name, so a dispatch never relies on remembering their
+      # games and shards. Each preset's figures are measure-strength's Batch sizes table;
+      # the raw-input defaults compared below are the games, shards and sprt defaults above.
+      - name: Resolve the batch
+        id: batch
+        env:
+          BATCH: ${{ inputs.batch }}
+          GAMES_INPUT: ${{ inputs.games }}
+          SHARDS_INPUT: ${{ inputs.shards }}
+          SPRT_INPUT: ${{ inputs.sprt }}
+        run: |
+          set -euo pipefail
+          case "$BATCH" in
+            custom) games=$GAMES_INPUT shards=$SHARDS_INPUT sprt=$SPRT_INPUT ;;
+            full)   games=26568 shards=18 sprt=true ;;
+            normal) games=20088 shards=18 sprt=false ;;
+            night)  games=36000 shards=20 sprt=false ;;
+            *) echo "::error::batch must be custom, full, normal or night ('$BATCH')"; exit 1 ;;
+          esac
+          # A raw input left at its default defers to the preset; any other value
+          # contradicts it, and guessing which one was meant would mis-size the run.
+          if [ "$BATCH" != custom ]; then
+            for field in "games:$GAMES_INPUT:20088:$games" "shards:$SHARDS_INPUT:18:$shards" "sprt:$SPRT_INPUT:false:$sprt"; do
+              IFS=: read -r name given default preset <<< "$field"
+              if [ "$given" != "$default" ] && [ "$given" != "$preset" ]; then
+                echo "::error::batch=$BATCH sets $name=$preset, but $name=$given was also given. Drop it, or use batch=custom."
+                exit 1
+              fi
+            done
+          fi
+          {
+            echo "games=$games"
+            echo "shards=$shards"
+            echo "sprt=$sprt"
+          } >> "$GITHUB_OUTPUT"
+          echo "Batch $BATCH: games=$games shards=$shards sprt=$sprt"
+
       - name: Plan the shards
         id: plan
         env:
-          GAMES: ${{ inputs.games }}
-          SHARDS: ${{ inputs.shards }}
+          GAMES: ${{ steps.batch.outputs.games }}
+          SHARDS: ${{ steps.batch.outputs.shards }}
         run: |
           set -euo pipefail
           case "$GAMES" in ''|*[!0-9]*) echo "::error::games must be a positive integer"; exit 1;; esac
@@ -280,6 +323,39 @@ jobs:
 
           echo "Plan: $SHARDS shards x $games_per_shard games = $actual_games games"
 
+      # What the run is about to block, in the run summary and as an annotation, so
+      # whoever dispatched it sees the cost without recalling the batch table. The
+      # rate is the Normal batch's ~1116 games per shard in ~3 h at the default
+      # settings, plus ~15 min for the build; other settings get no estimate.
+      - name: Announce the slots held
+        env:
+          BATCH: ${{ inputs.batch }}
+          SHARDS: ${{ steps.batch.outputs.shards }}
+          SPRT: ${{ steps.batch.outputs.sprt }}
+          GAMES_PER_SHARD: ${{ steps.plan.outputs.games_per_shard }}
+          CANDIDATE_TC: ${{ inputs.candidate_tc }}
+          REFERENCE_TC: ${{ inputs.reference_tc }}
+          THREADS: ${{ inputs.threads }}
+          MATCH_CONCURRENCY: ${{ inputs.concurrency }}
+        run: |
+          set -euo pipefail
+          if [ "$SHARDS" -ge 20 ]; then
+            held="all 20 of 20 concurrent-job slots, so PR CI waits until it ends"
+          else
+            held="$SHARDS of 20 concurrent-job slots, leaving $(( 20 - SHARDS )) for PR CI"
+          fi
+          if [ "$CANDIDATE_TC" = 10+0.1 ] && [ "$REFERENCE_TC" = 10+0.1 ] && [ "$THREADS" = 1 ] && [ "$MATCH_CONCURRENCY" = 3 ]; then
+            minutes=$(( GAMES_PER_SHARD * 60 / 372 + 15 ))
+            bound=about
+            if [ "$SPRT" = true ]; then bound="at most"; fi
+            timing="$bound $(( minutes / 60 )) h $(( minutes % 60 )) min, ending ~$(date -u -d "+$minutes minutes" +%H:%M) UTC"
+          else
+            timing="no end-time estimate outside 10+0.1, Threads=1, concurrency 3"
+          fi
+          line="Batch $BATCH holds $held; $timing."
+          echo "::notice::$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
       # Without pondering only the side to move searches, so a game keeps at
       # most `threads` vCPU busy. Oversubscribing the runner shows up as time losses, which fail the
       # shard -- so refuse the combination here, before a build.
@@ -307,7 +383,7 @@ jobs:
       - name: Plan the arms
         id: arms
         env:
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ steps.batch.outputs.shards }}
           CANDIDATE_ARMS: ${{ inputs.candidate_arms }}
           CANDIDATE_UCI_OPTIONS: ${{ inputs.candidate_uci_options }}
           OPENING_OFFSET: ${{ inputs.opening_offset }}
@@ -333,10 +409,10 @@ jobs:
       - name: Plan the waves
         id: waves
         env:
-          SPRT: ${{ inputs.sprt }}
+          SPRT: ${{ steps.batch.outputs.sprt }}
           CALIBRATION: ${{ inputs.calibration }}
-          GAMES: ${{ inputs.games }}
-          SHARDS: ${{ inputs.shards }}
+          GAMES: ${{ steps.batch.outputs.games }}
+          SHARDS: ${{ steps.batch.outputs.shards }}
           ROUNDS: ${{ steps.plan.outputs.rounds_per_shard }}
           OPENING_OFFSET: ${{ inputs.opening_offset }}
           CANDIDATE_ARMS: ${{ inputs.candidate_arms }}
@@ -432,7 +508,7 @@ jobs:
         id: stage
         env:
           ROUNDS_PER_SHARD: ${{ needs.setup.outputs.rounds_per_shard }}
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ needs.setup.outputs.shards }}
           OPENING_OFFSET: ${{ inputs.opening_offset }}
         run: |
           set -euo pipefail
@@ -727,7 +803,7 @@ jobs:
 
       - name: Verify the complete batch
         env:
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ needs.setup.outputs.shards }}
           ROUNDS: ${{ needs.setup.outputs.rounds_per_shard }}
           PAIRS: ${{ steps.summary.outputs.pairs }}
           CANDIDATE_ARMS: ${{ inputs.candidate_arms }}
@@ -745,7 +821,7 @@ jobs:
       - name: Pool the result
         id: pool
         env:
-          SHARDS: ${{ inputs.shards }}
+          SHARDS: ${{ needs.setup.outputs.shards }}
           PAIRS: ${{ steps.summary.outputs.pairs }}
           COUNTS: ${{ steps.summary.outputs.counts }}
           CANDIDATE_ARMS: ${{ inputs.candidate_arms }}
@@ -851,7 +927,7 @@ jobs:
             if [ "$POOL_RESULT" = "success" ] && [ -n "$WAVED_GAMES" ]; then
               echo "| Games | $WAVED_GAMES |"
             else
-              echo "| Games | ${{ needs.setup.outputs.actual_games }} = ${{ inputs.shards }} shards x ${{ needs.setup.outputs.games_per_shard }}, concurrency ${{ inputs.concurrency }} per shard |"
+              echo "| Games | ${{ needs.setup.outputs.actual_games }} = ${{ needs.setup.outputs.shards }} shards x ${{ needs.setup.outputs.games_per_shard }}, concurrency ${{ inputs.concurrency }} per shard |"
             fi
             if [ "$POOL_RESULT" = "success" ] && [ -n "$REPLAYED" ]; then
               echo "| Replayed | $REPLAYED |"

@@ -9,8 +9,8 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
 - `reference_ref` beyond the `merge-base` default: a tag like `elo-reference-v2` measures cumulative
   strength; the candidate's own SHA is a null test only when build configuration, effective options
   and playing conditions also match.
-- **One run at a time, repository-wide** (concurrency group `strength-lab`), occupying 18 of 20
-  concurrent job slots for ~1–4 h. A second dispatch queues behind the running one, so two lab runs
+- **One run at a time, repository-wide** (concurrency group `strength-lab`), holding one of the 20
+  concurrent job slots per shard: 18 for Full and Normal, all 20 for Night ([Batch sizes](#batch-sizes)). A second dispatch queues behind the running one, so two lab runs
   never overlap.
 - **A failed shard discards the whole batch**, not just itself: the survivors are the ones that
   happened to avoid whatever went wrong, so pooling them would be a biased subset wearing a full
@@ -44,19 +44,27 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
 
 ## Batch sizes
 
-| Use | Dispatch | Shards x pairs | Time | Error bar |
-|---|---|---|---|---|
-| Normal (the default) | `-f games=20088` | 18 x 558 | ~3 h | ±3.48 |
-| Full, the ship gate | `-f games=26568 -f sprt=true` | 18 x 738, as 4 waves | ~1–4 h; ~4 h fixed | ±3.02 at the cap |
-| Night only, CI unused | `-f games=36000 -f shards=20` | 20 x 900 | ~4 h 55 (estimated, worst shard ~292 of the job's 340 min) | ±2.60 |
+| Batch | Dispatch | Slots held | Time | Error bar | Use for | Not for |
+|---|---|---|---|---|---|---|
+| Full, the ship gate | `-f batch=full` | 18 of 20 | 1–4 h, stops at the first SPRT decision | ±3.02 at the cap | A ship decision, any time of day | A size: an early stop decides without sizing |
+| Night | `-f batch=night` | **20 of 20** | ~4 h 55 (worst shard ~292 of the job's 340 min) | ±2.60 | Any candidate, ship decisions included, once the owner states CI is free for ~5 h; idle-lab candidates wait for that window | A dispatch without the owner's go this session |
+| Normal | `-f batch=normal` | 18 of 20 | ~3 h | ±3.48 | A size: an anchor step, a choice between two candidates | A ship decision Full can make |
+| Multi-arm | `candidate_arms` on Normal or Night | as its batch | as its batch | ~√K × its batch, per arm | Screening; confirm the winner in a single-candidate run | A claimed gain |
 
-**A Night run is the owner's call**, for a window with no other CI: 20 shards hold every
-concurrent-job slot for ~5 h. When the owner asks for one, the plan's Validation and the dispatch
-both name Night and carry its flags.
+**Night needs the owner's go in the current session.** It holds every concurrent-job slot, so PR CI
+waits ~5 h. The owner prefers it whenever CI is free that long, because results often land between
+±2.6 and ±3.5, where only Night decides. An issue, plan or ship rule that names Night sets the
+batch, never the time: before dispatch, ask whether CI is free, and on the go state `Holds 20 of 20
+CI slots until ~HH:MM` in the owner's timezone. Every batch's run summary and annotations print its
+slots held and estimated end.
+
+`batch=custom`, the default, takes `games`, `shards` and `sprt` as given: repairs and
+calibration. A preset refuses a raw `games`, `shards` or `sprt` that contradicts it.
 
 ## The ship rule
 
-**A change ships on a Full run with `sprt=true`.** The run plays four waves of about 1 h. After each
+**A change ships on a Full run (`batch=full`)**, or on a Night batch at Elo − err > 0 when the owner
+has stated a free window. The Full run plays four waves of about 1 h. After each
 one, a pentanomial SPRT [0, 3] with α = β = 0.05 either stops it or plays the next wave:
 
 - H1 stops the run, and the change passes.

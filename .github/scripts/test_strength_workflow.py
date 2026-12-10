@@ -528,6 +528,50 @@ def waved_batch(base, base_env):
     print('PASS: a counts mismatch, a slice outside the decided waves, a failed verify and a missing decision '
           'each refuse with no figure')
 
+def resolve_batch(root):
+    """Each batch preset's games, shards and sprt, the refusal of a raw input that contradicts one,
+    and the slots-held line the run summary carries."""
+    def default(name):
+        return re.search(rf'(?m)^      {name}:\n(?:        (?!default:).*\n)*        default: "?([^"\n]*)"?$', workflow)[1]
+    output, summary = root / 'batch-output', root / 'batch-summary.md'
+    base = {'GITHUB_OUTPUT': output.as_posix(), 'GITHUB_STEP_SUMMARY': summary.as_posix(),
+            'GAMES_INPUT': default('games'), 'SHARDS_INPUT': default('shards'), 'SPRT_INPUT': default('sprt')}
+
+    def resolve(batch, expected=0, **raw):
+        output.unlink(missing_ok=True)
+        run(root, 'Resolve the batch', {**base, 'BATCH': batch, **raw}, expected=expected)
+        if expected:
+            assert not output.exists(), f'batch={batch} {raw} resolved although refused'
+            return None
+        got = outputs(output)
+        return got['games'], got['shards'], got['sprt']
+
+    assert resolve('full') == ('26568', '18', 'true')
+    assert resolve('normal') == ('20088', '18', 'false')
+    assert resolve('night') == ('36000', '20', 'false')
+    assert resolve('custom') == (default('games'), default('shards'), default('sprt'))
+    assert resolve('custom', GAMES_INPUT='8', SHARDS_INPUT='2', SPRT_INPUT='true') == ('8', '2', 'true')
+    # Repeating a preset's own value is not a contradiction; anything else is.
+    assert resolve('night', GAMES_INPUT='36000', SHARDS_INPUT='20') == ('36000', '20', 'false')
+    assert resolve('full', SPRT_INPUT='true') == ('26568', '18', 'true')
+    for batch, raw in [('night', {'SHARDS_INPUT': '19'}), ('normal', {'SPRT_INPUT': 'true'}),
+                       ('full', {'GAMES_INPUT': '20000'}), ('weekend', {})]:
+        resolve(batch, expected=1, **raw)
+    print('PASS: batch presets resolve, and a contradicting raw input is refused')
+
+    def announce(**env):
+        summary.unlink(missing_ok=True)
+        run(root, 'Announce the slots held', {'GITHUB_STEP_SUMMARY': summary.as_posix(), 'BATCH': 'fixture',
+                                             'CANDIDATE_TC': '10+0.1', 'REFERENCE_TC': '10+0.1', 'THREADS': '1',
+                                             'MATCH_CONCURRENCY': '3', 'SPRT': 'false', **env})
+        return summary.read_text()
+    night = announce(SHARDS='20', GAMES_PER_SHARD='1800')
+    assert 'all 20 of 20 concurrent-job slots' in night and 'about 5 h 5 min, ending ~' in night, night
+    full = announce(SHARDS='18', GAMES_PER_SHARD='1476', SPRT='true')
+    assert '18 of 20 concurrent-job slots, leaving 2' in full and 'at most 4 h 13 min' in full, full
+    assert 'no end-time estimate' in announce(SHARDS='18', GAMES_PER_SHARD='1476', THREADS='4')
+    print('PASS: the run summary states the slots held and the estimated end')
+
 def self_test():
     (repo / 'build').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=repo / 'build') as directory:
@@ -583,6 +627,7 @@ def self_test():
         env.update(WAVE='1', WAVES='1', WAVE_PLAN=planned['wave_plan'], SLICES=json.dumps(json.loads(planned['wave_plan'])[0]),
                    PRIOR_COUNTS='', SLICE_ROOT='shards')
         print('PASS: setup plans a fixed run as one wave of whole shards')
+        resolve_batch(root)
         budget = {'RUNNER_VCPUS': '4'}
         for threads, concurrency, expected in [('1', '3', 0), ('4', '1', 0), ('2', '2', 0),
                                                ('4', '3', 1), ('1', '5', 1), ('0', '1', 1), ('04', '1', 1)]:
