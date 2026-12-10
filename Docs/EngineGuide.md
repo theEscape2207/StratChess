@@ -152,8 +152,7 @@ off and searches the same tree; threshold 0 skips any negative score but never a
 check, whose `beta` and `beta + margin` window lie outside the mate range, each capture that SEE says can
 clear `beta + margin` from the corrected eval gets a quiescence search, and on a pass a depth − 4 search,
 against that bar. The first to clear it cuts the frame: it stores LOWER at depth − 3 and returns `beta`.
-A TT entry at least that deep and valued below the bar skips the attempt. Off by default until the
-strength lab rules; off searches the same tree.
+A TT entry at least that deep and valued below the bar skips the attempt. Off searches the same tree.
 
 ## Use the search service from C++
 

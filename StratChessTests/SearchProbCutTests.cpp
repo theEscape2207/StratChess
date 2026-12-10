@@ -1,4 +1,4 @@
-// SearchProbCutTests.cpp — ProbCut (#1013): at a non-PV frame, a capture that clears beta + margin in
+// SearchProbCutTests.cpp — ProbCut: at a non-PV frame, a capture that clears beta + margin in
 // quiescence and then at depth - 4 cuts the frame, storing LOWER at depth - 3 and returning beta.
 //
 // The eligibility tests move one guard at a time off a passing baseline. The node tests drive one pvs() frame
@@ -126,6 +126,46 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
 	CHECK(entry->depth == kSearchedDepth - 3);
 	CHECK(entry->value >= beta + kMargin);
 	CHECK(MoveFormatter::ToUCI(entry->best_move) == kCapture);
+}
+
+// The frame's own call of the TT skip: the entry is at the post-IIR depth - 3 (2) or one below, and valued
+// between beta and probcut_beta, so passing beta or the pre-IIR depth would change the verdict.
+TEST_CASE("ProbCut: the frame skips on a TT entry as deep as its store, and only then", "[search][probcut]")
+{
+	constexpr int beta = 1;
+	constexpr int16_t between = beta + kMargin / 2;
+
+	SECTION("an entry at depth - 3 skips the attempt")
+	{
+		const AIPerlexTestFixture fix = cut_fixture();
+		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
+		fix.arm_clock();
+		fix.search_node(kFrameDepth, kPly, beta - 1, beta, false);
+		CHECK(fix.probcut_stats().eligible == 1);
+		CHECK(fix.probcut_stats().tt_skips == 1);
+		CHECK(fix.probcut_stats().qsearches == 0);
+	}
+	SECTION("an entry one shallower does not")
+	{
+		const AIPerlexTestFixture fix = cut_fixture();
+		fix.store_main_entry(between, kSearchedDepth - 4, kPly, BoundType::LOWER);
+		fix.arm_clock();
+		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
+		CHECK(fix.probcut_stats().tt_skips == 0);
+		CHECK(fix.probcut_stats().cutoffs == 1);
+	}
+}
+
+// Rxd5 wins a queen, about 900 on SEE's scale; from an eval near -400 a bar of 1100 needs some 1500.
+TEST_CASE("ProbCut: a capture SEE says cannot reach the bar gets no pre-test", "[search][probcut]")
+{
+	constexpr int beta = 900;
+	const AIPerlexTestFixture fix = cut_fixture();
+	fix.arm_clock();
+	fix.search_node(kFrameDepth, kPly, beta - 1, beta, false);
+	CHECK(fix.probcut_stats().eligible == 1);
+	CHECK(fix.probcut_stats().tt_skips == 0);
+	CHECK(fix.probcut_stats().qsearches == 0);
 }
 
 TEST_CASE("ProbCut: an aborted attempt keeps nothing", "[search][probcut]")

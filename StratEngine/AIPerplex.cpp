@@ -208,8 +208,7 @@ namespace {
 // below its bar. Any bound, not only UPPER or EXACT, which alone prove the probe would fail: a LOWER entry
 // there proves nothing either way, yet it is the common case -- an iterative-deepening revisit holds the
 // last iteration's LOWER at depth - 1 -- and skipping it trades missed cuts for probes never started.
-// ProbCutStats counts the skips; narrowing to UPPER and EXACT is a one-term follow-up. A QUIESCENCE
-// entry carries another depth unit and is ignored, as at the cutoff.
+// ProbCutStats counts the skips. A QUIESCENCE entry carries another depth unit and is ignored, as at the cutoff.
 bool AIPerplex::probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta) noexcept
 {
 	return entry && entry->phase == SearchPhase::MAIN && entry->depth >= depth - 3 && entry->value < probcut_beta;
@@ -220,7 +219,7 @@ bool AIPerplex::probcut_tt_skips(const std::optional<TTEntry>& entry, int depth,
 //
 // A capture is tried only when SEE says it can clear probcut_beta from the corrected eval. The threshold is
 // not clamped: with the eval already above probcut_beta it is negative, so a capture SEE calls slightly
-// losing still qualifies -- the rule #1013's diagnostic measured. Each qualifying capture first runs a
+// losing still qualifies. Each qualifying capture first runs a
 // quiescence pre-test against the raised bar, and only a pass pays for the depth - 4 probe; without the
 // pre-test every failure would cost a probe rather than a quiescence.
 //
@@ -246,7 +245,7 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 
 	// Read through the frame's cache once a capture exists, so with ProbCut on, a frame that reaches here
 	// knows its static eval and then stores it in the TT and may update correction history at the bottom
-	// of pvs(). Accepted (#1013 D7): an uncached read would make ProbCut the one eval reader bypassing the
+	// of pvs(). Accepted: an uncached read would make ProbCut the one eval reader bypassing the
 	// cache, and would pay an Evaluate() the frame then throws away. So a lab arm with only this option
 	// changed measures ProbCut together with those effects.
 	std::optional<int> see_threshold;
@@ -265,8 +264,10 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 		td.cont_key[ply + 1] = static_cast<uint16_t>(continuation_index(td.board.GetPiece(move.to()), move.to()));
 		td.nodes_searched++;
 		if constexpr (kSearchProfileCompiled) {
-			stats.tried += pretests == 0 ? 1 : 0;
-			stats.later += pretests == 0 ? 0 : 1;
+			if (pretests == 0)
+				stats.tried++;
+			else
+				stats.later++;
 			stats.qsearches++;
 		}
 		++pretests;
@@ -537,8 +538,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 	}
 
-	// Declared before the null-move search so the unwind guard below it has the same value
-	// to return as the guard in the move loop: the best score over the children that
+	// Declared before the null-move search so the unwind guards below it, null move's and ProbCut's,
+	// have the same value to return as the guard in the move loop: the best score over the children that
 	// actually completed, still the -Search_Init sentinel when none did.
 	int best_value = -GameValues::Search_Init;
 
@@ -589,7 +590,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 			null_stats.record_failed(td.nodes_searched + td.qnodes_searched - null_start, null_start_fail);
 	}
 
-	// ProbCut (#1013, ProbCut off by default): a winning capture that clears beta + margin in quiescence and
+	// ProbCut: a winning capture that clears beta + margin in quiescence and
 	// then at depth - 4 is taken as proof the frame would fail high at full depth. Here, after null move, so a
 	// frame null move cut never reaches it, and before the singular verification, which a cut pre-empts
 	// along with multi-cut. The guards are in probcut_eligible().
@@ -615,12 +616,10 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 					td.telemetry.probcut.cutoffs++;
 				// LOWER at depth - 3: the capture plus its depth - 4 child is nominally a depth - 3 search of
 				// this node, and the child's fail-soft value bounds it there. A full-depth store (null move's
-				// rule) would let one probe answer later visits at depth - 1 and depth. The same-key policy
-				// decides whether it lands, and can replace a deeper entry of an older generation. It is reused
-				// unrepeated by the TT cutoff, quiescence, reverse futility's refinement and singular candidacy
-				// (Docs/EngineContracts.md). Then fail-hard beta: the claim at this depth is the speculative
-				// one, so the null-window caller gets exactly its alpha -- no killer, history or PV write --
-				// and this frame makes no ordering or correction write either: the return is above them.
+				// rule) would let one probe answer later visits at depth - 1 and depth. Then fail-hard beta: the
+				// claim at this depth is the speculative one, so the null-window caller gets exactly its alpha
+				// and writes no killer, history or PV, and this frame's own writes lie below this return. Where
+				// the entry is reused: Docs/EngineContracts.md.
 				record_tt_store(td,
 				                tt.store(key, static_cast<int16_t>(probe.value), static_cast<int16_t>(depth - 3),
 				                         static_cast<int16_t>(ply), probe.move, BoundType::LOWER, NodeType::CUT_NODE,

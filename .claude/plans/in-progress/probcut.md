@@ -98,9 +98,9 @@ move loop's lazy-ordering and staged-generation contracts are untouched.
 
 ### D2: Guards and the score window
 
-A member `AIPerplex::probcut_eligible(const ThreadData&, int depth, int beta, bool is_pv_node,
-bool in_check, bool is_exclusion_frame)`, beside `should_try_null_move()`, so the test fixture can
-call it. It is true when all of these hold:
+A member `AIPerplex::probcut_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool
+is_exclusion_frame)`, beside `should_try_null_move()`, so the test fixture can call it. (Implementation
+dropped the drafted `const ThreadData&` parameter: no guard reads it.) It is true when all of these hold:
 
 - `tuning_.probcut_enabled`, tested first so a search with the option off pays only that test;
 - `!is_pv_node` (so also `ply > 0`) and `!in_check`;
@@ -183,8 +183,9 @@ ProbCut is skipped when the frame's probed entry (`tt_entry`, from the probe abo
 `phase == SearchPhase::MAIN`, `depth >= depth − 3` and `value < probcut_beta`, with any bound.
 `depth − 3` is what D8's store would claim, so the rule says the table already holds a search at
 least as deep as the probe that came out below its bar. A QUIESCENCE entry carries another depth
-unit and is ignored, as at the cutoff. The rule is a free function beside `tt_entry_cuts_off()`, so
-it can be tested on entries directly.
+unit and is ignored, as at the cutoff. The rule is a private static member, `AIPerplex::probcut_tt_skips()`,
+so it can be tested on entries directly. (Drafted as a free function beside `tt_entry_cuts_off()`;
+that sits in an anonymous namespace the tests cannot reach.)
 
 **Rejected: only UPPER or EXACT entries.** Only those prove the probe would fail. A LOWER entry
 below `probcut_beta` at that depth proves nothing either way, and it is common: on an

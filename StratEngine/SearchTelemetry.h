@@ -365,6 +365,14 @@ struct NodeTypeStats {
 	}
 };
 
+// Adds a failed attempt's nodes to fail_nodes, nesting-exclusive. spent is the attempt's node span;
+// fail_nodes_before, fail_nodes when it began. Nested failures already added their own nodes, so only the
+// rest of the span is new.
+constexpr void add_exclusive_fail_nodes(int64_t& fail_nodes, int64_t spent, int64_t fail_nodes_before) noexcept
+{
+	fail_nodes += spent - (fail_nodes - fail_nodes_before);
+}
+
 // Null-move attempts. An aborted attempt is in tried only, so cutoffs + failed <= tried. failnodes
 // (both trees) is nesting-exclusive: a failed attempt inside another's subtree is counted once.
 struct NullMoveStats {
@@ -375,12 +383,10 @@ struct NullMoveStats {
 	int64_t failed = 0; // completed below beta
 	int64_t fail_nodes = 0;
 
-	// spent is the attempt's node span; fail_nodes_before, fail_nodes when it began. Nested failures
-	// already added their own nodes, so only the rest of the span is new.
 	void record_failed(int64_t spent, int64_t fail_nodes_before) noexcept
 	{
 		failed++;
-		fail_nodes += spent - (fail_nodes - fail_nodes_before);
+		add_exclusive_fail_nodes(fail_nodes, spent, fail_nodes_before);
 	}
 
 	void add(const NullMoveStats& other) noexcept
@@ -399,7 +405,7 @@ struct NullMoveStats {
 	}
 };
 
-// ProbCut attempts (#1013). Frames unless marked. An aborted attempt is in tried only, so cutoffs plus
+// ProbCut attempts. Frames unless marked. An aborted attempt is in tried only, so cutoffs plus
 // the frames behind failnodes are at most tried. failnodes (both trees) is nesting-exclusive, as null
 // move's. A TT-skipped frame never runs SEE, so the candidates the skip removes are not counted.
 struct ProbCutStats {
@@ -414,10 +420,9 @@ struct ProbCutStats {
 	int64_t cutoffs = 0;    // frames cut
 	int64_t fail_nodes = 0; // nodes of tried frames that completed without a cut
 
-	// As NullMoveStats::record_failed(): nested failures already added their own nodes.
 	void record_failed(int64_t spent, int64_t fail_nodes_before) noexcept
 	{
-		fail_nodes += spent - (fail_nodes - fail_nodes_before);
+		add_exclusive_fail_nodes(fail_nodes, spent, fail_nodes_before);
 	}
 
 	void add(const ProbCutStats& other) noexcept
