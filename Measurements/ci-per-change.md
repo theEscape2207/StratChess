@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-10 | 850762d3, `HistoryPruningMaxDepth=3`: arm B, history pruning widened from depth 1-2 to depth 1-3 (#1068; option-only run on `main`, run `48293207125`, 7 of 20 shards favour it) | 850762d3 (same commit, max depth 2) | 36000 | 10+0.1 | **-3.18 +/- 2.64** | loss (fixed Night batch, interval below 0); fails Elo − err > 0, default stays 2 |
 | 2026-12-09 | 850762d3, `HistoryPruningMaxDepth=1`: arm A, history pruning narrowed from depth 1-2 to depth 1 (#1068; option-only run on `main`, run `48178291351`, 6 of 20 shards favour it) | 850762d3 (same commit, max depth 2) | 36000 | 10+0.1 | **-1.46 +/- 2.64** | inconclusive (fixed Night batch, interval spans 0); fails Elo − err > 0, default stays 2 |
 | 2026-12-08 | 9bbb9b49, `LmrMinDepth` 3 → 4: LMR starts at depth 4 under the `depth - 1` cap, so depth 3 keeps a main-tree ply (#1061; PR #1072, run `48126034788`, 3 of 18 shards favour it) | 455ecee0 (main, min depth 3) | 6660 | 10+0.1 | **-12.00 +/- 6.30** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.92 at the first wave); default stays 3 |
 | 2026-12-08 | 41ad53bf, `HistoryPruningMaxDepth=2` at **Threads=4**: Lazy SMP check of #1015's Threads=1 gain (#1069; option-only run on `main`, run `48015486827`, 17 of 18 shards favour it) | 41ad53bf (same commit, max depth 0) | 6660 | 10+0.1 | **+21.94 +/- 5.97** | gain holds under Lazy SMP (fixed-size, attribution only); within error of +23.65, no cross-thread bound fix |
@@ -147,6 +148,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-10 -- 850762d3, history pruning max depth 3, arm B (#1068) (36000 games)
+
+Ptnml [1418, 4271, 6882, 4080, 1349], score 49.54%, interval [-5.81, -0.54]. About 4 h 35 min, 20 shards x 900 pairs, no repairs. With arm A, depth 2 is the measured top of the band: depth 3 loses, depth 1 is within error.
 
 ### 2026-12-09 -- 850762d3, history pruning max depth 1, arm A (#1068) (36000 games)
 
