@@ -9,8 +9,9 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
 - `reference_ref` beyond the `merge-base` default: a tag like `elo-reference-v2` measures cumulative
   strength; the candidate's own SHA is a null test only when build configuration, effective options
   and playing conditions also match.
-- **One run at a time, repository-wide** (concurrency group `strength-lab`), occupying 18 of 20
-  concurrent job slots for ~1–4 h. A second dispatch queues behind the running one, so two lab runs
+- **One run at a time, repository-wide** (concurrency group `strength-lab`), holding one of the 20
+  concurrent job slots per shard: 18 for Full and Normal, all 20 for Max
+  ([Batch sizes](#batch-sizes)). A second dispatch queues behind the running one, so two lab runs
   never overlap.
 - **A failed shard discards the whole batch**, not just itself: the survivors are the ones that
   happened to avoid whatever went wrong, so pooling them would be a biased subset wearing a full
@@ -21,7 +22,8 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
   failed, and its report still says `## Strength lab` with a `Replayed` row. A waved run's heading
   also names its verdict.
 - **Screening several settings in one run:** `candidate_arms` splits the shards among K option sets,
-  each pooled alone at about √K times the full run's error bar. Confirm the winner in a
+  each pooled alone at about √K times the full run's error bar. Arms are fixed-size, since `setup`
+  refuses `sprt` with them: dispatch `batch=max` (K = 2, 4, 5) or `batch=normal` (K = 2, 3, 6, 9). Confirm the winner in a
   single-candidate run with its own `opening_offset`. The best of K noisy arms reads high, so the
   screen figure is never the claimed gain. Size the confirmation from the winner's lead over the
   runner-up (σ = error bar / 1.96): past 2σ it holds, and arms tied within ~1σ lose about 0.6σ (two
@@ -44,20 +46,28 @@ colour-swapped pairs. Full input table and internals: `Docs/CI.md` → Strength 
 
 ## Batch sizes
 
-| Use | Dispatch | Shards x pairs | Time | Error bar |
+| Batch | Dispatch | Slots held | Time | Error bar |
 |---|---|---|---|---|
-| Normal (the default) | `-f games=20088` | 18 x 558 | ~3 h | ±3.48 |
-| Full, the ship gate | `-f games=26568 -f sprt=true` | 18 x 738, as 4 waves | ~1–4 h; ~4 h fixed | ±3.02 at the cap |
-| Night only, CI unused | `-f games=36000 -f shards=20` | 20 x 900 | ~4 h 55 (estimated, worst shard ~292 of the job's 340 min) | ±2.60 |
+| Full, the default | `-f batch=full` | 18 of 20 | 1–4 h, stops at the first SPRT decision | ±3.02 at the cap |
+| Max | `-f batch=max` | **20 of 20** | ~5 h with the build (worst shard ~292 of the job's 340 min) | ±2.60 |
+| Normal | `-f batch=normal` | 18 of 20 | ~3 h | ±3.48 |
 
-**A Night run is the owner's call**, for a window with no other CI: 20 shards hold every
-concurrent-job slot for ~5 h. When the owner asks for one, the plan's Validation and the dispatch
-both name Night and carry its flags.
+**Full**, unless the owner says CI is free for ~5 h: then **Max**, for any candidate, because
+results often land between ±2.6 and ±3.5, where only Max decides. **Normal** is a fixed run between
+the two. **Idle-lab candidates** run whenever CI is otherwise unoccupied, by day too, preferably as
+Max.
+
+**Max needs the owner's go in the current session**, since PR CI waits until it ends. An issue, plan
+or ship rule naming Max sets the batch, never the time. On the go, state `Holds 20 of 20 CI slots
+until ~HH:MM` in the owner's timezone; the run summary prints the same.
+
+`batch=custom` takes `games`, `shards` and `sprt` as given, for repairs and calibration. A preset
+refuses a raw value that is neither its input default nor the preset's own.
 
 ## The ship rule
 
-**A change ships on a Full run with `sprt=true`.** The run plays four waves of about 1 h. After each
-one, a pentanomial SPRT [0, 3] with α = β = 0.05 either stops it or plays the next wave:
+**A change ships on a Full run**, or on a Max batch at Elo − err > 0. The Full run plays four
+waves of about 1 h. After each one, a pentanomial SPRT [0, 3] with α = β = 0.05 either stops it or plays the next wave:
 
 - H1 stops the run, and the change passes.
 - H0 stops the run, and the change does not pass.
@@ -71,7 +81,7 @@ of the fixed Full run's (#963).
 - **A stopped run gives a decision, not a size.** How to record it: `Measurements/README.md`.
 - **Re-dispatch a discarded waved run.** Neither the manual repair below nor `--failed` applies: a
   rerun replays the failed wave and every wave after it. Each wave still repairs lost shards itself.
-- **Night, Normal and multi-arm runs stay fixed-size.** `setup` refuses `sprt` with `candidate_arms`
+- **Max, Normal and multi-arm runs stay fixed-size.** `setup` refuses `sprt` with `candidate_arms`
   or at another size.
 
 ## Repairing a lost shard
@@ -106,7 +116,7 @@ automatically.
    ```
    git push origin <batch sha>:refs/heads/lab-repair-<original run>
    gh workflow run strength.yml --ref lab-repair-<original run> -f reference_ref=<reference sha> \
-     -f opening_offset=<batch offset + lost shard x pairs> -f games=<2 x pairs> -f shards=<repair shards>
+     -f batch=custom -f opening_offset=<batch offset + lost shard x pairs> -f games=<2 x pairs> -f shards=<repair shards>
    ```
 
    Done when every repair shard is green. A repair shard lost in turn gets

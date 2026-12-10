@@ -424,8 +424,9 @@ layout as well as the Python helpers: a misplaced retained book must fail locall
 | `candidate_arms` | Optional multi-arm screen: `;`-separated candidate option sets, each in `candidate_uci_options` syntax. Shard *i* plays arm *i* mod K, and each arm is pooled on its own shards against the shared reference, so an arm is a smaller batch: K arms of a 20k-game run get about √K times the full run's error bar each. `setup` rejects empty, malformed or duplicate arms, a `shards` count not divisible by K, and use together with `candidate_uci_options`; `build` checks every arm against the candidate as above. Routing lives in `.github/scripts/plan_arms.py`, which `setup` self-tests. One failed shard still discards every arm |
 | `calibration` | Boolean, default false. Required for an intentionally identical arm. Declaring it on a known-sign control labels the report; different time controls already permit that comparison. It bypasses only the identical-comparison refusal |
 | `opening_offset` | Openings to skip before shard 0, default 0. A multi-run experiment gives each run its own range, so a confirmation never replays the openings a screen selected its winner on. The book-size check counts it, and a non-zero offset is recorded in the run summary |
-| `games` | Total games across all shards, two per opening pair, default 20088. Rounded down so each shard gets whole pairs. Standard sizes: `measure-strength` → `reference/strength-lab.md` |
-| `shards` | Parallel match jobs, default 18. 18×1116 games is ~3 h and leaves 2 of the 20 concurrent-job slots free, so a run no longer blocks every other PR; 20 consumes the whole allowance for the duration. Below ~16 a shard can exceed the 340-minute job timeout |
+| `batch` | Default `full` (`games=26568 shards=18 sprt=true`); `max` is `games=36000 shards=20`, every slot for ~5 h; `normal` is `games=20088 shards=18`. `custom` takes `games`, `shards` and `sprt` as given, for repairs and calibration. `setup` refuses a raw value that is neither its default nor the preset's, and prints the slots held and the earliest end. Which batch: `measure-strength` → `reference/strength-lab.md` → Batch sizes |
+| `games` | Total games across all shards, two per opening pair, default 20088. Read only with `batch=custom`, or when it repeats the preset. Rounded down so each shard gets whole pairs. Standard sizes: `measure-strength` → `reference/strength-lab.md` |
+| `shards` | Parallel match jobs, default 18; read only with `batch=custom`, or when it repeats the preset. 18×1116 games is ~3 h and leaves 2 of the 20 concurrent-job slots free, so a run no longer blocks every other PR; 20 consumes the whole allowance for the duration. Below ~16 a shard can exceed the 340-minute job timeout |
 | `candidate_tc` / `reference_tc` | Per-side time control, finite decimal `seconds+increment`, base > 0 and increment >= 0; normalized so spelling cannot create a difference. Halve the **base** for a handicap run — an increment under 0.1 s makes the engine play near-instantly at the bottom of its clock |
 | `concurrency` | Concurrent games **per shard**. Validated at 3; raising it causes contention, adding shards does not |
 | `sprt` | Boolean, default false. Plays the batch as four waves and stops at the first pentanomial SPRT [0, 3] decision, α = β = 0.05; a run undecided at the cap passes only if Elo − err > 0. `setup` refuses it with `candidate_arms`, and outside `games=26568 shards=18`, the cap the simulation validated, unless `calibration` is set |
@@ -517,16 +518,15 @@ the lab's SPRT **looks four times, not after every game**. Actions cannot report
 running job, so a Full `sprt` run is cut into four waves, each a matrix of jobs followed by a job that
 decides. Simulated at production wave sizes (#963), it passes a change as often as the fixed Full
 batch it replaces, within half a point at every true Elo, while a clear gain or loss stops after about 1 h of 4. Unlike the local SPRT, a
-run undecided at the cap falls back to the fixed-batch rule `Elo − err > 0`. Night runs stay
-fixed-size: they use a lab nobody is waiting for, and the simulation validated only the Full cap.
+run undecided at the cap falls back to the fixed-batch rule `Elo − err > 0`. Max, Normal
+and multi-arm runs stay fixed-size, under that same rule: the simulation validated only the Full cap.
 
 Every run uploads the annotated PGN of every game it played, retained 90 days.
 [`MoveQuality.md`](MoveQuality.md) is the method for reading them: the pooled Elo says whether a
 change helped, that scan says where.
 
-At the default 18 shards, a strength run occupies 18 of the 20 concurrent-job slots for ~3 hours, or 1–4 h for an `sprt` run.
-It can delay other CI, but leaves two slots; choosing 20 shards consumes the allowance. This is why
-the lab is not wired to trigger automatically.
+A run holds one of the 20 concurrent-job slots per shard: 18, leaving two for PR CI, or all 20 for
+a Max batch. This is why the lab is not wired to trigger automatically.
 
 ---
 
