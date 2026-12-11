@@ -24,6 +24,16 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-11: ccache cap 600M on the PR build legs (#1089)
+
+### Changed
+
+- `CCACHE_MAXSIZE` is 600M on `build-linux` and the Windows `build-and-test` legs, and on the Nightly
+  jobs sharing their keys (`deep-perft`, `extended-tests`, `tactical-stability`,
+  `lint-deep-windows`), up from 500M Linux / 400M Windows. Legs were landing at the cap with
+  cleanups and ~40% misses on unchanged sources. Risk accepted: each PR run now writes ~0.6 GB more
+  into the 10 GB `actions/cache` store, so LRU may evict `dep-sources-*` sooner.
+
 ## 2026-12-11: ProbCut margin 150 (#1088, arm A)
 
 ### Changed
