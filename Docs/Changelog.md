@@ -24,6 +24,13 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-11: ccache cap 600M on tsan-linux (#1089 follow-up)
+
+### Changed
+
+- `tsan-linux` caps ccache at 600M, up from 400M: its entry sat at ~397 MB, so the leg evicted its
+  own objects like the build legs did before #1089. No Nightly job shares its key.
+
 ## 2026-12-11: ccache cap 600M on the PR build legs (#1089)
 
 ### Changed
