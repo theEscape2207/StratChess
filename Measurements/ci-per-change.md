@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-11 | 02103285, `ProbCutMargin=75`: arm C, ProbCut's margin lowered from 100 (#1088; option-only run on `main`, run `48799070969`, 12 of 18 shards favour it) | 02103285 (same commit, margin 100) | 26568 | 10+0.1 | **+2.98 +/- 3.03** | inconclusive @ 26568 (SPRT [0, 3], LLR +1.86); fails Elo − err > 0, default stays 100 |
 | 2026-12-11 | 7a1e2d4f, `ProbCutMargin=100`: arm B, ProbCut's margin lowered from 150 (#1088; option-only run on `main`, run `48765608157`, 16 of 18 shards favour it) | 7a1e2d4f (same commit, margin 150) | 19944 | 10+0.1 | **+5.24 +/- 3.56** | gain (SPRT H1 [0, 3] at wave 3 of 4, LLR +3.40); default set to 100 |
 | 2026-12-11 | 5425e8a1, `ProbCutMargin=150`: arm A, ProbCut's margin lowered from 200 (#1088; option-only run on `main`, run `48667408134`, 13 of 20 shards favour it) | 5425e8a1 (same commit, margin 200) | 36000 | 10+0.1 | **+3.36 +/- 2.63** | gain (fixed Max batch, Elo − err > 0); default set to 150 |
 | 2026-12-10 | 6b56cc04, `ProbCut=true`: ProbCut at margin 200, a capture whose quiescence and depth − 4 search both clear `beta + 200` cuts a non-PV frame (#1013; PR #1085 merged default-off, option-only run on `main`, run `48598298777`, 14 of 18 shards favour it) | 6b56cc04 (same commit, flag false) | 26568 | 10+0.1 | **+3.90 +/- 3.07** | gain (SPRT [0, 3] undecided at the cap, LLR +2.93; Elo − err > 0); default set to true |
@@ -151,6 +152,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-11 -- 02103285, ProbCut margin 75, arm C (#1088) (26568 games)
+
+Ptnml [904, 3141, 5067, 3167, 1005], score 50.43%, interval [-0.04, +6.01]. About 3 h 50 min, 18 shards x 738 pairs, no crossing by the cap (LLR +0.68, +1.46, +1.72, +1.86), flattening over the last two waves. Ends the bracket at 100.
 
 ### 2026-12-11 -- 7a1e2d4f, ProbCut margin 100, arm B (#1088) (19944 games)
 
