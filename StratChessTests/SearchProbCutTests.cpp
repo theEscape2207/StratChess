@@ -135,7 +135,7 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
 
 // The frame's own call of the TT skip: the entry is at the post-IIR depth - 3 (2) or one below, and valued
 // between beta and probcut_beta, so passing beta or the pre-IIR depth would change the verdict.
-TEST_CASE("ProbCut: the frame skips on a TT entry as deep as its store, and only then", "[search][probcut]")
+TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and option", "[search][probcut]")
 {
 	constexpr int beta = 1;
 	constexpr int16_t between = beta + kMargin / 2;

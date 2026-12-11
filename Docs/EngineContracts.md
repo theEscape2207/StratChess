@@ -154,7 +154,9 @@ repeats the aborted-frame tripwire; change both together.
   without repeating that evidence: the non-PV TT cutoff at depth ≤ depth − 3, quiescence at any positive
   depth, reverse futility's TT refinement, and singular candidacy within `SingularTtDepthMargin`. The
   same-key policy can let it replace a deeper entry of an older generation (a previous-generation depth-5
-  CUT entry ranks 768, a fresh depth-4 one 1024). The cutting frame writes no killer, history, PV or
+  CUT entry ranks 768, a fresh depth-4 one 1024), and declines the store whole over a deeper entry of the
+  same generation, the common case with `ProbCutTtSkipProvenOnly` on: the cut still returns `beta`, and a
+  later visit may repeat the probe. The cutting frame writes no killer, history, PV or
   correction entry, since its return sits above them; completed descendants of the probe keep theirs.
   An exclusion frame never tries ProbCut: its captures include the excluded move.
 - **TT clearing is a lifecycle operation.** `TranspositionTable::clear()` takes a table-wide mutex
