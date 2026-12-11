@@ -315,6 +315,10 @@ namespace {
 // printed score and rows describe the same evaluation of the same position.
 void UciHandler::cmd_eval()
 {
+	if (!position_valid_) {
+		send("info string eval: no valid position");
+		return;
+	}
 	const bool white_to_move = (board_.GetCurrentColor() == WHITE);
 	int score = 0;
 
@@ -372,6 +376,8 @@ void UciHandler::cmd_position(std::string_view line)
 	if (refuse_while_searching("position")) {
 		return;
 	}
+	// Every early return below is a rejection; only reaching the end makes the position searchable.
+	position_valid_ = false;
 	if (line.find("startpos") != std::string_view::npos) {
 		[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
 		assert(ok && "STARTING_FEN failed to parse");
@@ -385,7 +391,8 @@ void UciHandler::cmd_position(std::string_view line)
 			                            : std::string(line.substr(fen_start));
 
 			// A rejected FEN resets to the starting position and says so. Both of
-			// those matter:
+			// those matter (go and eval refuse until the next accepted position; perft
+			// still answers for this board, which Run-PerftCheck.ps1 fingerprints):
 			//
 			// Leaving the previous position in place makes the engine answer for
 			// a position the caller never sent, with the answer depending on what
@@ -410,6 +417,9 @@ void UciHandler::cmd_position(std::string_view line)
 			for (const auto& repair : repairs) {
 				send("info string position: " + repair);
 			}
+		} else {
+			send("info string position: no startpos or fen, position not applied");
+			return;
 		}
 	}
 
@@ -447,6 +457,7 @@ void UciHandler::cmd_position(std::string_view line)
 		}
 		board_ = std::move(replay);
 	}
+	position_valid_ = true;
 }
 
 SearchLimits UciHandler::search_limits_for(const GoParams& p, eColor side_to_move) noexcept
@@ -479,6 +490,13 @@ SearchLimits UciHandler::search_limits_for(const GoParams& p, eColor side_to_mov
 
 void UciHandler::cmd_go(std::string_view line)
 {
+	// Answered at once, with UCI's null move, so a client waiting for bestmove is never left hanging.
+	// No search can be running here: position, the only writer of position_valid_, is refused mid-search.
+	if (!position_valid_) {
+		send("info string go: no valid position");
+		send("bestmove 0000");
+		return;
+	}
 	const GoParams params = parse_go(line);
 	SearchLimits limits = search_limits_for(params, board_.GetCurrentColor());
 

@@ -84,6 +84,10 @@ class UciHandler {
 	void send(std::string_view msg) const; // forwards to writer_
 
 	Board board_;
+	// False from a rejected 'position' until the next accepted one; go and eval refuse meanwhile, so
+	// no client gets an answer for a position it never sent (#917). A fresh handler is valid: UCI
+	// clients may search the start position without sending 'position'. ucinewgame does not reset it.
+	bool position_valid_ = true;
 	std::unique_ptr<AIPerplex> ai_;     // never null
 	Evaluator eval_;                    // never configured, so it reports untinted scores; see Eval.h
 	std::shared_ptr<UciWriter> writer_; // never null

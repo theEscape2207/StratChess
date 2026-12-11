@@ -651,6 +651,115 @@ TEST_CASE("cmd_position: an unparseable move rejects the entire replay and repor
 }
 
 // ---------------------------------------------------------------------------
+// After a rejected position, go and eval refuse until the next accepted one (#917)
+//
+// Before, both answered for the start position (or the FEN without its moves), so a client that
+// missed the info string got a well-formed bestmove for a position it never sent.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+	// Runs 'go depth 1' and returns what it printed. A refused go answers synchronously; an accepted
+	// one is joined so its bestmove is in the capture.
+	std::string go_output(UciHandlerTestFixture& fx)
+	{
+		return fx.capture([&] {
+			fx.dispatch("go depth 1");
+			fx.join_search();
+		});
+	}
+
+	bool refused_go(const std::string& output)
+	{
+		return output.find("info string go: no valid position") != std::string::npos &&
+		       output.find("bestmove 0000") != std::string::npos && output.find("info depth") == std::string::npos;
+	}
+
+} // namespace
+
+TEST_CASE("go: refused after a rejected position", "[uci]")
+{
+	const std::string rejected = GENERATE(
+	    std::string("position fen 4k3/8/P7/8/8/8/PPPPPPPP/4K3 w - - 0 1"),
+	    std::string("position fen this-is-not-a-fen"), std::string("position startpos moves e2e5"),
+	    std::string("position startpos moves e2e4 zzzz"),
+	    std::string("position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 moves e1e3"), std::string("position nonsense"));
+	INFO(rejected);
+
+	UciHandlerTestFixture fx;
+	fx.position(rejected);
+
+	const std::string output = go_output(fx);
+	CHECK(refused_go(output));
+	// Exactly one bestmove: a second would answer a go the client never sent.
+	CHECK(output.find("bestmove") == output.rfind("bestmove"));
+}
+
+TEST_CASE("go: refused after a move list longer than MAX_UCI_REPLAY_PLIES", "[uci]")
+{
+	UciHandlerTestFixture fx;
+	fx.position("position startpos moves " + long_game_moves(static_cast<int>(MAX_UCI_REPLAY_PLIES) + 4));
+
+	CHECK(refused_go(go_output(fx)));
+}
+
+TEST_CASE("go: refusal persists until an accepted position, then searches it", "[uci]")
+{
+	const std::string recovery = GENERATE(std::string("position startpos moves e2e4"),
+	                                      std::string("position fen 4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"));
+	INFO(recovery);
+
+	UciHandlerTestFixture fx;
+	fx.position("position startpos moves e2e5");
+
+	CHECK(refused_go(go_output(fx)));
+	// Repeated refusal, and isready / ucinewgame do not make the rejected position searchable.
+	fx.dispatch("isready");
+	fx.ucinewgame();
+	CHECK(refused_go(go_output(fx)));
+
+	fx.position(recovery);
+	const std::string output = go_output(fx);
+	CHECK(output.find("no valid position") == std::string::npos);
+	const std::string best = extract_bestmove(output);
+	CHECK_FALSE(best.empty());
+	CHECK(best != "0000");
+}
+
+TEST_CASE("go: a fresh handler and a repaired FEN are searchable", "[uci]")
+{
+	UciHandlerTestFixture fx;
+	CHECK_FALSE(refused_go(go_output(fx)));
+
+	// Castling right with no rook behind it: repaired, not rejected.
+	fx.position("position fen 4k3/8/8/8/4P3/8/8/3K4 w Q - 0 1");
+	CHECK_FALSE(refused_go(go_output(fx)));
+}
+
+TEST_CASE("eval: refused after a rejected position, restored by an accepted one", "[uci]")
+{
+	UciHandlerTestFixture fx;
+	fx.position("position fen this-is-not-a-fen");
+
+	const std::string refused = fx.capture([&] { fx.eval(); });
+	CHECK(refused.find("info string eval: no valid position") != std::string::npos);
+	CHECK(refused.find("static eval") == std::string::npos);
+
+	fx.position("position startpos");
+	CHECK(fx.capture([&] { fx.eval(); }).find("static eval") != std::string::npos);
+}
+
+// Perft is exempt: it is a developer command, and Run-PerftCheck.ps1 classifies a rejected FEN by the
+// start-position counts it still answers with.
+TEST_CASE("perft: still answers for the reset board after a rejected FEN", "[uci]")
+{
+	UciHandlerTestFixture fx;
+	fx.position("position fen this-is-not-a-fen");
+
+	CHECK(divide_total(fx.capture([&] { fx.perft("go perft 1"); })) == 20);
+}
+
+// ---------------------------------------------------------------------------
 // Commands that mutate state a running search reads are refused
 // ---------------------------------------------------------------------------
 
