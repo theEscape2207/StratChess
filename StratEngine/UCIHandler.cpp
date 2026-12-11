@@ -372,7 +372,7 @@ void UciHandler::cmd_position(std::string_view line)
 	// A running search holds its own copy of the root, so this could not corrupt it. Refused anyway:
 	// a position sent mid-search is a protocol violation, and accepting it silently would pair the
 	// pending bestmove with a board the client has already replaced. The client now believes that
-	// position is loaded, so nothing is searchable until it sends one that is accepted (#247).
+	// position is loaded, so nothing is searchable until it sends one that is accepted.
 	if (refuse_while_searching("position")) {
 		position_valid_ = false;
 		return;
@@ -484,6 +484,9 @@ SearchLimits UciHandler::search_limits_for(const GoParams& p, eColor side_to_mov
 
 void UciHandler::cmd_go(std::string_view line)
 {
+	// A search still running sends its bestmove first, as StartAsync would make it, so a refusal's
+	// bestmove below never overtakes it: bestmoves keep the order of the go commands.
+	ai_->StopAndWait();
 	// Answered at once, with UCI's null move, so a client waiting for bestmove is never left hanging.
 	if (refuse_without_position("go")) {
 		send("bestmove 0000");

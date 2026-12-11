@@ -802,6 +802,24 @@ TEST_CASE("cmd_position: refused mid-search, go and eval refuse until an accepte
 	CHECK_FALSE(extract_bestmove(output).empty());
 }
 
+// A go sent while the first search still runs stops it, so its bestmove comes before the refusal's.
+TEST_CASE("cmd_position: refused mid-search, a second go answers after the running search", "[uci]")
+{
+	UciHandlerTestFixture fx;
+	fx.position("position startpos");
+	fx.dispatch("go infinite");
+	fx.position("position startpos moves e2e4");
+
+	fx.dispatch("go depth 1");
+	fx.stop(); // ends the infinite search if the go left it running
+	const std::string output = fx.output();
+	const auto first = output.find("bestmove");
+	REQUIRE(first != std::string::npos);
+	CHECK(output.compare(first, 13, "bestmove 0000") != 0);
+	CHECK(output.rfind("bestmove 0000") > first);
+	CHECK(output.find("info string go: no valid position") > first);
+}
+
 TEST_CASE("cmd_setoption: refused while a search is running", "[uci][smp]")
 {
 	UciHandlerTestFixture fix;
