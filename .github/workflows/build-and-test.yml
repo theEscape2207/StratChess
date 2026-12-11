@@ -133,7 +133,7 @@ jobs:
     # Per-configuration ccache cap, sized so one build fits; the per-run total against the
     # repository-wide 10 GB cache budget is in Docs/CI.md.
     env:
-      CCACHE_MAXSIZE: 500M
+      CCACHE_MAXSIZE: 600M
     steps:
       - uses: actions/checkout@v7
 
@@ -365,7 +365,7 @@ jobs:
     # Both legs cache; the per-run total against the repository-wide 10 GB budget is in
     # Docs/CI.md.
     env:
-      CCACHE_MAXSIZE: 400M
+      CCACHE_MAXSIZE: 600M
     steps:
       - uses: actions/checkout@v7
 
