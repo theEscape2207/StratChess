@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-11: ProbCut margin 150 (#1088, arm A)
+
+### Changed
+
+- `ProbCutMargin` defaults to 150, down from 200: a capture's quiescence and depth − 4 search now
+  need to clear `beta + 150` to cut.
+
+### Results
+
+- Lab (GCC) +3.36 ±2.63 (ci-per-change), against margin 200.
+
 ## 2026-12-10: ProbCut on by default (#1013, slice 3)
 
 ### Changed
