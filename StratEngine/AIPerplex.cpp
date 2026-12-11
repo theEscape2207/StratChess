@@ -592,7 +592,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 			null_stats.record_failed(td.nodes_searched + td.qnodes_searched - null_start, null_start_fail);
 	}
 
-	// ProbCut: a winning capture that clears beta + margin in quiescence and
+	// ProbCut: a capture that clears beta + margin in quiescence and
 	// then at depth - 4 is taken as proof the frame would fail high at full depth. Here, after null move, so a
 	// frame null move cut never reaches it, and before the singular verification, which a cut pre-empts
 	// along with multi-cut. The guards are in probcut_eligible().
