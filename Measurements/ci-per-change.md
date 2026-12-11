@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-11 | 5425e8a1, `ProbCutMargin=150`: arm A, ProbCut's margin lowered from 200 (#1088; option-only run on `main`, run `48667408134`, 13 of 20 shards favour it) | 5425e8a1 (same commit, margin 200) | 36000 | 10+0.1 | **+3.36 +/- 2.63** | gain (fixed Max batch, Elo − err > 0); default set to 150 |
 | 2026-12-10 | 6b56cc04, `ProbCut=true`: ProbCut at margin 200, a capture whose quiescence and depth − 4 search both clear `beta + 200` cuts a non-PV frame (#1013; PR #1085 merged default-off, option-only run on `main`, run `48598298777`, 14 of 18 shards favour it) | 6b56cc04 (same commit, flag false) | 26568 | 10+0.1 | **+3.90 +/- 3.07** | gain (SPRT [0, 3] undecided at the cap, LLR +2.93; Elo − err > 0); default set to true |
 | 2026-12-10 | 850762d3, `HistoryPruningMaxDepth=3`: arm B, history pruning widened from depth 1-2 to depth 1-3 (#1068; option-only run on `main`, run `48293207125`, 7 of 20 shards favour it) | 850762d3 (same commit, max depth 2) | 36000 | 10+0.1 | **-3.18 +/- 2.64** | loss (fixed Night batch, interval below 0); fails Elo − err > 0, default stays 2 |
 | 2026-12-09 | 850762d3, `HistoryPruningMaxDepth=1`: arm A, history pruning narrowed from depth 1-2 to depth 1 (#1068; option-only run on `main`, run `48178291351`, 6 of 20 shards favour it) | 850762d3 (same commit, max depth 2) | 36000 | 10+0.1 | **-1.46 +/- 2.64** | inconclusive (fixed Night batch, interval spans 0); fails Elo − err > 0, default stays 2 |
@@ -149,6 +150,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-11 -- 5425e8a1, ProbCut margin 150, arm A (#1088) (36000 games)
+
+Ptnml [1299, 4169, 6837, 4275, 1420], score 50.48%, interval [+0.73, +5.99]. About 5 h, 20 shards x 900 pairs. Arm B as filed (250) would now run against 150, the opposite direction from the one that gained.
 
 ### 2026-12-10 -- 6b56cc04, ProbCut at margin 200 (#1013) (26568 games)
 
