@@ -371,8 +371,10 @@ void UciHandler::cmd_position(std::string_view line)
 {
 	// A running search holds its own copy of the root, so this could not corrupt it. Refused anyway:
 	// a position sent mid-search is a protocol violation, and accepting it silently would pair the
-	// pending bestmove with a board the client has already replaced.
+	// pending bestmove with a board the client has already replaced. The client now believes that
+	// position is loaded, so nothing is searchable until it sends one that is accepted.
 	if (refuse_while_searching("position")) {
+		position_valid_ = false;
 		return;
 	}
 	// Every early return below is a rejection; only reaching the end makes the position searchable.
@@ -482,8 +484,10 @@ SearchLimits UciHandler::search_limits_for(const GoParams& p, eColor side_to_mov
 
 void UciHandler::cmd_go(std::string_view line)
 {
+	// A search still running sends its bestmove first, as StartAsync would make it, so a refusal's
+	// bestmove below never overtakes it: bestmoves keep the order of the go commands.
+	ai_->StopAndWait();
 	// Answered at once, with UCI's null move, so a client waiting for bestmove is never left hanging.
-	// No search can be running here: position, the only writer of position_valid_, is refused mid-search.
 	if (refuse_without_position("go")) {
 		send("bestmove 0000");
 		return;
@@ -555,10 +559,6 @@ void UciHandler::cmd_go(std::string_view line)
 // stdout IS the protocol channel here, so a stderr copy would just duplicate
 // the line for anyone merging the two streams, and land it out of order
 // because stderr is unbuffered.
-//
-// The command is refused rather than honoured: abandoning a running search on a
-// protocol violation would discard work the client did ask for, and a
-// conforming GUI never sends these mid-search anyway.
 bool UciHandler::refuse_without_position(std::string_view command)
 {
 	if (position_valid_) {
@@ -568,6 +568,9 @@ bool UciHandler::refuse_without_position(std::string_view command)
 	return true;
 }
 
+// The command is refused rather than honoured: abandoning a running search on a
+// protocol violation would discard work the client did ask for, and a
+// conforming GUI never sends these mid-search anyway.
 bool UciHandler::refuse_while_searching(std::string_view command)
 {
 	if (!ai_->IsSearching()) {

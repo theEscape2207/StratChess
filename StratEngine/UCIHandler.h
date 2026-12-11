@@ -88,7 +88,7 @@ class UciHandler {
 	void send(std::string_view msg) const; // forwards to writer_
 
 	Board board_;
-	// False from a rejected 'position' until the next accepted one; go and eval refuse meanwhile, so
+	// False from a rejected 'position', or one refused mid-search, until the next accepted one; go and eval refuse meanwhile, so
 	// no client gets an answer for a position it never sent. A fresh handler is valid: UCI clients may
 	// search the start position without sending 'position'. ucinewgame does not reset it.
 	bool position_valid_ = true;
