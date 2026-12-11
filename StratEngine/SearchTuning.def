@@ -72,7 +72,7 @@ TUNING_FIELD(int,     null_move_depth_divisor, 4, 0,    MAX_PLY,                
 // frame (see pvs()). The depth floor of 5 is policy,
 // not a crash guard: at 4 the probe would be a quiescence, a second stand-pat cut nothing measured.
 TUNING_FLAG(probcut_enabled,   true,  false, true,    true, "ProbCut",         true)
-TUNING_FIELD(int,     probcut_margin,    150,   0,     1000,    true, "ProbCutMargin",   true)
+TUNING_FIELD(int,     probcut_margin,    100,   0,     1000,    true, "ProbCutMargin",   true)
 TUNING_FIELD(int,     probcut_min_depth, 5,     5,     MAX_PLY, true, "ProbCutMinDepth", true)
 
 // Gates SEE pruning in quiescence only, never the SEE capture tiers in ScoreMoves, and turning it
