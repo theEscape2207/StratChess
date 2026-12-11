@@ -147,7 +147,7 @@ continuation history, the score LMR reads) is below minus the threshold is skipp
 draws on the spot, castles or is a killer, or every searched move so far was mated. 0 is
 off and searches the same tree; threshold 0 skips any negative score but never an unseen move's 0.
 
-`ProbCut` (check, default true), `ProbCutMargin` (spin, default 150, 0..1000) and `ProbCutMinDepth`
+`ProbCut` (check, default true), `ProbCutMargin` (spin, default 100, 0..1000) and `ProbCutMinDepth`
 (spin, default 5, 5..256) gate ProbCut (#1013). At a non-PV frame of at least the minimum depth, not in
 check, whose `beta` and `beta + margin` window lie outside the mate range, each capture that SEE says can
 clear `beta + margin` from the corrected eval gets a quiescence search, and on a pass a depth − 4 search,

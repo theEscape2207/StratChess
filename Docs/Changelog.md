@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-11: ProbCut margin 100 (#1088, arm B)
+
+### Changed
+
+- `ProbCutMargin` defaults to 100, down from 150: a capture's quiescence and depth − 4 search now
+  need to clear `beta + 100` to cut.
+
+### Results
+
+- Lab (GCC) +5.24 ±3.56 (ci-per-change), SPRT H1 against margin 150.
+
 ## 2026-12-11: ccache cap 600M on tsan-linux (#1089 follow-up)
 
 ### Changed

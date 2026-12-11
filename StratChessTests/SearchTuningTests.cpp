@@ -662,8 +662,8 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(tuning == expected);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("ProbCutMargin", "100", tuning));
-	expected.probcut_margin = 100;
+	REQUIRE_FALSE(parse_uci("ProbCutMargin", "250", tuning));
+	expected.probcut_margin = 250;
 	CHECK(tuning == expected);
 	CHECK(uci_rejection("ProbCutMargin", "1001") == Code::OutOfRange);
 
@@ -778,7 +778,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name ProbCut type check default true",
-	    "option name ProbCutMargin type spin default 150 min 0 max 1000",
+	    "option name ProbCutMargin type spin default 100 min 0 max 1000",
 	    "option name ProbCutMinDepth type spin default 5 min 5 max 256",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
