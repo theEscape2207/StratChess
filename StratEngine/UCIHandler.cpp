@@ -559,10 +559,6 @@ void UciHandler::cmd_go(std::string_view line)
 // stdout IS the protocol channel here, so a stderr copy would just duplicate
 // the line for anyone merging the two streams, and land it out of order
 // because stderr is unbuffered.
-//
-// The command is refused rather than honoured: abandoning a running search on a
-// protocol violation would discard work the client did ask for, and a
-// conforming GUI never sends these mid-search anyway.
 bool UciHandler::refuse_without_position(std::string_view command)
 {
 	if (position_valid_) {
@@ -572,6 +568,9 @@ bool UciHandler::refuse_without_position(std::string_view command)
 	return true;
 }
 
+// The command is refused rather than honoured: abandoning a running search on a
+// protocol violation would discard work the client did ask for, and a
+// conforming GUI never sends these mid-search anyway.
 bool UciHandler::refuse_while_searching(std::string_view command)
 {
 	if (!ai_->IsSearching()) {
