@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-12: ProbCut TT skip on proven entries only, default off (#1087, slice 1)
+
+### Added
+
+- UCI option `ProbCutTtSkipProvenOnly` (default false). Today any main-search TT entry deep enough and
+  valued below `beta + margin` skips the ProbCut attempt. At true, only an UPPER or EXACT one does: a LOWER
+  entry leaves open whether the capture would clear the bar, yet LOWER entries cause two thirds of the skips.
+  At false the search is unchanged. The risk when on is tactical, about twice as many speculative cuts, and a
+  cut on a frame with a LOWER entry now pre-empts its singular verification. Strength is unmeasured: a lab
+  run decides whether the default flips or the option is deleted.
+
 ## 2026-12-11: UCI go and eval refuse after a position refused mid-search (#247, slice 1)
 
 ### Fixed

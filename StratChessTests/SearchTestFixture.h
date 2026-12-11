@@ -1056,13 +1056,14 @@ class AIPerlexTestFixture {
 		ai->tuning_.probcut_margin = margin;
 	}
 	void set_probcut_min_depth(int depth) const { ai->tuning_.probcut_min_depth = depth; }
+	void set_probcut_tt_skip_proven_only(bool on) const { ai->tuning_.probcut_tt_skip_proven_only = on; }
 	bool probcut_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame) const
 	{
 		return ai->probcut_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame);
 	}
-	static bool probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta)
+	static bool probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta, bool proven_only)
 	{
-		return AIPerplex::probcut_tt_skips(entry, depth, probcut_beta);
+		return AIPerplex::probcut_tt_skips(entry, depth, probcut_beta, proven_only);
 	}
 	const ProbCutStats& probcut_stats() const { return ai->td_.telemetry.probcut; }
 

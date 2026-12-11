@@ -205,13 +205,15 @@ namespace {
 
 // ProbCut's TT skip: the frame's MAIN entry is at least as deep as the store a cut would make (depth - 3)
 // and valued below probcut_beta, so the table already holds a search as deep as the probe that came out
-// below its bar. Any bound, not only UPPER or EXACT, which alone prove the probe would fail: a LOWER entry
-// there proves nothing either way, yet it is the common case -- an iterative-deepening revisit holds the
-// last iteration's LOWER at depth - 1 -- and skipping it trades missed cuts for probes never started.
+// below its bar. Only an UPPER or EXACT entry there is evidence the probe would fail; a LOWER one leaves it
+// open, yet is the commonest. proven_only (ProbCutTtSkipProvenOnly) picks the side of that trade: false skips
+// on any bound, giving up cuts for probes never started, and true lets a LOWER entry's frame try.
 // ProbCutStats counts the skips. A QUIESCENCE entry carries another depth unit and is ignored, as at the cutoff.
-bool AIPerplex::probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta) noexcept
+bool AIPerplex::probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta,
+                                 bool proven_only) noexcept
 {
-	return entry && entry->phase == SearchPhase::MAIN && entry->depth >= depth - 3 && entry->value < probcut_beta;
+	return entry && entry->phase == SearchPhase::MAIN && entry->depth >= depth - 3 && entry->value < probcut_beta &&
+	       (!proven_only || entry->bound != BoundType::LOWER);
 }
 
 // Out of line for has_no_legal_move()'s reason: the capture list would otherwise sit on the frame of every
@@ -603,7 +605,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		const int probcut_beta = beta + tuning_.probcut_margin;
 		if constexpr (kSearchProfileCompiled)
 			td.telemetry.probcut.eligible++;
-		if (probcut_tt_skips(tt_entry, depth, probcut_beta)) {
+		if (probcut_tt_skips(tt_entry, depth, probcut_beta, tuning_.probcut_tt_skip_proven_only)) {
 			if constexpr (kSearchProfileCompiled)
 				td.telemetry.probcut.tt_skips++;
 		} else {
