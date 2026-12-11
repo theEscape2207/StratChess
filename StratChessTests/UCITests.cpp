@@ -782,7 +782,7 @@ TEST_CASE("cmd_position: refused while a search is running, board untouched", "[
 }
 
 // The client now believes its refused position is loaded, so the next go must not answer for the
-// board it replaced (#247).
+// board it replaced.
 TEST_CASE("cmd_position: refused mid-search, go and eval refuse until an accepted position", "[uci]")
 {
 	UciHandlerTestFixture fx;
