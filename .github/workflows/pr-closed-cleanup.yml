@@ -35,7 +35,7 @@ jobs:
   # on that same PR -- actions/cache reads from the run's own ref or from the
   # default branch, nothing in between -- so closing the PR strands every entry
   # it wrote until LRU or the 7-day TTL happens to reach it. A Build-tier run
-  # writes six, at 150-400 MB each.
+  # writes six, each up to its job's CCACHE_MAXSIZE.
   #
   # Unconditional, unlike delete-branch: an abandoned PR strands exactly as much
   # as a merged one.

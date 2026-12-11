@@ -90,7 +90,7 @@ Each caching job keeps its own entry (`ccache-linux-gcc15-release`, `-debug`,
 `-debug`) at `CCACHE_MAXSIZE=600M`, except the sanitizer key at 800M, each sized so one build fits. The
 sanitizer key is Nightly's alone; the five PR keys total 3.0 GB per run.
 `actions/cache` entries are immutable, so **every PR run writes five new ones** and the store carries a generation per run until LRU trims it — an order of magnitude more than one generation, against a budget shared with
-the dependency-source cache. That sharing was the risk this change was gated on: churn evicting a
+the dependency-source cache. That sharing is the risk the caps are sized against: churn evicting a
 deps entry costs a fresh clone, turning ccache net negative while every job still reports green.
 
 **On Windows, `compiler_check` is clang-cl's SHA-256, not ccache's default mtime** (#1043). Runner
