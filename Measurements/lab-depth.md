@@ -75,6 +75,15 @@ later.
 | 2026-12-03 | 47085844843 | 24ca2d9, non-pawn correction weight 64 (#1039) | 24ca2d9, weight 32 | 6660 | 12.79 | 12.78 | +0.013 [+0.007, +0.020] |
 | 2026-12-03 | 47112888436 | 95ab87c, non-pawn correction weight 128 (#1039) | 95ab87c, weight 64 | 13284 | 12.84 | 12.83 | +0.007 [+0.003, +0.012] |
 | 2026-12-03 | 47150220759 | f69d6b3, non-pawn correction weight 256 (#1039) | f69d6b3, weight 128 | 19944 | 12.82 | 12.83 | −0.012 [−0.016, −0.008] |
+| 2026-12-04 | 47351340066 | 4c745ab, correction-history grain 4 (#1024) | 4c745ab, grain 8 | 13284 | 12.82 | 12.89 | −0.067 [−0.072, −0.062] |
+| 2026-12-04 | 47444816099 | 0939462, correction-history forced eval off (#1024, #1054) | 0939462, forced eval on | 36000 | 12.65 | 12.64 | +0.009 [+0.006, +0.011] |
+| 2026-12-05 | 47582148145 | a8be991, `LmrCapSlack=1` (#1016) | a8be991, slack 0 | 36000 | 12.73 | 12.67 | +0.076 [+0.073, +0.079] |
+| 2026-12-06 | 47664089249 | 3941545, `LmrCutNodeExtra=1` (#1059) | 3941545, extra 0 | 26568 | 12.80 | 12.80 | −0.000 [−0.004, +0.003] |
+| 2026-12-07 | 47941642597 | b9efdc5, history pruning at depth 1-2 (#1015) | c72f7ef | 36000 | 13.02 | 12.89 | +0.157 [+0.154, +0.160] |
+| 2026-12-08 | 48015486827 | 41ad53b, history pruning at depth 1-2 (#1069), **`Threads=4`** | 41ad53b, max depth 0 | 6660 | 13.74 | 13.66 | +0.094 [+0.086, +0.102] |
+| 2026-12-10 | 48598298777 | 6b56cc0, ProbCut on, margin 200 (#1013) | 6b56cc0, flag false | 26568 | 12.96 | 12.91 | +0.047 [+0.044, +0.050] |
+| 2026-12-10 | 48667408134 | 5425e8a, `ProbCutMargin=150` (#1088) | 5425e8a, margin 200 | 36000 | 12.90 | 12.87 | +0.023 [+0.020, +0.026] |
+| 2026-12-11 | 48765608157 | 7a1e2d4, `ProbCutMargin=100` (#1088) | 7a1e2d4, margin 150 | 19944 | 13.11 | 13.07 | +0.040 [+0.036, +0.044] |
 
 ## Row detail
 
@@ -135,3 +144,16 @@ moves read shallower (−0.42 at own moves 0-9) and the banked clock buys depth 
 **41631693815** lost shard 6 and failed; the row pools its 17 shards with the replay
 41669865683. **46390624235, 46958214628 and 47085844843** stopped at the first SPRT wave, 6660
 games, so their intervals are the widest in the table.
+
+**Trend, 2026-12-03 to 2026-12-11.** Reference mean depth rose from 12.83 to 13.07, the first
+reading above 13 at 10+0.1. Pruning and reduction carry it again: history pruning (#1015) +0.16 /
++23.65, LMR cap slack (#1016) +0.08 / +3.19, and ProbCut's three steps (#1013, #1088) +0.05 / +3.90,
++0.02 / +3.36 and +0.04 / +5.24. Correction-history grain 4 (#1024) is the one step back, −0.07 at
++12.51: like the evaluation terms, a gain despite the depth it costs.
+
+**47664089249 reduces more at cut nodes and reads no deeper** (−0.000 at +3.43), so its gain is not
+depth. Forced eval off (47444816099, +0.009 at −0.67) is the expected null.
+
+**48015486827 is `Threads=4`,** not on the single-thread scale: history pruning reads +0.09 there
+against +0.16 at `Threads=1`, for the same Elo (+21.94 against +23.65). **47351340066 and
+48015486827** stopped at 13284 and 6660 games, so their intervals are wider.
