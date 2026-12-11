@@ -254,8 +254,10 @@ jobs:
     if: needs.classify.outputs.is_full == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # Sized so one build fits; the per-run total against the repository-wide 10 GB budget
+    # is in Docs/CI.md.
     env:
-      CCACHE_MAXSIZE: 400M
+      CCACHE_MAXSIZE: 600M
     steps:
       - uses: actions/checkout@v7
 
