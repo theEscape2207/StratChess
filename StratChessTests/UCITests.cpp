@@ -781,6 +781,27 @@ TEST_CASE("cmd_position: refused while a search is running, board untouched", "[
 	REQUIRE(fix.board().GetCurrentColor() == WHITE);
 }
 
+// The client now believes its refused position is loaded, so the next go must not answer for the
+// board it replaced (#247).
+TEST_CASE("cmd_position: refused mid-search, go and eval refuse until an accepted position", "[uci]")
+{
+	UciHandlerTestFixture fx;
+	fx.position("position startpos");
+
+	fx.start_silent_search();
+	fx.position("position startpos moves e2e4");
+	fx.stop();
+
+	CHECK(refused_go(go_output(fx)));
+	CHECK(fx.capture([&] { fx.eval(); }).find("info string eval: no valid position") != std::string::npos);
+
+	fx.position("position startpos moves e2e4");
+	const std::string output = go_output(fx);
+	CHECK(output.find("no valid position") == std::string::npos);
+	CHECK(extract_bestmove(output) != "0000");
+	CHECK_FALSE(extract_bestmove(output).empty());
+}
+
 TEST_CASE("cmd_setoption: refused while a search is running", "[uci][smp]")
 {
 	UciHandlerTestFixture fix;

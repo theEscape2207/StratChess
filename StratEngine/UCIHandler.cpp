@@ -371,8 +371,10 @@ void UciHandler::cmd_position(std::string_view line)
 {
 	// A running search holds its own copy of the root, so this could not corrupt it. Refused anyway:
 	// a position sent mid-search is a protocol violation, and accepting it silently would pair the
-	// pending bestmove with a board the client has already replaced.
+	// pending bestmove with a board the client has already replaced. The client now believes that
+	// position is loaded, so nothing is searchable until it sends one that is accepted (#247).
 	if (refuse_while_searching("position")) {
+		position_valid_ = false;
 		return;
 	}
 	// Every early return below is a rejection; only reaching the end makes the position searchable.
@@ -483,7 +485,6 @@ SearchLimits UciHandler::search_limits_for(const GoParams& p, eColor side_to_mov
 void UciHandler::cmd_go(std::string_view line)
 {
 	// Answered at once, with UCI's null move, so a client waiting for bestmove is never left hanging.
-	// No search can be running here: position, the only writer of position_valid_, is refused mid-search.
 	if (refuse_without_position("go")) {
 		send("bestmove 0000");
 		return;

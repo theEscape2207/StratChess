@@ -69,10 +69,10 @@ and `go perft 3` prints per-root-move counts. These observations have different 
 [Workflow](Workflow.md#what-validates-what) before choosing validation for a change.
 
 A rejected `position` (unparseable or illegal FEN, illegal move, over-long move list, or neither
-`startpos` nor `fen`) is reported as `info string position: …` and leaves no searchable position:
-until the next accepted `position`, `go` answers `info string go: no valid position` and
-`bestmove 0000` at once, and `eval` refuses the same way. `ucinewgame` does not lift this. `go
-perft` still answers, for the start position after a rejected FEN. A FEN applied with repairs
+`startpos` nor `fen`), or one sent while a search runs, is reported as `info string position: …`
+and leaves no searchable position: until the next accepted `position`, `go` answers `info string
+go: no valid position` and `bestmove 0000` at once, and `eval` refuses the same way. `ucinewgame`
+does not lift this. `go perft` still answers, for the start position after a rejected FEN. A FEN applied with repairs
 (castling rights or en-passant square cleared) is accepted.
 
 ## Configure a run

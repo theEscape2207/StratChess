@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-11: UCI go and eval refuse after a position refused mid-search (#247, slice 1)
+
+### Fixed
+
+- A `position` sent while a search runs is still refused, and now also leaves no searchable
+  position, as a rejected one does (#917). Before, the next `go` searched the board the client had
+  already replaced, so a client that missed the `info string` got a legal-looking move for the wrong
+  position. Not reachable from a conforming client, which sends `stop` and waits for `bestmove`
+  first. Out of scope: `position` queued or applied mid-search instead of refused, and a checked
+  `DoMove` for non-search callers.
+
 ## 2026-12-11: UCI go and eval refuse after a rejected position (#917)
 
 ### Fixed
