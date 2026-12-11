@@ -651,10 +651,8 @@ TEST_CASE("cmd_position: an unparseable move rejects the entire replay and repor
 }
 
 // ---------------------------------------------------------------------------
-// After a rejected position, go and eval refuse until the next accepted one (#917)
-//
-// Before, both answered for the start position (or the FEN without its moves), so a client that
-// missed the info string got a well-formed bestmove for a position it never sent.
+// After a rejected position, go and eval refuse until the next accepted one, so a client that
+// misses the info string never gets a bestmove for a position it never sent.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -679,11 +677,13 @@ namespace {
 
 TEST_CASE("go: refused after a rejected position", "[uci]")
 {
-	const std::string rejected = GENERATE(
-	    std::string("position fen 4k3/8/P7/8/8/8/PPPPPPPP/4K3 w - - 0 1"),
-	    std::string("position fen this-is-not-a-fen"), std::string("position startpos moves e2e5"),
-	    std::string("position startpos moves e2e4 zzzz"),
-	    std::string("position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 moves e1e3"), std::string("position nonsense"));
+	const std::string rejected =
+	    GENERATE(std::string("position fen 4k3/8/P7/8/8/8/PPPPPPPP/4K3 w - - 0 1"),
+	             std::string("position fen this-is-not-a-fen"), std::string("position startpos moves e2e5"),
+	             std::string("position startpos moves e2e4 zzzz"),
+	             std::string("position fen 4k3/8/8/8/8/8/8/4K3 w - - 0 1 moves e1e3"), std::string("position nonsense"),
+	             // Repairs are reported, but a failed replay still rejects the whole command.
+	             std::string("position fen 4k3/8/8/8/4P3/8/8/3K4 w Q - 0 1 moves e1e3"));
 	INFO(rejected);
 
 	UciHandlerTestFixture fx;

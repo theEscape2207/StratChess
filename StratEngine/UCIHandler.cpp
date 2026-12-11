@@ -315,8 +315,7 @@ namespace {
 // printed score and rows describe the same evaluation of the same position.
 void UciHandler::cmd_eval()
 {
-	if (!position_valid_) {
-		send("info string eval: no valid position");
+	if (refuse_without_position("eval")) {
 		return;
 	}
 	const bool white_to_move = (board_.GetCurrentColor() == WHITE);
@@ -390,19 +389,12 @@ void UciHandler::cmd_position(std::string_view line)
 			                            ? std::string(line.substr(fen_start, moves_pos - fen_start))
 			                            : std::string(line.substr(fen_start));
 
-			// A rejected FEN resets to the starting position and says so. Both of
-			// those matter (go and eval refuse until the next accepted position; perft
-			// still answers for this board, which Run-PerftCheck.ps1 fingerprints):
-			//
-			// Leaving the previous position in place makes the engine answer for
-			// a position the caller never sent, with the answer depending on what
-			// was loaded before -- so the same command yields different results in
-			// different sessions. That is how a whole perftcheck corpus run got
-			// misread as move-generation faults.
-			//
-			// `info string` is the error channel UCI actually has. The move list
-			// below is deliberately not replayed: it describes a position that was
-			// never established.
+			// A rejected FEN is reported in `info string`, the error channel UCI has, and go and eval
+			// refuse until the next accepted position. The board still resets to the starting position
+			// rather than keeping the previous one, for perft, which stays exempt: the same rejected FEN
+			// then gives the same counts whatever was loaded before, and Run-PerftCheck.ps1 classifies
+			// rejections by exactly those start-position counts. The move list below is not replayed:
+			// it describes a position that was never established.
 			std::vector<std::string> repairs;
 			if (!board_.SetupFromFEN(fen, repairs)) {
 				send("info string position: rejected FEN, board reset to the starting position");
@@ -492,8 +484,7 @@ void UciHandler::cmd_go(std::string_view line)
 {
 	// Answered at once, with UCI's null move, so a client waiting for bestmove is never left hanging.
 	// No search can be running here: position, the only writer of position_valid_, is refused mid-search.
-	if (!position_valid_) {
-		send("info string go: no valid position");
+	if (refuse_without_position("go")) {
 		send("bestmove 0000");
 		return;
 	}
@@ -568,6 +559,15 @@ void UciHandler::cmd_go(std::string_view line)
 // The command is refused rather than honoured: abandoning a running search on a
 // protocol violation would discard work the client did ask for, and a
 // conforming GUI never sends these mid-search anyway.
+bool UciHandler::refuse_without_position(std::string_view command)
+{
+	if (position_valid_) {
+		return false;
+	}
+	send("info string " + std::string(command) + ": no valid position");
+	return true;
+}
+
 bool UciHandler::refuse_while_searching(std::string_view command)
 {
 	if (!ai_->IsSearching()) {

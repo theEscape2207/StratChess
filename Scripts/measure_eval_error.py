@@ -388,8 +388,11 @@ class StaticEval:
     def breakdown(self, fen: str):
         self._send(f"position fen {fen}")
         self._send("eval")
-        text = "\n".join(self._read_until(lambda line: line.startswith("white pov:")))
-        return parse_breakdown(text)
+        # A rejected FEN gets a one-line refusal instead of the table; waiting for the table would hang.
+        lines = self._read_until(lambda line: line.startswith("white pov:") or line.endswith("no valid position"))
+        if lines[-1].endswith("no valid position"):
+            raise EvalProtocolError(f"{self.exe} rejected the FEN: {fen}")
+        return parse_breakdown("\n".join(lines))
 
     def search_white_pov(self, fen: str, depth: int) -> int | None:
         """The engine's own search score in white-POV cp, or None for a mate score."""
