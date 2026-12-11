@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-11: UCI go and eval refuse after a rejected position (#917)
+
+### Fixed
+
+- After a rejected `position`, `go` answers `info string go: no valid position` and `bestmove 0000`
+  at once, and `eval` refuses, until the next accepted `position`. Before, both answered for the
+  start position (or the FEN without its moves), so a client that missed the info string got a move
+  for a position it never sent. `position` with neither `startpos` nor `fen` is now rejected too.
+  `ucinewgame` does not lift the refusal. Perft is exempt: it is a developer command, and
+  `Run-PerftCheck.ps1` classifies rejected FENs by the start-position counts it still returns. The
+  `error`/`repaired` message prefixes are split to #1095.
+
 ## 2026-12-11: ProbCut margin 100 (#1088, arm B)
 
 ### Changed
