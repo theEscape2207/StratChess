@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-12: CorrectionHistoryNonPawnWeight accepts up to 512 (#1079)
+
+### Changed
+
+- `CorrectionHistoryNonPawnWeight` accepts 0–512 (was 0–256), so the lab can test whether the weight's
+  peak lies above 256. The default stays 256 and the search is unchanged there. At 512 each non-pawn table
+  adds four times its entry, so the correction reaches its cap sooner. Strength at 512 is unmeasured.
+
 ## 2026-12-12: ProbCut TT skip on proven entries only, default on (#1087, slice 3)
 
 ### Changed
