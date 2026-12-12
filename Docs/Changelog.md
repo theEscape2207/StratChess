@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-12: ProbCut margin 75 (#1088, arm C)
+
+### Changed
+
+- `ProbCutMargin` defaults to 75, down from 100: a capture's quiescence and depth − 4 search now
+  need to clear `beta + 75` to cut.
+
+### Results
+
+- Lab (GCC) +3.29 ±2.62 (ci-per-change), fixed Max batch against margin 100, re-run after a Full run
+  of the same arm ended inconclusive.
+
 ## 2026-12-11: UCI go and eval refuse after a position refused mid-search (#247, slice 1)
 
 ### Fixed
