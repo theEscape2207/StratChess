@@ -576,8 +576,9 @@ TEST_CASE("Correction history: quiescence's best-move and end-of-node stores kee
 TEST_CASE("Correction history: quiescence corrects a child's stand-pat by the capture that led to it",
           "[search][correction]")
 {
-	// The capture leaves Black no reply but to stand pat, so the node scores the child's stand-pat. The key an earlier branch left for the child has a saturated slot; the capture's own slot
-	// holds a small opposite entry. The stale key is the knight's, which no board here has.
+	// The capture leaves Black no reply but to stand pat, so the node scores the child's stand-pat. The key
+	// an earlier branch left for the child has a saturated slot; the capture's own slot holds a small
+	// opposite entry. The stale key is a knight's, which no board here has.
 	AIPerlexTestFixture fix(kOneCaptureFen);
 	fix.set_correction_history(true);
 	fix.set_correction_history_qsearch(true);
