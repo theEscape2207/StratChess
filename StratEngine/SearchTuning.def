@@ -74,6 +74,8 @@ TUNING_FIELD(int,     null_move_depth_divisor, 4, 0,    MAX_PLY,                
 TUNING_FLAG(probcut_enabled,   true,  false, true,    true, "ProbCut",         true)
 TUNING_FIELD(int,     probcut_margin,    75,    0,     1000,    true, "ProbCutMargin",   true)
 TUNING_FIELD(int,     probcut_min_depth, 5,     5,     MAX_PLY, true, "ProbCutMinDepth", true)
+// At true, the TT skip needs an UPPER or EXACT entry, not any bound (see probcut_tt_skips()).
+TUNING_FLAG(probcut_tt_skip_proven_only, false, false, true, true, "ProbCutTtSkipProvenOnly", true)
 
 // Gates SEE pruning in quiescence only, never the SEE capture tiers in ScoreMoves, and turning it
 // off must leave the search node-identical. The !in_check guard at the pruning site is

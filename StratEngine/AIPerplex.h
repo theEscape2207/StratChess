@@ -329,7 +329,8 @@ class AIPerplex final {
 	// Every ProbCut guard but the TT skip, flag first, so a search with ProbCut off pays one test.
 	bool probcut_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame) const;
 	// ProbCut's TT skip; static so the tests can hand it entries directly. See the definition.
-	static bool probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta) noexcept;
+	static bool probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta,
+	                             bool proven_only) noexcept;
 	enum class ProbCutOutcome : uint8_t { NoCut, Cut, Aborted };
 	struct ProbCutResult {
 		ProbCutOutcome outcome = ProbCutOutcome::NoCut;

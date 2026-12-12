@@ -70,6 +70,7 @@ namespace {
 		bool lmr_enabled;
 		bool null_move_enabled;
 		bool probcut_enabled;
+		bool probcut_tt_skip_proven_only;
 		bool see_pruning_enabled;
 		bool singular_extensions_enabled;
 		bool singular_multicut_enabled;
@@ -112,6 +113,7 @@ namespace {
 	SAME_MEMBER(probcut_enabled)
 	SAME_MEMBER(probcut_margin)
 	SAME_MEMBER(probcut_min_depth)
+	SAME_MEMBER(probcut_tt_skip_proven_only)
 	SAME_MEMBER(see_pruning_enabled)
 	SAME_MEMBER(see_pruning_margin)
 	SAME_MEMBER(singular_extensions_enabled)
@@ -675,6 +677,11 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("ProbCutMinDepth", "4") == Code::OutOfRange);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("ProbCutTtSkipProvenOnly", "true", tuning));
+	expected.probcut_tt_skip_proven_only = true;
+	CHECK(tuning == expected);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("SeePruningMargin", "200", tuning));
 	expected.see_pruning_margin = 200;
 	CHECK(tuning == expected);
@@ -780,6 +787,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name ProbCut type check default true",
 	    "option name ProbCutMargin type spin default 75 min 0 max 1000",
 	    "option name ProbCutMinDepth type spin default 5 min 5 max 256",
+	    "option name ProbCutTtSkipProvenOnly type check default false",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
 	    "option name SingularMinDepth type spin default 6 min 1 max 256",
