@@ -478,7 +478,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 
 	// The eval reverse and frontier futility read: node_eval() plus this thread's correction history
 	// while correction_history_enabled, else node_eval() itself. Computed once and cached for the frame,
-	// and the cache is load-bearing: descendants with the same pawns and side to move write the same
+	// and the cache is load-bearing: descendants that share a key with this frame write the same
 	// slot during the move loop, so a recomputed value could differ between frontier's skip test and its
 	// fail-low floor, and the floor could then exceed the alpha it skipped under. static_eval stays raw
 	// for the TT (storable_static_eval()). Same board rule as node_eval().
