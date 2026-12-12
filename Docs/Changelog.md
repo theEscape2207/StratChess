@@ -24,6 +24,19 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-12: ProbCut TT skip on proven entries only, default on (#1087, slice 3)
+
+### Changed
+
+- `ProbCutTtSkipProvenOnly` defaults to true: a LOWER TT entry no longer skips the ProbCut attempt, only an
+  UPPER or EXACT one does. The risks slice 1 named are accepted: about twice as many speculative cuts, some
+  of which pre-empt a singular verification.
+
+### Results
+
+- Lab (GCC) +19.06 ±6.10 at the stop (ci-per-change), SPRT H1 at the first wave; a run stopped early reads
+  high.
+
 ## 2026-12-12: ProbCut TT skip on proven entries only, default off (#1087, slice 1)
 
 ### Added

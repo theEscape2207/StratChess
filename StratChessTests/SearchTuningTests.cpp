@@ -677,8 +677,8 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("ProbCutMinDepth", "4") == Code::OutOfRange);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("ProbCutTtSkipProvenOnly", "true", tuning));
-	expected.probcut_tt_skip_proven_only = true;
+	REQUIRE_FALSE(parse_uci("ProbCutTtSkipProvenOnly", "false", tuning));
+	expected.probcut_tt_skip_proven_only = false;
 	CHECK(tuning == expected);
 
 	expected = SearchTuning{};
@@ -787,7 +787,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name ProbCut type check default true",
 	    "option name ProbCutMargin type spin default 75 min 0 max 1000",
 	    "option name ProbCutMinDepth type spin default 5 min 5 max 256",
-	    "option name ProbCutTtSkipProvenOnly type check default false",
+	    "option name ProbCutTtSkipProvenOnly type check default true",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
 	    "option name SingularExtensions type check default true",
 	    "option name SingularMinDepth type spin default 6 min 1 max 256",
