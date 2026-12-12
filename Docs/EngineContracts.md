@@ -91,7 +91,10 @@ repeats the aborted-frame tripwire; change both together.
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
   - **`cont_key[ply + 1]`** is scratch for the child about to be searched, overwritten before any
-    other reader, so null move and ProbCut write it above the guard, as the move loop does.
+    other reader, so null move, ProbCut and quiescence write it above the guard, as the move loop does.
+    The rule every reader relies on is that `cont_key[ply]` names the move that led to the node at
+    `ply`, in both searches and at any tuning: a search function that recurses without writing it
+    hands the child's correction a key from an earlier branch. `corrected_static_eval()` asserts it.
   - **`seldepth`** is written at frame entry and kept from frames that never finished: it reports
     how deep the search went, and no search decision reads it.
 - **A multi-PV rank after the first stores nothing at the root key.** Its root searches a smaller

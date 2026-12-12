@@ -3,6 +3,7 @@
 #include "Move.h"
 #include "MoveHelper.h"
 #include "PawnCache.h"
+#include "Sort.h"
 #include "TranspositionTable.h"
 #include "defines.h"
 #include <algorithm>
@@ -13,15 +14,26 @@
 #include <cstdlib>
 #include <span>
 
+// The weight of each table beside the pawn one, in CorrectionHistory::kWeightScale units. 0 leaves that
+// table unread and untaught, and computes no key for it. A struct because two adjacent int parameters
+// swap without a warning.
+struct CorrectionWeights {
+	int non_pawn = 0;
+	int continuation = 0;
+};
+
 // Per-thread correction history: how far completed main searches land from the static evaluation,
 // learnt online per side to move and added to the eval reverse and frontier futility read, and with
 // correction_history_qsearch to quiescence's stand-pat. Every read and write is behind SearchTuning's
 // correction_history_enabled.
 //
-// Three tables, each indexed by [side to move][key]: one keyed on pawn structure, and with a non-zero
-// correction_history_non_pawn_weight one keyed on each colour's non-pawn pieces (king included), which
-// can learn error from piece placement that averages out inside a pawn slot. The non-pawn entries add
-// to the pawn one (correction()), and every table takes the same bonus from the same residual (update()).
+// Three position-keyed tables, each indexed by [side to move][key]: one keyed on pawn structure, and
+// with a non-zero correction_history_non_pawn_weight one keyed on each colour's non-pawn pieces (king
+// included), which can learn error from piece placement that averages out inside a pawn slot. With a
+// non-zero correction_history_continuation_weight a fourth is keyed on the last move (ThreadData's
+// cont_key), for error no position key can see, such as a threat that move made. Its entries add to the
+// pawn one like the non-pawn ones (correction()), and every table takes the same bonus from the same
+// residual (update()).
 //
 // Its samples are search bounds the current pruning produced, not pure eval error, so the tables are
 // cleared with a new game and on SetTuning(), never aged. No tag: a slot collision shares a
@@ -33,41 +45,48 @@ class CorrectionHistory {
 	static constexpr int32_t kLimit          = 1024;          // |entry| <= kLimit, the gravity bound
 	static constexpr int32_t kBonusMax       = 256;           // one update moves at most a quarter of the range
 	static constexpr int32_t kBonusDivisor   = 8;             // a 100 cp residual at depth 3 is a bonus of 37
-	static constexpr int32_t kNonPawnScale   = 128;           // a non-pawn table at weight 128 counts as much as the pawn table
-	static constexpr int32_t kMaxNonPawnWeight = 256;         // SearchTuning's upper bound
+	static constexpr int32_t kWeightScale    = 128;           // a table at weight 128 counts as much as the pawn table
+	static constexpr int32_t kMaxNonPawnWeight = 256;         // SearchTuning's upper bounds
+	static constexpr int32_t kMaxContinuationWeight = 256;
 	// clang-format on
 	// The grain is SearchTuning's correction_history_grain: correction = entry sum / grain, truncated and
 	// clamped to kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it
 	// shifts (reverse futility's 100 cp at depth 1); at 8 (128 cp) it can prune a node by itself, and at
 	// the default 4 (256 cp) it also exceeds quiescence's 200 cp delta margin. At the minimum, 2 (512 cp),
 	// it exceeds every margin that reads the corrected eval.
-	// entry * |bonus| <= 1024 * 256 and kLimit * (kNonPawnScale + 2 * kMaxNonPawnWeight) fit int32_t.
+	// entry * |bonus| <= 1024 * 256 and kLimit * (the sum of every weight at its maximum) fit int32_t.
 	static constexpr std::size_t kSlots = std::size_t{1} << kSlotBits;
 	static_assert(kLimit <= INT16_MAX && kBonusMax <= kLimit);
-	static_assert(int64_t{kLimit} * (kNonPawnScale + 2 * kMaxNonPawnWeight) <= INT32_MAX);
+	static_assert(int64_t{kLimit} * (kWeightScale + 2 * kMaxNonPawnWeight + kMaxContinuationWeight) <= INT32_MAX);
 
-	// Centipawns to add to the side-to-move-relative static eval; |result| <= kLimit / grain. The
-	// non-pawn entries add w / kNonPawnScale each to the pawn entry rather than averaging with it: a
-	// non-pawn key changes with most piece moves, so most of its reads find an empty slot, and a mean
-	// would shrink the pawn correction by those zeros. Added, an empty slot costs nothing, and the clamp
-	// keeps the pawn-only cap. At w = 0 no non-pawn key is computed and the result is the pawn entry /
+	// Centipawns to add to the side-to-move-relative static eval; |result| <= kLimit / grain. cont_key is
+	// the node's ThreadData::cont_key. The other entries add w / kWeightScale each to the pawn entry rather
+	// than averaging with it: a non-pawn key changes with most piece moves, so most of its reads find an
+	// empty slot, and a mean would shrink the pawn correction by those zeros. Added, an empty slot costs
+	// nothing, and the clamp keeps the pawn-only cap. With every weight 0 the result is the pawn entry /
 	// grain exactly.
-	int correction(eColor side, std::span<const BITBOARD> boards, int grain, int non_pawn_weight) const noexcept
+	// Forced inline into its one engine caller, corrected_static_eval(): a call per corrected eval otherwise.
+	STRAT_FORCEINLINE int correction(eColor side, std::span<const BITBOARD> boards, uint16_t cont_key, int grain,
+	                                 CorrectionWeights w) const noexcept
 	{
 		assert(grain >= 1);
-		assert(non_pawn_weight >= 0 && non_pawn_weight <= kMaxNonPawnWeight);
-		const int32_t pawn = pawn_entry(side, boards);
-		if (non_pawn_weight == 0)
-			return pawn / grain;
-		const int32_t sum = kNonPawnScale * pawn + non_pawn_weight * non_pawn_sum(side, boards);
+		assert(w.non_pawn >= 0 && w.non_pawn <= kMaxNonPawnWeight);
+		assert(w.continuation >= 0 && w.continuation <= kMaxContinuationWeight);
+		const int32_t sum = position_sum(side, boards, w) + continuation_term(cont_key, w);
 		const int cap = kLimit / grain;
-		return std::clamp(sum / (kNonPawnScale * grain), -cap, cap);
+		return std::clamp(sum / (kWeightScale * grain), -cap, cap);
 	}
 
 	// The non-pawn tables' share of correction(), before truncation and the clamp: for the profile build.
 	int non_pawn_part(eColor side, std::span<const BITBOARD> boards, int grain, int non_pawn_weight) const noexcept
 	{
-		return non_pawn_weight * non_pawn_sum(side, boards) / (kNonPawnScale * grain);
+		return non_pawn_weight * non_pawn_sum(side, boards) / (kWeightScale * grain);
+	}
+
+	// The continuation table's, likewise.
+	int continuation_part(uint16_t cont_key, int grain, CorrectionWeights w) const noexcept
+	{
+		return continuation_term(cont_key, w) / (kWeightScale * grain);
 	}
 
 	// The stored entries, |entry| <= kLimit.
@@ -78,6 +97,11 @@ class CorrectionHistory {
 	int non_pawn_entry(eColor side, eColor pieces, std::span<const BITBOARD> boards) const noexcept
 	{
 		return non_pawn_[pieces][side][slot(non_pawn_key(boards, pieces))];
+	}
+	int continuation_entry(uint16_t cont_key) const noexcept
+	{
+		assert(cont_key < kPieceSquares);
+		return continuation_[cont_key];
 	}
 
 	// residual is best_value minus the CORRECTED eval, not the raw one. Fed the raw error, gravity's fixed
@@ -91,21 +115,29 @@ class CorrectionHistory {
 	// so it is an illustration, not a forecast. depth is the frame's post-IIR depth, the one its TT entry
 	// claims.
 	//
-	// With a non-zero weight every table takes this same bonus. The tables then share one error rather
+	// Every table with a non-zero weight takes this same bonus. The tables then share one error rather
 	// than each learning all of it: a bias the pawn slot already carries leaves no residual for the
-	// others. Fed residual plus its own entry, each table would learn the whole bias. Where all three
-	// slots are warm, one bonus moves the correction (1 + 2w / kNonPawnScale) times as far as the pawn
-	// slot alone, twice at w = 64; the clamp in correction() still holds the cap.
+	// others. Fed residual plus its own entry, each table would learn the whole bias.
+	//
+	// The price is loop speed: before gravity, one unit of bonus moves the correction of the position that
+	// taught it by S / grain cp, with S the sum of the weights / kWeightScale, the pawn table's 1 and the
+	// non-pawn weight twice included. So a new table also speeds the loop, 5 / 4 to 6 / 4 for a
+	// continuation weight of 128 at the defaults, and its Elo against main measures both. The clamp in
+	// correction() still holds the cap.
 	// Forced inline: clang otherwise keeps it out of pvs(), a per-node call.
-	STRAT_FORCEINLINE void update(eColor side, std::span<const BITBOARD> boards, int residual, int depth,
-	                              int non_pawn_weight) noexcept
+	STRAT_FORCEINLINE void update(eColor side, std::span<const BITBOARD> boards, uint16_t cont_key, int residual,
+	                              int depth, CorrectionWeights w) noexcept
 	{
 		assert(depth >= 1 && depth <= MAX_PLY);
 		assert(std::abs(residual) < 2 * GameValues::Mate);
 		const int32_t bonus = std::clamp(residual * depth / kBonusDivisor, -kBonusMax, kBonusMax);
 		apply(pawn_[side][slot(pawn_key(boards))], bonus);
-		if (non_pawn_weight != 0)
+		if (w.non_pawn != 0)
 			update_non_pawn(side, boards, bonus);
+		if (w.continuation != 0 && cont_key != kNoContinuation) {
+			assert(cont_key < kPieceSquares);
+			apply(continuation_[cont_key], bonus);
+		}
 	}
 
 	void clear() noexcept
@@ -115,6 +147,7 @@ class CorrectionHistory {
 		for (auto& table : non_pawn_)
 			for (auto& side : table)
 				side.fill(0);
+		continuation_.fill(0);
 	}
 
 	bool operator==(const CorrectionHistory&) const = default;
@@ -142,6 +175,19 @@ class CorrectionHistory {
 		return non_pawn_entry(side, WHITE, boards) + non_pawn_entry(side, BLACK, boards);
 	}
 
+	// The position-keyed tables' weighted sum, in kWeightScale units of an entry.
+	int32_t position_sum(eColor side, std::span<const BITBOARD> boards, CorrectionWeights w) const noexcept
+	{
+		const int32_t pawn = kWeightScale * pawn_entry(side, boards);
+		return w.non_pawn == 0 ? pawn : pawn + w.non_pawn * non_pawn_sum(side, boards);
+	}
+
+	// The last move's weighted entry, same units; 0 where no last move is recorded.
+	int32_t continuation_term(uint16_t cont_key, CorrectionWeights w) const noexcept
+	{
+		return w.continuation == 0 || cont_key == kNoContinuation ? 0 : w.continuation * continuation_entry(cont_key);
+	}
+
 	static uint64_t pawn_key(std::span<const BITBOARD> boards) noexcept
 	{
 		return pawn_structure_hash(boards[ePiece::WHITE_PAWN], boards[ePiece::BLACK_PAWN]);
@@ -166,6 +212,10 @@ class CorrectionHistory {
 
 	Table pawn_{};
 	std::array<Table, NUM_COLORS> non_pawn_{};
+	// Keyed by continuation_index() of the last move. No side-to-move index: the piece in the key belongs
+	// to the side that just moved. kNoContinuation (the root, a null move's child) has no slot and is
+	// skipped: one slot would pool the root with every null-move child.
+	std::array<int16_t, kPieceSquares> continuation_{};
 };
 
 // Whether a completed pvs() frame may teach the tables. Sited at pvs()'s end-of-node classification,

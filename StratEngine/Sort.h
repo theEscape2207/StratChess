@@ -10,6 +10,10 @@ inline constexpr int kPieceSquares = 12 * 64;
 constexpr int continuation_index(ePiece piece, int to) noexcept { return static_cast<int>(piece) * 64 + to; }
 // The destination square continuation_index() encoded.
 constexpr int continuation_to(int index) noexcept { return index % 64; }
+// The piece it encoded.
+constexpr ePiece continuation_piece(int index) noexcept { return static_cast<ePiece>(index / 64); }
+// The key of a node no recorded move led to: the root, and a null move's child.
+inline constexpr uint16_t kNoContinuation = 0xFFFF;
 
 // The continuation-history rows a pvs() node reads and updates, nullptr when absent.
 struct ContinuationRows {

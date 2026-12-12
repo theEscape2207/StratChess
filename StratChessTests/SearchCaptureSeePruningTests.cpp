@@ -256,7 +256,7 @@ TEST_CASE("Capture SEE pruning: a recapture is searched", "[search][capturesee]"
 	SECTION("below a null move there is no previous move")
 	{
 		auto fix = enabled_fixture(kLosingCaptureFen);
-		fix.cont_key(1) = ThreadData::kNoContinuation;
+		fix.cont_key(1) = kNoContinuation;
 		const Tally tally = tally_at(fix, 1);
 		REQUIRE(tally.candidates == 1);
 		search_at(fix, 1);

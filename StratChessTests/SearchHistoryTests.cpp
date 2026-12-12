@@ -199,7 +199,7 @@ TEST_CASE("Continuation history - a null move leaves its child no one-ply row", 
 	AIPerlexTestFixture fix("4k3/pppp4/8/8/8/8/PPPP4/RQ2K3 w - - 0 1");
 	fix.arm_clock();
 	constexpr int ply = 2;
-	fix.cont_key(ply) = static_cast<uint16_t>(continuation_index(BLACK_PAWN, a6));
+	fix.cont_key(ply) = static_cast<uint16_t>(continuation_index(BLACK_PAWN, a7));
 	fix.cont_key(ply + 1) = static_cast<uint16_t>(continuation_index(WHITE_KING, d1));
 
 	// Depth 5 is above the reverse futility band, so the null move is what cuts.
@@ -209,7 +209,7 @@ TEST_CASE("Continuation history - a null move leaves its child no one-ply row", 
 	const auto entry = fix.probe_tt(ply);
 	REQUIRE(entry.has_value());
 	CHECK(entry->best_move == Move::EmptyMove());
-	CHECK(fix.cont_key(ply + 1) == ThreadData::kNoContinuation);
+	CHECK(fix.cont_key(ply + 1) == kNoContinuation);
 }
 
 TEST_CASE("Continuation history - a search at zero plies leaves the table untouched", "[search][history]")

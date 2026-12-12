@@ -273,6 +273,10 @@ class AIPerlexTestFixture {
 	{
 		ai->tuning_.correction_history_non_pawn_weight = weight;
 	}
+	void set_correction_history_continuation_weight(int weight) const
+	{
+		ai->tuning_.correction_history_continuation_weight = weight;
+	}
 	CorrectionHistory& correction_history() const { return *ai->td_.correction_history; }
 	// The fixture board's pawn slot for its side to move.
 	int correction_entry() const
@@ -284,23 +288,22 @@ class AIPerlexTestFixture {
 	void seed_correction(int sign, int updates) const
 	{
 		for (int i = 0; i < updates; ++i)
-			correction_history().update(board_.GetCurrentColor(), board_.GetBitBoards(), sign * 10'000, 8,
-			                            ai->tuning_.correction_history_non_pawn_weight);
+			correction_history().update(board_.GetCurrentColor(), board_.GetBitBoards(), kNoContinuation, sign * 10'000,
+			                            8, ai->correction_weights());
 	}
 	void saturate_correction(int sign) const { seed_correction(sign, 64); }
-	// The correction pvs() reads on the fixture's board: the pawn slot plus, at a non-zero weight, the
-	// non-pawn ones.
+	// The correction pvs() reads on the fixture's board where no last move is recorded: the pawn slot plus,
+	// at a non-zero weight, the non-pawn ones.
 	int correction() const
 	{
-		return correction_history().correction(board_.GetCurrentColor(), board_.GetBitBoards(),
-		                                       ai->tuning_.correction_history_grain,
-		                                       ai->tuning_.correction_history_non_pawn_weight);
+		return correction_history().correction(board_.GetCurrentColor(), board_.GetBitBoards(), kNoContinuation,
+		                                       ai->tuning_.correction_history_grain, ai->correction_weights());
 	}
-	// What pvs() reads for a raw eval on the fixture's board.
+	// What pvs() reads for a raw eval on the fixture's board at the root.
 	int corrected_static_eval(int raw_eval) const
 	{
 		ai->td_.board = board_;
-		return ai->corrected_static_eval(ai->td_, raw_eval);
+		return ai->corrected_static_eval(ai->td_, raw_eval, /*ply=*/0);
 	}
 	// Every allocated Lazy SMP helper's table.
 	std::vector<CorrectionHistory*> helper_correction_tables() const
@@ -558,7 +561,7 @@ class AIPerlexTestFixture {
 
 			if (first)
 				++tally.losing_first;
-			else if (previous != ThreadData::kNoContinuation && continuation_to(previous) == move.to())
+			else if (previous != kNoContinuation && continuation_to(previous) == move.to())
 				++tally.losing_recaptures;
 			else if (gives_check)
 				++tally.losing_checks;
