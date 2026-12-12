@@ -279,8 +279,8 @@ class AIPerplex final {
 	// stored as the TT's static_eval: that stays raw.
 	int corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept;
 	// Search-profile builds only: one consumer's read at ply, plus the other tables' shares.
-	void record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin, int correction,
-	                                  int ply) const noexcept;
+	void record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin, int raw_eval,
+	                                  int corrected_eval, int ply) const noexcept;
 	// Hands the evaluator the drawn value for each side to move. Search() is the only production
 	// caller and calls it before any helper thread exists, which is the whole of the argument that
 	// Evaluator stays safe to share unsynchronized — see the contract in Eval.h.

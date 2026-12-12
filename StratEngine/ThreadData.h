@@ -240,7 +240,8 @@ struct ThreadData {
 	}
 
 	// Whether cont_key[ply] can name the move that led to board: the piece that just moved still stands on
-	// its destination and belongs to the side not to move. For asserts; a stale key fails it.
+	// its destination and belongs to the side not to move. For asserts: it catches most stale keys, not one
+	// whose piece happens to stand on its square here too.
 	bool continuation_key_fits_board(int ply) const noexcept
 	{
 		const uint16_t key = cont_key[ply];

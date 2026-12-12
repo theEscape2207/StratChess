@@ -94,7 +94,8 @@ repeats the aborted-frame tripwire; change both together.
     other reader, so null move, ProbCut and quiescence write it above the guard, as the move loop does.
     The rule every reader relies on is that `cont_key[ply]` names the move that led to the node at
     `ply`, in both searches and at any tuning: a search function that recurses without writing it
-    hands the child's correction a key from an earlier branch. `corrected_static_eval()` asserts it.
+    hands the child's correction a key from an earlier branch. `corrected_static_eval()` asserts that the
+    named piece stands on the named square, which catches most stale keys, not all.
   - **`seldepth`** is written at frame entry and kept from frames that never finished: it reports
     how deep the search went, and no search decision reads it.
 - **A multi-PV rank after the first stores nothing at the root key.** Its root searches a smaller

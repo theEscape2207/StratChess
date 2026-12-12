@@ -505,7 +505,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	const auto record_correction_read = [&](CorrectionStats::Consumer consumer) {
 		if constexpr (kSearchProfileCompiled)
 			if (tuning_.correction_history_enabled)
-				record_correction_read_stats(td, consumer, depth, corrected_eval - static_eval, ply);
+				record_correction_read_stats(td, consumer, depth, static_eval, corrected_eval, ply);
 	};
 
 	// Reverse futility pruning. A shallow non-PV node whose static evaluation (pruning_eval()) already stands
@@ -1264,22 +1264,31 @@ int16_t AIPerplex::storable_static_eval(const ThreadData& td, bool eval_known, i
 bool AIPerplex::is_dead_draw_eval(const ThreadData& td, int eval) const noexcept { return eval == draw_score(td); }
 
 // A consumer's read of the corrected eval, split by the move that led to the node, with the continuation
-// table's share, and at a non-zero non-pawn weight the non-pawn tables' share of it. The update's own
-// pruning_eval() call is no read, so it records nothing here.
-void AIPerplex::record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin,
-                                             int correction, int ply) const noexcept
+// table's share, and at a non-zero non-pawn weight the non-pawn tables' share of it. A dead-draw eval took
+// no correction, so its shares are 0. The update's own pruning_eval() call is no read, so it records
+// nothing here.
+void AIPerplex::record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin, int raw_eval,
+                                             int corrected_eval, int ply) const noexcept
 {
-	td.telemetry.correction.record_read(consumer, bin, correction);
+	CorrectionStats& stats = td.telemetry.correction;
+	const int correction = corrected_eval - raw_eval;
+	const bool corrected = !is_dead_draw_eval(td, raw_eval);
+	const int grain = tuning_.correction_history_grain;
+	const CorrectionWeights weights = correction_weights();
+	stats.record_read(consumer, bin, correction);
+
 	const uint16_t cont_key = td.cont_key[ply];
 	const auto last_move = cont_key == kNoContinuation                   ? CorrectionStats::NoLastMove
 	                       : MoveHelper::IsCapture(td.board.last_move()) ? CorrectionStats::AfterCapture
 	                                                                     : CorrectionStats::AfterQuiet;
-	td.telemetry.correction.record_last_move(
-	    last_move, correction,
-	    td.correction_history->continuation_part(cont_key, tuning_.correction_history_grain, correction_weights()));
-	if (const int weight = tuning_.correction_history_non_pawn_weight; weight != 0)
-		td.telemetry.correction.record_non_pawn(td.correction_history->non_pawn_part(
-		    td.board.GetCurrentColor(), td.board.GetBitBoards(), tuning_.correction_history_grain, weight));
+	stats.record_last_move(last_move, correction,
+	                       corrected ? td.correction_history->continuation_part(cont_key, grain, weights.continuation)
+	                                 : 0.0);
+	if (weights.non_pawn != 0)
+		stats.record_non_pawn(corrected ? td.correction_history->non_pawn_part(td.board.GetCurrentColor(),
+		                                                                       td.board.GetBitBoards(), grain,
+		                                                                       weights.non_pawn)
+		                                : 0);
 }
 
 CorrectionWeights AIPerplex::correction_weights() const noexcept
@@ -1548,7 +1557,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 			stand_pat = corrected_static_eval(td, raw_eval, ply);
 			if constexpr (kSearchProfileCompiled)
 				record_correction_read_stats(td, CorrectionStats::QuiescenceStandPat,
-				                             QSEARCH_BUDGET - qsearch_budget + 1, stand_pat - raw_eval, ply);
+				                             QSEARCH_BUDGET - qsearch_budget + 1, raw_eval, stand_pat, ply);
 		}
 		if (stand_pat >= beta) {
 			// Store and cutoff

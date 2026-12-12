@@ -123,8 +123,8 @@ TUNING_FIELD(int,     frontier_futility_max_depth, 2,  1,     2,    true, "Front
 
 // Correction history (CorrectionHistory.h): reverse and frontier futility, and quiescence's stand-pat,
 // read the static eval plus a per-thread correction, learnt online per pawn structure, of how far
-// completed searches land from it. Off is node-identical to a build without it, whatever the three
-// entries below hold.
+// completed searches land from it. Off is node-identical to a build without it, whatever the
+// CorrectionHistory* entries below hold.
 TUNING_FLAG(correction_history_enabled, true, false, true, true, "CorrectionHistory", true)
 // correction = entry / grain: at most 1024 / grain cp, 256 at the default.
 TUNING_FIELD(int,     correction_history_grain, 4, 2,     64,   true, "CorrectionHistoryGrain", true)
@@ -134,8 +134,8 @@ TUNING_FLAG(correction_history_qsearch, true, false, true, true, "CorrectionHist
 // pawn table's, under the pawn-only cap. 0 computes no non-pawn key: node-identical to pawn-only.
 TUNING_FIELD(int,     correction_history_non_pawn_weight, 256, 0, 256, true, "CorrectionHistoryNonPawnWeight", true)
 // Weight of the table keyed on the last move's piece and destination, same scale and cap. 0 neither reads
-// nor teaches it: node-identical to a build without it. Every table adds loop speed (update()), so compare
-// a non-zero weight with the same loop speed on the other tables, not only with 0.
+// nor teaches it: node-identical to a build without it. A non-zero weight also speeds the learning loop
+// (CorrectionHistory::update()).
 TUNING_FIELD(int,     correction_history_continuation_weight, 0, 0, 256, true, "CorrectionHistoryContinuationWeight", true)
 
 // Late move pruning at depth 2 and, behind its own flag, depth 3 (constants in AIPerplex.h).

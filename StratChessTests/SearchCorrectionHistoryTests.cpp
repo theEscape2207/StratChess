@@ -20,6 +20,9 @@ namespace {
 	// Bare kings: Evaluate() returns the dead-draw score.
 	constexpr const char* kBareKingsFen = "8/8/8/4k3/8/8/8/4K3 w - - 0 1";
 
+	// White's only capture, exd5, wins the rook and leaves Black no capture.
+	constexpr const char* kOneCaptureFen = "4k3/pp6/8/3r4/4P3/8/PP6/4K3 w - - 0 1";
+
 	// Quiet middlegame position with two non-pawn pieces a side, so reverse futility is eligible.
 	constexpr const char* kQuietFen = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
 
@@ -276,7 +279,7 @@ TEST_CASE("Correction history: the continuation entry is keyed on the last move 
 	// Another position after the same last move reads the entry; after another last move it does not.
 	const CorrectionWeights continuation_only{.continuation = 128};
 	CHECK(table->correction(WHITE, pawns(1, 2), kRookOnD5, 4, continuation_only) == -256);
-	CHECK(table->continuation_part(kRookOnD5, 4, continuation_only) == -256);
+	CHECK(table->continuation_part(kRookOnD5, 4, continuation_only.continuation) == -256.0);
 	const uint16_t other_key = continuation_index(BLACK_ROOK, d4);
 	CHECK(table->correction(WHITE, pawns(1, 2), other_key, 4, continuation_only) == 0);
 	CHECK(table->correction(WHITE, pawns(1, 2), kNoContinuation, 4, continuation_only) == 0);
@@ -500,6 +503,28 @@ TEST_CASE("Correction history: an aborted frame writes nothing, a completed one 
 	CHECK(run(/*abort=*/true));
 }
 
+TEST_CASE("Correction history: a completed frame teaches the entry of the move that led to it", "[search][correction]")
+{
+	// The frame of the case above: its children are all quiescence, so it alone can update. By the end
+	// cont_key[ply + 1] names its last child's move, which must learn nothing.
+	constexpr int ply = 1;
+	AIPerlexTestFixture fix(kQuietFen);
+	fix.set_correction_history(true);
+	fix.set_correction_history_continuation_weight(128);
+	fix.store_eval_only_entry(static_cast<int16_t>(fix.static_eval() - 200));
+	fix.arm_clock();
+	const uint16_t last_move = continuation_index(BLACK_KNIGHT, c6);
+	fix.cont_key(ply) = last_move;
+
+	(void)fix.search_node(/*depth=*/1, ply);
+
+	CHECK(fix.correction_history().continuation_entry(last_move) != 0);
+	const uint16_t last_child = fix.cont_key(ply + 1);
+	REQUIRE(last_child != kNoContinuation);
+	REQUIRE(last_child != last_move);
+	CHECK(fix.correction_history().continuation_entry(last_child) == 0);
+}
+
 // ============================================================================
 // Quiescence stand-pat, sub-options
 // ============================================================================
@@ -551,10 +576,9 @@ TEST_CASE("Correction history: quiescence's best-move and end-of-node stores kee
 TEST_CASE("Correction history: quiescence corrects a child's stand-pat by the capture that led to it",
           "[search][correction]")
 {
-	// White's only capture, exd5, wins the rook and leaves Black none, so the node scores the child's
-	// stand-pat. The key an earlier branch left for the child has a saturated slot; the capture's own slot
+	// The capture leaves Black no reply but to stand pat, so the node scores the child's stand-pat. The key an earlier branch left for the child has a saturated slot; the capture's own slot
 	// holds a small opposite entry. The stale key is the knight's, which no board here has.
-	AIPerlexTestFixture fix("4k3/pp6/8/3r4/4P3/8/PP6/4K3 w - - 0 1");
+	AIPerlexTestFixture fix(kOneCaptureFen);
 	fix.set_correction_history(true);
 	fix.set_correction_history_qsearch(true);
 	fix.set_correction_history_non_pawn_weight(0);
@@ -569,7 +593,7 @@ TEST_CASE("Correction history: quiescence corrects a child's stand-pat by the ca
 	fix.correction_history().update(WHITE, pawns(1, 2), capture_key, -10'000, 8, {.continuation = 128});
 
 	Board child = fix.board_;
-	REQUIRE(child.DoMove(move_from("4k3/pp6/8/3r4/4P3/8/PP6/4K3 w - - 0 1", "e4d5")));
+	REQUIRE(child.DoMove(move_from(kOneCaptureFen, "e4d5")));
 	const int correction = CorrectionHistory::kBonusMax / kDefaultGrain;
 
 	const int score =

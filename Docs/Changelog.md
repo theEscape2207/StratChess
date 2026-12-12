@@ -24,7 +24,7 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
-## 2026-12-12: Correction history keyed on the last move, default off (#1080, slice 1)
+## 2026-12-13: Correction history keyed on the last move, default off (#1080, slice 1)
 
 ### Added
 

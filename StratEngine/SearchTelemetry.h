@@ -3,6 +3,7 @@
 #include "defines.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -491,7 +492,7 @@ struct CorrectionStats {
 	std::array<Bins, kConsumers> by_consumer{};
 	// Admitted updates, their |residual| (best_value - corrected eval) and, on the same frames, the
 	// |residual| the pawn table alone would leave (best_value - raw eval - pawn entry / grain). With the
-	// non-pawn tables on, the first below the second is what they add, read on one tree.
+	// other tables on, the first below the second is what they add together, read on one tree.
 	int64_t updates = 0;
 	int64_t update_abs_residual = 0;
 	int64_t update_abs_pawn_only_residual = 0;
@@ -508,18 +509,18 @@ struct CorrectionStats {
 	struct LastMoveReads {
 		int64_t reads = 0;
 		int64_t correction_abs = 0;
-		int64_t added_abs = 0;
-		int64_t added_squares = 0;
+		double added_abs = 0;
+		double added_squares = 0;
 	};
 	std::array<LastMoveReads, kLastMoves> by_last_move{};
 
-	void record_last_move(LastMove last_move, int correction, int added) noexcept
+	void record_last_move(LastMove last_move, int correction, double added) noexcept
 	{
 		LastMoveReads& r = by_last_move[last_move];
 		++r.reads;
 		r.correction_abs += std::abs(correction);
 		r.added_abs += std::abs(added);
-		r.added_squares += static_cast<int64_t>(added) * added;
+		r.added_squares += added * added;
 	}
 
 	void record_update(int residual, int pawn_only_residual) noexcept
@@ -590,8 +591,9 @@ struct CorrectionStats {
 		for (size_t m = 0; m < kLastMoves; ++m)
 			if (const LastMoveReads& r = by_last_move[m]; r.reads != 0)
 				sink(std::string("correction after ") + kLastMoveNames[m] + " reads " + std::to_string(r.reads) +
-				     " abs " + std::to_string(r.correction_abs) + " addedabs " + std::to_string(r.added_abs) +
-				     " addedsq " + std::to_string(r.added_squares));
+				     " abs " + std::to_string(r.correction_abs) + " addedabs " +
+				     std::to_string(std::llround(r.added_abs)) + " addedsq " +
+				     std::to_string(std::llround(r.added_squares)));
 	}
 };
 

@@ -72,21 +72,22 @@ class CorrectionHistory {
 		assert(grain >= 1);
 		assert(w.non_pawn >= 0 && w.non_pawn <= kMaxNonPawnWeight);
 		assert(w.continuation >= 0 && w.continuation <= kMaxContinuationWeight);
-		const int32_t sum = position_sum(side, boards, w) + continuation_term(cont_key, w);
+		const int32_t sum = position_sum(side, boards, w) + continuation_term(cont_key, w.continuation);
 		const int cap = kLimit / grain;
 		return std::clamp(sum / (kWeightScale * grain), -cap, cap);
 	}
 
-	// The non-pawn tables' share of correction(), before truncation and the clamp: for the profile build.
+	// The non-pawn tables' share of correction(), before the clamp: for the profile build.
 	int non_pawn_part(eColor side, std::span<const BITBOARD> boards, int grain, int non_pawn_weight) const noexcept
 	{
 		return non_pawn_weight * non_pawn_sum(side, boards) / (kWeightScale * grain);
 	}
 
-	// The continuation table's, likewise.
-	int continuation_part(uint16_t cont_key, int grain, CorrectionWeights w) const noexcept
+	// The continuation table's, likewise, but not truncated to whole cp: its mean is a few cp, so dropping
+	// the fractions would bias it low.
+	double continuation_part(uint16_t cont_key, int grain, int continuation_weight) const noexcept
 	{
-		return continuation_term(cont_key, w) / (kWeightScale * grain);
+		return static_cast<double>(continuation_term(cont_key, continuation_weight)) / (kWeightScale * grain);
 	}
 
 	// The stored entries, |entry| <= kLimit.
@@ -121,9 +122,8 @@ class CorrectionHistory {
 	//
 	// The price is loop speed: before gravity, one unit of bonus moves the correction of the position that
 	// taught it by S / grain cp, with S the sum of the weights / kWeightScale, the pawn table's 1 and the
-	// non-pawn weight twice included. So a new table also speeds the loop, 5 / 4 to 6 / 4 for a
-	// continuation weight of 128 at the defaults, and its Elo against main measures both. The clamp in
-	// correction() still holds the cap.
+	// non-pawn weight twice included. So turning a table on also speeds the loop, and its Elo measures
+	// both effects. The clamp in correction() still holds the cap.
 	// Forced inline: clang otherwise keeps it out of pvs(), a per-node call.
 	STRAT_FORCEINLINE void update(eColor side, std::span<const BITBOARD> boards, uint16_t cont_key, int residual,
 	                              int depth, CorrectionWeights w) noexcept
@@ -183,9 +183,9 @@ class CorrectionHistory {
 	}
 
 	// The last move's weighted entry, same units; 0 where no last move is recorded.
-	int32_t continuation_term(uint16_t cont_key, CorrectionWeights w) const noexcept
+	int32_t continuation_term(uint16_t cont_key, int weight) const noexcept
 	{
-		return w.continuation == 0 || cont_key == kNoContinuation ? 0 : w.continuation * continuation_entry(cont_key);
+		return weight == 0 || cont_key == kNoContinuation ? 0 : weight * continuation_entry(cont_key);
 	}
 
 	static uint64_t pawn_key(std::span<const BITBOARD> boards) noexcept
