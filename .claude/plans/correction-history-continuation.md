@@ -4,7 +4,7 @@
 
 ## Goal
 
-Correction history learns how far the static eval lands from completed searches. It is keyed on pawn structure and on each colour's non-pawn pieces, so it can only learn error that depends on the position. Error that depends on the last move, such as a threat the static eval does not see, has no key. More of the existing keys is used up: `CorrectionHistoryNonPawnWeight=512` lost (-11.48 ±6.07 at stop, #1079), and a faster loop did not pay either (grain 2: -3.90 ±4.38 at stop, #1024). This slice adds one table keyed on the previous move's piece and destination, and measures whether **the key** earns Elo, separately from the faster learning that any added table brings.
+Correction history learns how far the static eval lands from completed searches. It is keyed on pawn structure and on each colour's non-pawn pieces, so it can only learn error that depends on the position. Error that depends on the last move, such as a threat the static eval does not see, has no key. More of the existing keys is used up: `CorrectionHistoryNonPawnWeight=512` lost (-11.48 ±6.07 at stop, #1079), and a faster loop did not pay either (grain 2: -3.90 ±4.38 at stop, #1024). This slice adds one table keyed on the previous move's piece and destination, and measures whether it earns Elo beyond what the same faster learning gives the existing tables, since any added table speeds the loop.
 
 ## Review focus
 
@@ -75,7 +75,7 @@ The price is loop speed. Let `S` be the sum of the weights over 128. One unit of
 | non-pawn weight 512 | 9 | 4 | 2.25 | 256 cp | -11.48 ±6.07 |
 | grain 2 | 5 | 2 | 2.50 | 512 cp | -3.90 ±4.38 |
 
-The step from main to this arm is small, but nothing between 1.25 and 2.25 has been measured. The faster loop alone could help or hurt, so a run against main cannot say what the key did. D5 can.
+The step from main to this arm is small, but nothing between 1.25 and 2.25 has been measured. The faster loop alone could help or hurt, so a run against main cannot say how much of its result the faster loop explains. D5 adds the comparison that bears on that.
 
 ### D4: Quiescence writes the key
 
@@ -93,20 +93,20 @@ Rejected:
 
 ### D5: A required control at the candidate's loop speed
 
-**Two arms, both required, dispatched together from the same candidate commit:**
+**Two arms, both required, from the same frozen candidate commit:**
 
 | Arm | Candidate | Reference | Question |
 |---|---|---|---|
 | **A, ship gate** | branch, `CorrectionHistoryContinuationWeight=128` | merge base | Does the change gain Elo? |
-| **K, key control** | the same | control build, the same option | Does the *key* gain Elo at equal loop speed? |
+| **K, loop control** | the same | control build, the same option | Does the new key beat giving the same extra loop speed to the existing keys? |
 
 The control is the candidate commit plus one commit that changes only the read. Where the key is valid it replaces the continuation term with the same share of the existing tables:
 
 `sum = (128·pawn + w_np·(np_white + np_black)) · (128 + 2·w_np + w_c) / (128 + 2·w_np)`
 
-At the arm's weights that is main's sum times 6/5. The control has S = 6, grain 4 and the 256 cp cap, like the candidate, and main's own mix of keys. It keeps the candidate's key writes and table updates, so the per-node cost stays close. Where there is no key, both run at main's S = 5. Taught and read at a single position and key, the two return the same correction after any sequence of updates. They differ in which *other* positions share what was learnt. The product is at most 5.9e8, at weight 256, inside int32.
+At the arm's weights that is main's sum times 6/5. The control has S = 6, grain 4 and the 256 cp cap, like the candidate, and main's own mix of keys. It keeps the candidate's key writes and table updates, so the per-node cost stays close. Where there is no key, both run at main's S = 5. From cleared tables, taught and read at a single position and key, the two return the same correction. They differ in which *other* positions share what was learnt. The product is at most 5.9e8, at weight 256, inside int32.
 
-**What K cannot separate.** The control matches the step, not the size of the correction in play. The 768 continuation slots are always warm, while the control scales tables that are often cold. The prototype read, over 200 positions at depth 12 with tables cleared for each:
+**What K cannot separate.** The control matches the nominal step, before gravity, truncation and the clamp. In play the slots hold different values, so the realized step and the size of the correction differ too. The prototype read, over 200 positions at depth 12 with tables cleared for each, counting every correction computed, update-only ones included:
 
 | | main | control | candidate |
 |---|---|---|---|
@@ -114,20 +114,26 @@ At the arm's weights that is main's sum times 6/5. The control has S = 6, grain 
 | mean \|added term\|, after a quiet / a capture | — | 2.62 / 1.65 cp | 5.37 / 6.40 cp |
 | rms of the added term, quiet / capture | — | 5.5 / 3.9 cp | 11.3 / 15.1 cp |
 
-So K compares the new key, with the density that comes with it, against the faster loop. It rules the faster loop in or out as the source of a gain, which is the #1036 confound. It does not show that the key's *specificity* is what helps. The profile build therefore records the added term's mean |·| and rms, and those figures for all three builds go beside the result in the ledger.
+So K ranks two heuristics: the new key, with the density that comes with it, against this scaled form of the existing keys. A pass says the key adds something that a faster loop on the old keys does not. It does not say that the faster loop alone is worth nothing, since the control may itself beat main, nor that the key's *specificity* is what helps. Measuring the control against main would settle the first. It is not planned up front: only the pass / no pass row calls for it.
 
-The control lives on a pushed branch, `lab-control-1080`. It is never merged, and is deleted once both rows are recorded with its SHA.
+The profile build reports the figures that qualify K, for all three builds over one population, **consumer reads** (update-only reads excluded, as `CorrectionStats` already counts): the mean |correction| after the clamp, and the added term's mean |·| and rms before it, with read counts, split by whether the last move was a quiet or a capture. They go beside the result in the ledger.
 
-Both arms use the ship rule's Full run. "Pass" means passing that rule.
+Both arms use the ship rule's Full run, and "pass" means passing that rule. A run that is superseded, cancelled or discarded is no result, and is dispatched again.
+
+- **Frozen refs:** two pushed branches, `lab-candidate-1080` and `lab-control-1080`, neither merged. Both stay until both rows are recorded with their SHAs and options, whatever happens to the PR branch.
+- **One at a time:** A first, K when A has ended. The lab keeps a single pending run, and any later dispatch replaces it.
+- **Separate openings:** K runs at `opening_offset=13284`, just past A's 13,284 pairs.
 
 | A | K | Next step |
 |---|---|---|
-| pass | pass | Default becomes 128. New keys pay: slice 2 starts. |
-| pass | no pass | Default becomes 128, because A is the ship gate. Record the gain as **not attributed to the key**. Slice 2 waits for the owner. If K stopped at H0, also file an arm for the plain faster loop, which could replace the table. |
-| no pass | pass | The candidate beats the faster loop, but whether the key helps is **open**: K also passes when the key is useless and the faster loop loses. Run one loop-neutral arm against main, the candidate's whole sum scaled by (128 + 2·w_np) / (128 + 2·w_np + w_c), here 640/768. That is S = 5 at main's cap and main's pawn to non-pawn mix. It needs a small code change on the branch. It ships, or the table is deleted. |
+| pass | pass | Default becomes 128. The candidate beat both main and the faster old-key loop, which is reason enough to invest in the next key: slice 2 starts. |
+| pass | no pass | Default becomes 128, because A is the ship gate. Record the gain as **not attributed to the key**. Slice 2 waits for the owner. If K stopped at H0, also file an arm for the control against main, since it could replace the table. |
+| no pass | pass | The candidate beats the faster loop, but whether the key helps is **open**: K also passes when the key is useless and the faster loop loses. Run the loop-neutral arm below against main. If it passes the ship rule, the scaled form ships at 128. If it stops at H0, the table is deleted. If it reaches the cap undecided, keeping it is the owner's call, as below. Slice 2 goes back to the owner either way. |
 | no pass | no pass | Delete the table and the option, unless A reached the cap undecided: then keeping it is the owner's call. Slice 2 goes back to the owner with this result. |
 
-A pass ships without waiting for K, and K still runs to its verdict, because K decides slice 2 and whether the table stays.
+**The loop-neutral arm** is the candidate with its whole sum scaled by (128 + 2·w_np) / (128 + 2·w_np + w_c), here 640/768, **only where the key is valid**. With `kNoContinuation` the sum stays main's, unscaled. So the nominal S is 5 at every node, at main's cap and main's pawn to non-pawn mix: from cleared tables, a bonus of 8 gives 10 cp with and without a key, as on main. It is a small code change on the branch, not an option setting.
+
+A pass in A ships without waiting for K. K still runs to its verdict, because it decides the attribution and slice 2.
 
 Rejected:
 - **Only a loop-neutral candidate against main.** By options alone (non-pawn 192, continuation 128) it also drops non-pawn weight, and 128 → 256 earned +5.09 ±3.54, so a loss could be the missing weight. The scaled form shrinks every existing term, so a loss could be that. It stays as the follow-up above.
@@ -139,10 +145,10 @@ Rejected:
 
 ## Assumptions I cannot verify from the code
 
-- **A1: what main-search frames teach fits quiescence's reads.** The key does not say whether the last move captured. On main, 51% of corrected reads follow a capture but only 13–14% of updates do, and the mean residual at updates is +12.4 cp after captures against +4.0 after quiets (domain review). One slot mixes both offsets. Whether that costs strength is not verified. Arm A decides it.
-- **A2: 768 slots are specific enough.** Every position with the same last piece and square shares one entry, so the entry is a running mean over recent updates, and it drifts. In the prototype that added 11–15 cp rms to the corrected eval. A single clipped bonus could move it 64 cp, but clipping was 0.000 of updates at depth 12. Not verified as a gain. Arm A decides it.
-- **A3: path-dependent evals do not hurt through the TT.** The same position reached by two last moves now gets two corrections, and a stored bound carries the one it was searched with. Stored bounds already depend on when the tables were read, but not on the path. The TT keeps the raw eval, so no correction is applied twice. Not verified in isolation. Arm A includes it.
-- **A4: the lab can resolve the effect.** Simulated with the ship rule (four waves, error from the ledger's Full rows, 100,000 runs per point): pass probability is 3% at a true 0 Elo, 17% at +1.5, 50% at +3, 91% at +5 and over 99% at +8. So K without a pass does not prove the key worthless. The arms play separate games, so at a true +3 in both, each of the four outcomes is about a quarter likely: the last row would drop a real +3 key about that often.
+- **A1: what main-search frames teach fits quiescence's reads.** The key does not say whether the last move captured. On main, 51% of corrected reads follow a capture (50.0 M of 97.5 M) but only 13% of admitted updates do (219 k of 1,655 k). Those updates are larger, mean |bonus| 6.0 against 2.7 after quiets, so captures supply about 26% of what the slots are taught. The mean residual at updates is +12.4 cp after captures against +4.0 after quiets (domain review's prototype). One slot mixes both offsets. Whether that costs strength is not verified. Arm A decides it.
+- **A2: 768 slots are specific enough.** Every position with the same last piece and square shares one entry, so the entry is a running mean over recent updates, and it drifts. In the prototype that added 11–15 cp rms to the corrected eval. A single clipped bonus moves a cold slot's term 64 cp, but clipping was 0.000 of updates at depth 12. Not verified as a gain. Arm A decides it.
+- **A3: path-dependent evals do not hurt through the TT.** The same position reached by two last moves now gets two corrections, and a stored bound carries the one it was searched with. Search results already depend on the path, through continuation history and draw detection. What is new is that the correction added to one raw eval, before pruning and stand-pat, depends on it too. The TT keeps the raw eval, so no correction is applied twice. Not verified in isolation. Arm A includes it.
+- **A4: the lab can resolve the effect.** By the ship rule's calibration (#963, `StratChessSupport\Spikes\962-lab-sprt\simulate_a5.txt`, 40,000 runs per point), a Full run passes 3% of the time at a true 0 Elo, 48% at +3, 89% at +5 and over 99% at +8. So K without a pass does not prove the key worthless. Taking the two arms as independent, a true +3 in both lands in each of the four rows about a quarter of the time. It is rarely deleted outright: A stops at H0 in about 0.5% of runs at +3, and an undecided A goes to the owner.
 
 ## Invariants
 
@@ -161,13 +167,15 @@ Engine tier. Elo is needed: the change exists to gain it.
 - **Unit tests:**
   - Weight 0 returns today's correction and leaves the table zero.
   - One update at weight 128 moves the correction by 6/4 of the bonus, and by 5/4 with `kNoContinuation`. It must pass on the control build too. That shows the control is coded as D5 defines it, for one position, and no more than that.
+  - If the loop-neutral arm is built: the same test gives 5/4 of the bonus with a key and with `kNoContinuation`.
   - The clamp holds with every table saturated at maximum weights.
   - `clear()` zeroes the table, and a helper thread's table clears on a tuning change.
   - The option rejects 257.
 - **Quiescence key test:** plant a stale key at `ply + 1` whose slot is saturated, run a quiescence node with one winning capture, and check that the child's stand-pat used the capture's own slot. Remove the write and watch this test fail, and the Debug assert fire.
 - **`Compare-SearchEquivalence.ps1` at defaults:** IDENTICAL against the merge base. Control at weight 0: IDENTICAL too.
-- **`Compare-Bench.ps1`:** the branch at weight 0 against the merge base, then weight 128 against 0, reported per position and apart from node-count shifts. A resolved slowdown above 2% at weight 0 reopens D4's unconditional write before any lab run. The weight-128 figure is reported only, since the lab Elo includes that cost.
-- **Profile build, before the lab:** the added term's mean |·| and rms for main, control and candidate. No gate: it words K's result (D5).
+- **Bench at weight 0:** `Compare-Bench.ps1`, the branch against the merge base. A resolved slowdown above 2% reopens D4's unconditional write before any lab run.
+- **Bench at weight 128:** alternating `Run-Bench.ps1 -UciOption` runs of weight 0, weight 128 and the control at 128. `Compare-Bench.ps1` refuses builds that search different trees. Per-position nps is reported apart from the node-count shift. No gate: the lab Elo includes the cost.
+- **Profile build, before the lab:** D5's figures for main, control and candidate. No gate: they word K's result.
 - **Lab, on the owner's go:** arms A and K, SPRT [0, 3]. The ship rule as it stands: "H1 stops the run, and the change passes. H0 stops the run, and the change does not pass. A run with no decision after wave 4 passes only if Elo − err > 0 on all 26,568 games."
 - **`search-reviewer`** on this document and on the diff.
 
