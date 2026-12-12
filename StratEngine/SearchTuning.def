@@ -122,11 +122,11 @@ TUNING_FIELD(int,     frontier_futility_margin,  200,  0,     1000, true, "Front
 TUNING_FIELD(int,     frontier_futility_max_depth, 2,  1,     2,    true, "FrontierFutilityMaxDepth", true)
 
 // Correction history (CorrectionHistory.h): reverse and frontier futility, and quiescence's stand-pat,
-// read the static eval plus a per-thread correction, learnt online per pawn structure, of how far
-// completed searches land from it. Off is node-identical to a build without it, whatever the three
-// entries below hold.
+// read the static eval plus a per-thread correction of how far completed searches land from it, learnt
+// online per pawn structure and per colour's non-pawn pieces. Off is node-identical to a build without
+// it, whatever the three entries below hold.
 TUNING_FLAG(correction_history_enabled, true, false, true, true, "CorrectionHistory", true)
-// correction = entry / grain: at most 1024 / grain cp, 256 at the default.
+// correction = weighted entry sum / grain: at most 1024 / grain cp, 256 at the default.
 TUNING_FIELD(int,     correction_history_grain, 4, 2,     64,   true, "CorrectionHistoryGrain", true)
 // Quiescence's stand-pat reads the corrected eval too; quiescence never updates the table.
 TUNING_FLAG(correction_history_qsearch, true, false, true, true, "CorrectionHistoryQsearch", true)

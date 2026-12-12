@@ -95,7 +95,7 @@ class CorrectionHistory {
 	// than each learning all of it: a bias the pawn slot already carries leaves no residual for the
 	// others. Fed residual plus its own entry, each table would learn the whole bias. Where all three
 	// slots are warm, one bonus moves the correction (1 + 2w / kNonPawnScale) times as far as the pawn
-	// slot alone, twice at w = 64; the clamp in correction() still holds the cap.
+	// slot alone, five times at w = 256; the clamp in correction() still holds the cap.
 	// Forced inline: clang otherwise keeps it out of pvs(), a per-node call.
 	STRAT_FORCEINLINE void update(eColor side, std::span<const BITBOARD> boards, int residual, int depth,
 	                              int non_pawn_weight) noexcept

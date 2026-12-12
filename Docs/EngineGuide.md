@@ -336,7 +336,8 @@ info string probcut eligible N ttskips N tried N qsearches N later N probes N cu
   |residual| (best value − corrected eval), and as `pawnonly` the |residual| the pawn table alone would
   have left on the same frames. `correction nonpawn` prints only at a non-zero
   `CorrectionHistoryNonPawnWeight`: per consumer read (the update's own read is not counted), the non-pawn
-  tables' share of the correction, as reads that found it non-zero and a signed and an absolute sum.
+  tables' share of the correction before its clamp, as reads that found it non-zero and a signed and an
+  absolute sum.
   `Compare-SearchProfile.ps1` does not parse either.
 - `probcut` prints only while ProbCut found an eligible frame, so never with `ProbCut=false`. Frames:
   `eligible` passed every guard, `ttskips` of those the TT skip turned away, `tried` ran a quiescence

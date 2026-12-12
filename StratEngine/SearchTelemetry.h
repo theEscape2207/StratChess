@@ -496,8 +496,8 @@ struct CorrectionStats {
 	int64_t update_abs_residual = 0;
 	int64_t update_abs_pawn_only_residual = 0;
 	// Consumer reads at a non-zero non-pawn weight and the non-pawn tables' share of each correction
-	// (CorrectionHistory::non_pawn_part()). A signed mean near the mean |share| is a common offset, not
-	// structure; nonzero is the share of reads that found a learnt slot.
+	// before its clamp (CorrectionHistory::non_pawn_part()). A signed mean near the mean |share| is a common
+	// offset, not structure; nonzero is the share of reads that found a learnt slot.
 	int64_t non_pawn_reads = 0;
 	int64_t non_pawn_nonzero = 0;
 	int64_t non_pawn_sum = 0;
