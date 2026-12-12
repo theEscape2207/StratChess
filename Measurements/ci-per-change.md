@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-12 | 0e04c84e, `CorrectionHistoryNonPawnWeight=512`: non-pawn correction weight doubled again, to a maximum raised on the branch (#1079; PR #1103 closed, run `49000220818`, 5 of 18 shards favour it) | 0de602bf (weight 256, grain 4) | 6660 | 10+0.1 | **-11.48 +/- 6.07** (at stop) | no gain (SPRT H0 [0, 3], LLR -4.06 at the first wave); default stays 256 |
 | 2026-12-12 | ad2dcd4d, `ProbCutTtSkipProvenOnly=true`: ProbCut's TT skip needs an UPPER or EXACT entry, so a LOWER one no longer turns the attempt away (#1087; PR #1100 merged default-off, option-only run on `main`, run `48971527929`) | ad2dcd4d (same commit, flag false) | 6660 | 10+0.1 | **+19.06 +/- 6.10** (at stop) | gain (SPRT H1 [0, 3], LLR +5.46 at the first wave); default set to true |
 | 2026-12-12 | 9705d979, `ProbCutMargin=75`: arm C re-run, ProbCut's margin lowered from 100 (#1088; option-only run on `main`, run `48895575352`) | 9705d979 (same commit, margin 100) | 36000 | 10+0.1 | **+3.29 +/- 2.62** | gain (fixed Max batch, Elo − err > 0); default set to 75 |
 | 2026-12-12 | 02103285, `ProbCutMargin=75`: arm C, ProbCut's margin lowered from 100 (#1088; option-only run on `main`, run `48799070969`) | 02103285 (same commit, margin 100) | 26568 | 10+0.1 | **+2.98 +/- 3.03** | inconclusive @ 26568 (SPRT [0, 3], LLR +1.86); fails Elo − err > 0, re-run as Max |
@@ -154,6 +155,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-12 -- 0e04c84e, non-pawn correction weight 512 (#1079) (6660 games)
+
+Ptnml [276, 831, 1278, 727, 218], interval [-17.55, -5.41]. The weight also sets the step size: a warm update moves the correction 2.25 cp per unit of bonus, against 1.25 at 256. The run does not separate the two, so it does not show that the non-pawn keys have nothing left to give.
 
 ### 2026-12-12 -- ad2dcd4d, ProbCut TT skip on UPPER and EXACT only (#1087) (6660 games)
 
