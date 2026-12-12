@@ -140,42 +140,11 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 	constexpr int beta = 1;
 	constexpr int16_t between = beta + kMargin / 2;
 
-	SECTION("an entry at depth - 3 skips the attempt")
-	{
-		const AIPerlexTestFixture fix = cut_fixture();
-		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
-		fix.arm_clock();
-		fix.search_node(kFrameDepth, kPly, beta - 1, beta, false);
-		CHECK(fix.probcut_stats().eligible == 1);
-		CHECK(fix.probcut_stats().tt_skips == 1);
-		CHECK(fix.probcut_stats().qsearches == 0);
-	}
-	SECTION("an entry one shallower does not")
-	{
-		const AIPerlexTestFixture fix = cut_fixture();
-		fix.store_main_entry(between, kSearchedDepth - 4, kPly, BoundType::LOWER);
-		fix.arm_clock();
-		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
-		CHECK(fix.probcut_stats().tt_skips == 0);
-		CHECK(fix.probcut_stats().cutoffs == 1);
-	}
-	SECTION("with ProbCutTtSkipProvenOnly a LOWER entry at depth - 3 does not skip")
-	{
-		const AIPerlexTestFixture fix = cut_fixture();
-		fix.set_probcut_tt_skip_proven_only(true);
-		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
-		fix.arm_clock();
-		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
-		CHECK(fix.probcut_stats().eligible == 1);
-		CHECK(fix.probcut_stats().tt_skips == 0);
-		CHECK(fix.probcut_stats().cutoffs == 1);
-	}
-	SECTION("with ProbCutTtSkipProvenOnly an UPPER or EXACT entry at depth - 3 still skips")
+	SECTION("an UPPER or EXACT entry at depth - 3 skips the attempt")
 	{
 		for (const BoundType bound : {BoundType::UPPER, BoundType::EXACT}) {
 			CAPTURE(bound);
 			const AIPerlexTestFixture fix = cut_fixture();
-			fix.set_probcut_tt_skip_proven_only(true);
 			fix.store_main_entry(between, kSearchedDepth - 3, kPly, bound);
 			fix.arm_clock();
 			fix.search_node(kFrameDepth, kPly, beta - 1, beta, false);
@@ -183,6 +152,36 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 			CHECK(fix.probcut_stats().tt_skips == 1);
 			CHECK(fix.probcut_stats().qsearches == 0);
 		}
+	}
+	SECTION("an UPPER entry one shallower does not")
+	{
+		const AIPerlexTestFixture fix = cut_fixture();
+		fix.store_main_entry(between, kSearchedDepth - 4, kPly, BoundType::UPPER);
+		fix.arm_clock();
+		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
+		CHECK(fix.probcut_stats().tt_skips == 0);
+		CHECK(fix.probcut_stats().cutoffs == 1);
+	}
+	SECTION("a LOWER entry at depth - 3 does not")
+	{
+		const AIPerlexTestFixture fix = cut_fixture();
+		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
+		fix.arm_clock();
+		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
+		CHECK(fix.probcut_stats().eligible == 1);
+		CHECK(fix.probcut_stats().tt_skips == 0);
+		CHECK(fix.probcut_stats().cutoffs == 1);
+	}
+	SECTION("with ProbCutTtSkipProvenOnly off a LOWER entry at depth - 3 skips it too")
+	{
+		const AIPerlexTestFixture fix = cut_fixture();
+		fix.set_probcut_tt_skip_proven_only(false);
+		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
+		fix.arm_clock();
+		fix.search_node(kFrameDepth, kPly, beta - 1, beta, false);
+		CHECK(fix.probcut_stats().eligible == 1);
+		CHECK(fix.probcut_stats().tt_skips == 1);
+		CHECK(fix.probcut_stats().qsearches == 0);
 	}
 }
 

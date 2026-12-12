@@ -206,8 +206,8 @@ namespace {
 // ProbCut's TT skip: the frame's MAIN entry is at least as deep as the store a cut would make (depth - 3)
 // and valued below probcut_beta. An UPPER or EXACT entry there says a search as deep as the probe stayed
 // below its bar; a LOWER one leaves open whether the probe would clear it. proven_only
-// (ProbCutTtSkipProvenOnly) picks the side of that trade: false skips on any bound, giving up cuts for probes
-// never started, and true lets a LOWER entry's frame try.
+// (ProbCutTtSkipProvenOnly) picks the side of that trade: true, the default, lets a LOWER entry's frame try,
+// and false skips on any bound, giving up cuts for probes never started.
 // ProbCutStats counts the skips. A QUIESCENCE entry carries another depth unit and is ignored, as at the cutoff.
 bool AIPerplex::probcut_tt_skips(const std::optional<TTEntry>& entry, int depth, int probcut_beta,
                                  bool proven_only) noexcept
