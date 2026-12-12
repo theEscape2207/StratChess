@@ -785,7 +785,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name ProbCut type check default true",
-	    "option name ProbCutMargin type spin default 100 min 0 max 1000",
+	    "option name ProbCutMargin type spin default 75 min 0 max 1000",
 	    "option name ProbCutMinDepth type spin default 5 min 5 max 256",
 	    "option name ProbCutTtSkipProvenOnly type check default false",
 	    "option name SeePruningMargin type spin default 0 min 0 max 900",
