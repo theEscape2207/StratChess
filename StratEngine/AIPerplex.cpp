@@ -1294,7 +1294,8 @@ void AIPerplex::record_correction_read_stats(ThreadData& td, CorrectionStats::Co
 CorrectionWeights AIPerplex::correction_weights() const noexcept
 {
 	return {.non_pawn = tuning_.correction_history_non_pawn_weight,
-	        .continuation = tuning_.correction_history_continuation_weight};
+	        .continuation = tuning_.correction_history_continuation_weight,
+	        .minor = tuning_.correction_history_minor_weight};
 }
 
 // A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a

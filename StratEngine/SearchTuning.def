@@ -137,6 +137,9 @@ TUNING_FIELD(int,     correction_history_non_pawn_weight, 256, 0, 256, true, "Co
 // nor teaches it: node-identical to a build without it. A non-zero weight also speeds the learning loop
 // (CorrectionHistory::update()).
 TUNING_FIELD(int,     correction_history_continuation_weight, 128, 0, 256, true, "CorrectionHistoryContinuationWeight", true)
+// Weight of the table keyed on both colours' knights and bishops, same scale and cap. 0 neither reads nor
+// teaches it: node-identical to a build without it. A non-zero weight also speeds the learning loop.
+TUNING_FIELD(int,     correction_history_minor_weight, 0, 0, 256, true, "CorrectionHistoryMinorWeight", true)
 
 // Late move pruning at depth 2 and, behind its own flag, depth 3 (constants in AIPerplex.h).
 // LateMovePruning=false turns off both. The index is zero-based over legal moves: 8 makes the ninth
