@@ -24,6 +24,19 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-13: Aspiration window width as a UCI option (#409, slice 1)
+
+### Added
+
+- UCI option `AspirationInitialDelta` (1-1000, default 50): the initial aspiration half-width, so the strength
+  lab can test a narrower window. The probe in #409 motivates ±25. The default is unchanged.
+
+### Changed
+
+- `aspiration_initial_delta` in `game_settings.json` is refused above 1000. Far larger values were
+  accepted before. Wider windows are dropped as not useful: 1000 already fails on little but mate scores, and
+  `aspiration_enabled` = false gives the full window.
+
 ## 2026-12-13: Correction history keyed on the last move (#1080, slice 1)
 
 ### Added
