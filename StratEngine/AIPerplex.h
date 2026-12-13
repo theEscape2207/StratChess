@@ -272,13 +272,15 @@ class AIPerplex final {
 	// Whether eval is what Evaluate()'s dead-draw early-out returns. A real eval equal to the draw score
 	// reads the same, which only costs it a TT eval and its correction.
 	bool is_dead_draw_eval(const ThreadData& td, int eval) const noexcept;
-	// raw_eval plus td's correction history at td.board, the eval reverse and frontier futility (and with
+	// The tuned weight of each correction table beside the pawn one.
+	CorrectionWeights correction_weights() const noexcept;
+	// raw_eval plus td's correction history at td.board, the node at ply: the eval reverse and frontier futility (and with
 	// correction_history_qsearch quiescence's stand-pat) read while correction_history_enabled. Never
 	// stored as the TT's static_eval: that stays raw.
-	int corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept;
-	// Search-profile builds only: one consumer's read, plus the non-pawn share at a non-zero weight.
-	void record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin,
-	                                  int correction) const noexcept;
+	int corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept;
+	// Search-profile builds only: one consumer's read at ply, plus the other tables' shares.
+	void record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin, int raw_eval,
+	                                  int corrected_eval, int ply) const noexcept;
 	// Hands the evaluator the drawn value for each side to move. Search() is the only production
 	// caller and calls it before any helper thread exists, which is the whole of the argument that
 	// Evaluator stays safe to share unsynchronized — see the contract in Eval.h.

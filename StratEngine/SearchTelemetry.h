@@ -3,6 +3,7 @@
 #include "defines.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -491,7 +492,7 @@ struct CorrectionStats {
 	std::array<Bins, kConsumers> by_consumer{};
 	// Admitted updates, their |residual| (best_value - corrected eval) and, on the same frames, the
 	// |residual| the pawn table alone would leave (best_value - raw eval - pawn entry / grain). With the
-	// non-pawn tables on, the first below the second is what they add, read on one tree.
+	// other tables on, the first below the second is what they add together, read on one tree.
 	int64_t updates = 0;
 	int64_t update_abs_residual = 0;
 	int64_t update_abs_pawn_only_residual = 0;
@@ -502,6 +503,25 @@ struct CorrectionStats {
 	int64_t non_pawn_nonzero = 0;
 	int64_t non_pawn_sum = 0;
 	int64_t non_pawn_abs = 0;
+	// Every consumer read by the move that led to the node: the |correction| read, and the continuation
+	// table's share of it before the clamp (CorrectionHistory::continuation_part()).
+	enum LastMove : uint8_t { NoLastMove, AfterQuiet, AfterCapture, kLastMoves };
+	struct LastMoveReads {
+		int64_t reads = 0;
+		int64_t correction_abs = 0;
+		double added_abs = 0;
+		double added_squares = 0;
+	};
+	std::array<LastMoveReads, kLastMoves> by_last_move{};
+
+	void record_last_move(LastMove last_move, int correction, double added) noexcept
+	{
+		LastMoveReads& r = by_last_move[last_move];
+		++r.reads;
+		r.correction_abs += std::abs(correction);
+		r.added_abs += std::abs(added);
+		r.added_squares += added * added;
+	}
 
 	void record_update(int residual, int pawn_only_residual) noexcept
 	{
@@ -543,6 +563,12 @@ struct CorrectionStats {
 		non_pawn_nonzero += other.non_pawn_nonzero;
 		non_pawn_sum += other.non_pawn_sum;
 		non_pawn_abs += other.non_pawn_abs;
+		for (size_t m = 0; m < kLastMoves; ++m) {
+			by_last_move[m].reads += other.by_last_move[m].reads;
+			by_last_move[m].correction_abs += other.by_last_move[m].correction_abs;
+			by_last_move[m].added_abs += other.by_last_move[m].added_abs;
+			by_last_move[m].added_squares += other.by_last_move[m].added_squares;
+		}
 	}
 
 	template <class Sink> void append_info(Sink&& sink) const
@@ -561,6 +587,13 @@ struct CorrectionStats {
 			sink("correction nonpawn reads " + std::to_string(non_pawn_reads) + " nonzero " +
 			     std::to_string(non_pawn_nonzero) + " sum " + std::to_string(non_pawn_sum) + " abs " +
 			     std::to_string(non_pawn_abs));
+		static constexpr const char* kLastMoveNames[kLastMoves] = {"nomove", "quiet", "capture"};
+		for (size_t m = 0; m < kLastMoves; ++m)
+			if (const LastMoveReads& r = by_last_move[m]; r.reads != 0)
+				sink(std::string("correction after ") + kLastMoveNames[m] + " reads " + std::to_string(r.reads) +
+				     " abs " + std::to_string(r.correction_abs) + " addedabs " +
+				     std::to_string(std::llround(r.added_abs)) + " addedsq " +
+				     std::to_string(std::llround(r.added_squares)));
 	}
 };
 

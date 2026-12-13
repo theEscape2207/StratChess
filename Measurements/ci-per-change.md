@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-13 | 888fd457, `CorrectionHistoryContinuationWeight=128`: arm A, a correction table keyed on the last move's piece and destination added at the pawn table's weight (#1080; PR #1105, run `49043420396`, 14 of 18 shards favour it) | 9788de1b (main, no such table) | 6660 | 10+0.1 | **+14.51 +/- 6.03** (at stop) | gain (SPRT H1 [0, 3], LLR +4.14 at the first wave); default set to 128 |
 | 2026-12-13 | 9788de1b, `ProbCutMargin=50`: ProbCut's margin lowered from 75 (#1101; option-only run on `main`, run `49033559880`) | 9788de1b (same commit, margin 75) | 36000 | 10+0.1 | **+0.81 +/- 2.61** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, default stays 75 |
 | 2026-12-12 | 0e04c84e, `CorrectionHistoryNonPawnWeight=512`: non-pawn correction weight doubled again, to a maximum raised on the branch (#1079; PR #1103 closed, run `49000220818`, 5 of 18 shards favour it) | 0de602bf (weight 256, grain 4) | 6660 | 10+0.1 | **-11.48 +/- 6.07** (at stop) | no gain (SPRT H0 [0, 3], LLR -4.06 at the first wave); default stays 256 |
 | 2026-12-12 | ad2dcd4d, `ProbCutTtSkipProvenOnly=true`: ProbCut's TT skip needs an UPPER or EXACT entry, so a LOWER one no longer turns the attempt away (#1087; PR #1100 merged default-off, option-only run on `main`, run `48971527929`) | ad2dcd4d (same commit, flag false) | 6660 | 10+0.1 | **+19.06 +/- 6.10** (at stop) | gain (SPRT H1 [0, 3], LLR +5.46 at the first wave); default set to true |
@@ -156,6 +157,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-13 -- 888fd457, continuation-keyed correction history, arm A (#1080) (6660 games)
+
+Ptnml [208, 698, 1314, 828, 282]. The table also raises the correction step from 1.25 to 1.50 cp per unit of bonus, and this run does not separate the key from that faster loop. Arm K, against a control with the same step on the existing keys (`lab-control-1080` @ f7a1c0fb), does.
 
 ### 2026-12-13 -- 9788de1b, ProbCut margin 50 (#1101) (36000 games)
 

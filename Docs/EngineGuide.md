@@ -337,6 +337,10 @@ info string probcut eligible N ttskips N tried N qsearches N later N probes N cu
   have left on the same frames. `correction nonpawn` prints only at a non-zero
   `CorrectionHistoryNonPawnWeight`: per consumer read (the update's own read is not counted), the non-pawn
   tables' share of the correction, as reads that found it non-zero and a signed and an absolute sum.
+  `correction after nomove|quiet|capture` splits the same reads by the move that led to the node (`nomove`:
+  the root or a null move's child): `abs` sums |correction|, `addedabs` and `addedsq` the
+  `CorrectionHistoryContinuationWeight` table's share before the clamp and its square, 0 at weight 0. Both shares are recomputed at the read,
+  so at a frontier read they can differ from the cached correction by what the frame's children taught since.
   `Compare-SearchProfile.ps1` does not parse either.
 - `probcut` prints only while ProbCut found an eligible frame, so never with `ProbCut=false`. Frames:
   `eligible` passed every guard, `ttskips` of those the TT skip turned away, `tried` ran a quiescence

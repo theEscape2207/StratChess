@@ -263,7 +263,7 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 			continue;
 
 		// Scratch like the move loop's, and a searched edge like its moves.
-		td.cont_key[ply + 1] = static_cast<uint16_t>(continuation_index(td.board.GetPiece(move.to()), move.to()));
+		td.set_child_continuation_key(ply, move);
 		td.nodes_searched++;
 		if constexpr (kSearchProfileCompiled) {
 			if (pretests == 0)
@@ -478,7 +478,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 
 	// The eval reverse and frontier futility read: node_eval() plus this thread's correction history
 	// while correction_history_enabled, else node_eval() itself. Computed once and cached for the frame,
-	// and the cache is load-bearing: descendants with the same pawns and side to move write the same
+	// and the cache is load-bearing: descendants that share a key with this frame write the same
 	// slot during the move loop, so a recomputed value could differ between frontier's skip test and its
 	// fail-low floor, and the floor could then exceed the alpha it skipped under. static_eval stays raw
 	// for the TT (storable_static_eval()). Same board rule as node_eval().
@@ -491,7 +491,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		if (!tuning_.correction_history_enabled)
 			return node_eval();
 		if (!corrected_eval_known) {
-			corrected_eval = corrected_static_eval(td, node_eval());
+			corrected_eval = corrected_static_eval(td, node_eval(), ply);
 			corrected_eval_known = true;
 			if constexpr (kSearchProfileCompiled)
 				pawn_only_correction =
@@ -505,7 +505,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	const auto record_correction_read = [&](CorrectionStats::Consumer consumer) {
 		if constexpr (kSearchProfileCompiled)
 			if (tuning_.correction_history_enabled)
-				record_correction_read_stats(td, consumer, depth, corrected_eval - static_eval);
+				record_correction_read_stats(td, consumer, depth, static_eval, corrected_eval, ply);
 	};
 
 	// Reverse futility pruning. A shallow non-PV node whose static evaluation (pruning_eval()) already stands
@@ -566,7 +566,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		td.last_move_was_null[ply + 1] = true;
 		// Scratch for the child about to be searched, overwritten before any other reader, so like
 		// last_move_was_null it may be written above the abort guard.
-		td.cont_key[ply + 1] = ThreadData::kNoContinuation;
+		td.cont_key[ply + 1] = kNoContinuation;
 		td.board.DoNullMove();
 		// Not a cut node: the pass cuts only if this child fails low (see pvs()'s cut_node).
 		const int null_score = -pvs(td, depth - 1 - R, -beta, -beta + 1, ply + 1, false, false, tt);
@@ -880,7 +880,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		    capture_see_node && legal_moves_searched >= 1 && best_value > -GameValues::Mate_Threshold &&
 		    MoveHelper::IsCapture(move) && !MoveHelper::IsPromote(move) && move != hash_move &&
 		    MoveSorter::IsLosingCaptureScore(scored_idx[si].first) &&
-		    (td.cont_key[ply] == ThreadData::kNoContinuation || continuation_to(td.cont_key[ply]) != move.to()) &&
+		    (td.cont_key[ply] == kNoContinuation || continuation_to(td.cont_key[ply]) != move.to()) &&
 		    !See::see_ge(td.board, move, -tuning_.capture_see_pruning_margin * depth);
 
 		// In check the list is ComputeEvasions(), legal by construction, so DoMove() never rejects
@@ -940,9 +940,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				continue;
 			}
 
-			// The board holds the child, so the piece on the destination is the one that moved: the
-			// promoted piece for a promotion, the king for castling. Scratch like the null move's key.
-			td.cont_key[ply + 1] = static_cast<uint16_t>(continuation_index(td.board.GetPiece(move.to()), move.to()));
+			// Scratch like the null move's key.
+			td.set_child_continuation_key(ply, move);
 
 			if constexpr (kSearchProfileCompiled) {
 				profile_move_nodes = td.nodes_searched + td.qnodes_searched;
@@ -1214,8 +1213,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		                              is_dead_draw_eval(td, static_eval), in_check, any_exclusion, bound, best_move,
 		                              best_value, frame_corrected_eval)) {
 			const int residual = best_value - frame_corrected_eval;
-			td.correction_history->update(side, td.board.GetBitBoards(), residual, depth,
-			                              tuning_.correction_history_non_pawn_weight);
+			td.correction_history->update(side, td.board.GetBitBoards(), td.cont_key[ply], residual, depth,
+			                              correction_weights());
 			if constexpr (kSearchProfileCompiled)
 				td.telemetry.correction.record_update(residual, best_value - (static_eval + pawn_only_correction));
 		}
@@ -1264,26 +1263,51 @@ int16_t AIPerplex::storable_static_eval(const ThreadData& td, bool eval_known, i
 
 bool AIPerplex::is_dead_draw_eval(const ThreadData& td, int eval) const noexcept { return eval == draw_score(td); }
 
-// A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a
-// corrected eval out of mate range.
-// A consumer's read of the corrected eval, and at a non-zero non-pawn weight the non-pawn tables' share of
-// it. The update's own pruning_eval() call is no read, so it records nothing here.
-void AIPerplex::record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin,
-                                             int correction) const noexcept
+// A consumer's read of the corrected eval, split by the move that led to the node, with the continuation
+// table's share, and at a non-zero non-pawn weight the non-pawn tables' share of it. A dead-draw eval took
+// no correction, so its shares are 0. The update's own pruning_eval() call is no read, so it records
+// nothing here.
+void AIPerplex::record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin, int raw_eval,
+                                             int corrected_eval, int ply) const noexcept
 {
-	td.telemetry.correction.record_read(consumer, bin, correction);
-	if (const int weight = tuning_.correction_history_non_pawn_weight; weight != 0)
-		td.telemetry.correction.record_non_pawn(td.correction_history->non_pawn_part(
-		    td.board.GetCurrentColor(), td.board.GetBitBoards(), tuning_.correction_history_grain, weight));
+	CorrectionStats& stats = td.telemetry.correction;
+	const int correction = corrected_eval - raw_eval;
+	const bool corrected = !is_dead_draw_eval(td, raw_eval);
+	const int grain = tuning_.correction_history_grain;
+	const CorrectionWeights weights = correction_weights();
+	stats.record_read(consumer, bin, correction);
+
+	const uint16_t cont_key = td.cont_key[ply];
+	const auto last_move = cont_key == kNoContinuation                   ? CorrectionStats::NoLastMove
+	                       : MoveHelper::IsCapture(td.board.last_move()) ? CorrectionStats::AfterCapture
+	                                                                     : CorrectionStats::AfterQuiet;
+	stats.record_last_move(last_move, correction,
+	                       corrected ? td.correction_history->continuation_part(cont_key, grain, weights.continuation)
+	                                 : 0.0);
+	if (weights.non_pawn != 0)
+		stats.record_non_pawn(corrected ? td.correction_history->non_pawn_part(td.board.GetCurrentColor(),
+		                                                                       td.board.GetBitBoards(), grain,
+		                                                                       weights.non_pawn)
+		                                : 0);
 }
 
-int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval) const noexcept
+CorrectionWeights AIPerplex::correction_weights() const noexcept
 {
+	return {.non_pawn = tuning_.correction_history_non_pawn_weight,
+	        .continuation = tuning_.correction_history_continuation_weight};
+}
+
+// A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a
+// corrected eval out of mate range.
+int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept
+{
+	// Checked at any weight: at continuation weight 0 a stale key would go unseen.
+	assert(td.continuation_key_fits_board(ply));
 	if (is_dead_draw_eval(td, raw_eval))
 		return raw_eval;
 	const int correction =
-	    td.correction_history->correction(td.board.GetCurrentColor(), td.board.GetBitBoards(),
-	                                      tuning_.correction_history_grain, tuning_.correction_history_non_pawn_weight);
+	    td.correction_history->correction(td.board.GetCurrentColor(), td.board.GetBitBoards(), td.cont_key[ply],
+	                                      tuning_.correction_history_grain, correction_weights());
 	return std::clamp(raw_eval + correction, -(GameValues::Mate_Threshold - 1), GameValues::Mate_Threshold - 1);
 }
 
@@ -1530,10 +1554,10 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 		}
 		stand_pat = raw_eval;
 		if (tuning_.correction_history_enabled && tuning_.correction_history_qsearch) {
-			stand_pat = corrected_static_eval(td, raw_eval);
+			stand_pat = corrected_static_eval(td, raw_eval, ply);
 			if constexpr (kSearchProfileCompiled)
 				record_correction_read_stats(td, CorrectionStats::QuiescenceStandPat,
-				                             QSEARCH_BUDGET - qsearch_budget + 1, stand_pat - raw_eval);
+				                             QSEARCH_BUDGET - qsearch_budget + 1, raw_eval, stand_pat, ply);
 		}
 		if (stand_pat >= beta) {
 			// Store and cutoff
@@ -1619,6 +1643,8 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 		// every quiescence root, whose incoming move the parent's loop already counted.
 		td.qnodes_searched++;
 
+		// Scratch like pvs()'s, for the child's stand-pat correction.
+		td.set_child_continuation_key(ply, move);
 		const int score = -quiescence(td, -beta, -alpha, qsearch_budget - 1, ply + 1, tt);
 		td.board.UndoMove(move);
 

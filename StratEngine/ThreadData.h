@@ -29,7 +29,6 @@ struct ThreadData {
 	static_assert(3 * HISTORY_MAX < MoveSorter::kLosingCaptureTier, "quiet scores must stay below every other tier");
 	static_assert(HISTORY_MAX <= INT16_MAX, "continuation entries are int16_t");
 
-	static constexpr uint16_t kNoContinuation = 0xFFFF;
 	using ContinuationHistory = std::array<std::array<int16_t, kPieceSquares>, kPieceSquares>;
 
 	// Bit i: the move at sorted index i of a pvs() frame completed its child search.
@@ -86,9 +85,11 @@ struct ThreadData {
 	int32_t history[2][64][64];
 
 	// cont_key[p] is continuation_index() of the move that led to ply p, or kNoContinuation after a
-	// null move and at the root, whose game move's piece is not recorded. Written by pvs() only for a
-	// move it actually searches, so a node at ply reads the opponent's last move at cont_key[ply] and
-	// its own previous one at cont_key[ply - 1].
+	// null move and at the root, whose game move's piece is not recorded. Written by pvs(), ProbCut and
+	// quiescence() for each move they search, before the child, at any tuning: one rule for every reader,
+	// so a node at ply reads the opponent's last move at cont_key[ply] and its own previous one at
+	// cont_key[ply - 1]. Quiescence must write it too, or a stand-pat below its first ply would correct
+	// on a key an earlier branch left. A frame writes only above its own ply.
 	uint16_t cont_key[MAX_PLY];
 
 	// Continuation history: [row: a previous move][column: a quiet], same update rule and bound as
@@ -228,6 +229,27 @@ struct ThreadData {
 		clear_continuation_keys();
 		if (age_continuation)
 			age_continuation_history();
+	}
+
+	// Keys the child at ply + 1 by the move just made. board holds the child, so the piece on the
+	// destination is the one that moved: the promoted piece for a promotion, the king for castling.
+	void set_child_continuation_key(int ply, const Move& move) noexcept
+	{
+		assert(ply >= 0 && ply + 1 < MAX_PLY);
+		cont_key[ply + 1] = static_cast<uint16_t>(continuation_index(board.GetPiece(move.to()), move.to()));
+	}
+
+	// Whether cont_key[ply] can name the move that led to board: the piece that just moved still stands on
+	// its destination and belongs to the side not to move. For asserts: it catches most stale keys, not one
+	// whose piece happens to stand on its square here too.
+	bool continuation_key_fits_board(int ply) const noexcept
+	{
+		const uint16_t key = cont_key[ply];
+		if (key == kNoContinuation)
+			return true;
+		const ePiece piece = continuation_piece(key);
+		return key < kPieceSquares && board.GetPiece(continuation_to(key)) == piece &&
+		       PieceHelper::Color(piece) != board.GetCurrentColor();
 	}
 
 	void clear_continuation_keys() noexcept { std::fill(std::begin(cont_key), std::end(cont_key), kNoContinuation); }
