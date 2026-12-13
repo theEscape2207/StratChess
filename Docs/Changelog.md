@@ -24,21 +24,25 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
-## 2026-12-13: Correction history keyed on the last move, default off (#1080, slice 1)
+## 2026-12-13: Correction history keyed on the last move (#1080, slice 1)
 
 ### Added
 
-- UCI option `CorrectionHistoryContinuationWeight` (0-256, default 0): a correction table keyed on the last
+- UCI option `CorrectionHistoryContinuationWeight` (0-256, default 128): a correction table keyed on the last
   move's piece and destination, for static-eval error no position key can see. It takes the same bonus as the
-  other tables and adds its share under the same cap. At 0 the search is unchanged. The risk when on: every
-  added table also speeds the learning loop, which lost Elo at other settings (#1024, #1079), so the lab runs
-  it against a control with the same loop speed as well as against main. Strength is unmeasured: the lab
-  decides whether the default becomes 128 or the table is deleted.
+  other tables and adds its share under the same cap. The risk accepted: an added table also speeds the
+  learning loop, by a fifth here, and faster loops lost Elo at other settings (#1024, #1079).
 
 ### Changed
 
 - Quiescence records the last move for each child it searches, as the main search does. The new table needs it
   at every stand-pat. One store per quiescence move, at any weight.
+
+### Results
+
+- Lab (GCC) +14.51 ±6.03 at the stop (ci-per-change), SPRT H1 at the first wave; a run stopped early reads
+  high. It does not separate the new key from the faster loop: a second run against a control with the same
+  loop speed does.
 
 ## 2026-12-12: ProbCut TT skip on proven entries only, default on (#1087, slice 3)
 

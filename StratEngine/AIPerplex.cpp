@@ -1301,7 +1301,7 @@ CorrectionWeights AIPerplex::correction_weights() const noexcept
 // corrected eval out of mate range.
 int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept
 {
-	// Checked at any weight: the continuation weight defaults to 0, where a stale key would go unseen.
+	// Checked at any weight: at continuation weight 0 a stale key would go unseen.
 	assert(td.continuation_key_fits_board(ply));
 	if (is_dead_draw_eval(td, raw_eval))
 		return raw_eval;
