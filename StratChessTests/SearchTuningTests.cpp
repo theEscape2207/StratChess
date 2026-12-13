@@ -184,7 +184,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.min_completion_ratio == 0.10);
 	CHECK(tuning.min_pv_ratio == 0.33);
 	CHECK(tuning.delta_pruning_margin == 200);
-	CHECK(tuning.aspiration_initial_delta == 50);
+	CHECK(tuning.aspiration_initial_delta == 25);
 	CHECK(tuning.aspiration_max_retries == 4);
 	CHECK(tuning.aspiration_enabled);
 	CHECK(tuning.lmr_min_depth == 3);
@@ -619,8 +619,8 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("StabilityTimeFloor", "101") == Code::OutOfRange);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("AspirationInitialDelta", "25", tuning));
-	expected.aspiration_initial_delta = 25;
+	REQUIRE_FALSE(parse_uci("AspirationInitialDelta", "50", tuning));
+	expected.aspiration_initial_delta = 50;
 	CHECK(tuning == expected);
 	// An advertised maximum must be applicable: the joint retry bound admits it at default retries.
 	REQUIRE_FALSE(parse_uci("AspirationInitialDelta", "1000", tuning));
@@ -802,7 +802,7 @@ TEST_CASE("SearchTuning UCI ignores names it does not expose", "[tuning][uci]")
 TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 {
 	const std::vector<std::string> expected{
-	    "option name AspirationInitialDelta type spin default 50 min 1 max 1000",
+	    "option name AspirationInitialDelta type spin default 25 min 1 max 1000",
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",

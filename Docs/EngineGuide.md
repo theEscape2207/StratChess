@@ -139,7 +139,7 @@ and JSON/UCI names. JSON and UCI expose different subsets. See
 rejected updates, and [configuration ownership](Architecture.md#configuration-and-input-boundaries)
 to locate the responsible modules.
 
-`AspirationInitialDelta` (spin, default 50, 1..1000) is the half-width in centipawns of the window each
+`AspirationInitialDelta` (spin, default 25, 1..1000) is the half-width in centipawns of the window each
 iteration after the first opens around the last accepted score. A score outside it widens the failing side,
 doubling the delta per retry; after `aspiration_max_retries` (default 4) the full window opens.
 
