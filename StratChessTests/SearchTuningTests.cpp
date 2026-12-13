@@ -390,14 +390,11 @@ TEST_CASE("SearchTuning bounds the aspiration window jointly", "[tuning]")
 		return SearchTuningSchema::ParseJson(
 		    json{{"aspiration_initial_delta", delta}, {"aspiration_max_retries", retries}}, tuning);
 	};
-	const int64_t limit = int64_t{INT_MAX} - GameValues::Search_Init;
+	// The widest window must stay under INT_MAX - Search_Init.
+	CHECK_FALSE(aspiration(1, 30).has_value());
+	CHECK_FALSE(aspiration(1000, 21).has_value());
 
-	CHECK_FALSE(aspiration(limit, 0).has_value());
-	CHECK_FALSE(aspiration(1, 30).has_value()); // 2^30 fits under the limit
-	CHECK_FALSE(aspiration(limit / 2, 1).has_value());
-
-	for (const auto& [delta, retries] :
-	     {std::pair<int64_t, int64_t>{limit + 1, 0}, {limit, 1}, {1, 31}, {1, INT_MAX}}) {
+	for (const auto& [delta, retries] : {std::pair<int64_t, int64_t>{1, 31}, {1000, 22}, {1, INT_MAX}}) {
 		INFO(delta << " doubled " << retries << " times");
 		const auto error = aspiration(delta, retries);
 		REQUIRE(error.has_value());
@@ -405,6 +402,7 @@ TEST_CASE("SearchTuning bounds the aspiration window jointly", "[tuning]")
 	}
 
 	CHECK(rejection("aspiration_initial_delta", 0) == Code::OutOfRange);
+	CHECK(rejection("aspiration_initial_delta", 1001) == Code::OutOfRange);
 	CHECK(rejection("aspiration_max_retries", -1) == Code::OutOfRange);
 }
 
@@ -621,6 +619,16 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("StabilityTimeFloor", "101") == Code::OutOfRange);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("AspirationInitialDelta", "25", tuning));
+	expected.aspiration_initial_delta = 25;
+	CHECK(tuning == expected);
+	// An advertised maximum must be applicable: the joint retry bound admits it at default retries.
+	REQUIRE_FALSE(parse_uci("AspirationInitialDelta", "1000", tuning));
+	CHECK(tuning.aspiration_initial_delta == 1000);
+	CHECK(uci_rejection("AspirationInitialDelta", "0") == Code::OutOfRange);
+	CHECK(uci_rejection("AspirationInitialDelta", "1001") == Code::OutOfRange);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("LmrHistoryDivisor", "8192", tuning));
 	expected.lmr_history_divisor = 8192;
 	CHECK(tuning == expected);
@@ -786,6 +794,7 @@ TEST_CASE("SearchTuning UCI ignores names it does not expose", "[tuning][uci]")
 TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 {
 	const std::vector<std::string> expected{
+	    "option name AspirationInitialDelta type spin default 50 min 1 max 1000",
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
