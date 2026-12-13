@@ -418,6 +418,7 @@ TEST_CASE("Correction history: the search reads the minor table at its tuned wei
 	for (int i = 0; i < 64; ++i)
 		fix.correction_history().update(WHITE, minors, kNoContinuation, 10'000, 8, {.minor = 128});
 	fix.set_correction_history_grain(8);
+	fix.set_correction_history_minor_weight(0);
 	CHECK(fix.corrected_static_eval(100) == 100);
 	fix.set_correction_history_minor_weight(128);
 	CHECK(fix.corrected_static_eval(100) == 100 + 128);
