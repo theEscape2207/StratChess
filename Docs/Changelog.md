@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-13: Aspiration window growth as a UCI option (#1112, slice 1)
+
+### Added
+
+- UCI option `AspirationWidenFactor` (2-8, default 2) and its `aspiration_widen_factor` JSON field: how much
+  the half-width grows after a missed window, so the strength lab can test faster widening. At ±25 the window
+  misses more often, so each retry's width matters more. The default is unchanged.
+
+### Changed
+
+- The joint limit on initial width and retries in `game_settings.json` now counts the factor too.
+
 ## 2026-12-13: Aspiration window narrowed to ±25 (#409, slice 3)
 
 ### Changed

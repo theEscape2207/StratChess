@@ -574,6 +574,25 @@ TEST_CASE("SearchTelemetry - aspiration fails are counted with their nodes", "[s
 	CHECK(stats.fail_nodes < result.nodes_searched + result.qnodes_searched);
 }
 
+// A 1 cp window misses often enough that the growth per retry decides which windows are searched.
+TEST_CASE("AIPerplex - the aspiration widen factor changes the retried windows", "[search]")
+{
+	const auto search_at = [](int factor) {
+		AIPerlexTestFixture fix(KIWIPETE_FEN, 7);
+		fix.set_aspiration_initial_delta(1);
+		fix.set_aspiration_widen_factor(factor);
+		const SearchResult result = fix.get_move_at_threads(1, 7);
+		REQUIRE(result.depth_completed == 7);
+		const AspirationStats& stats = result.telemetry.aspiration;
+		REQUIRE(stats.fail_lows + stats.fail_highs > 0);
+		return result.nodes_searched + result.qnodes_searched;
+	};
+
+	const auto doubled = search_at(2);
+	CHECK(search_at(2) == doubled); // the search is deterministic, so a difference is the factor's
+	CHECK(search_at(4) != doubled);
+}
+
 // Replacement charges a penalty per TT generation, so a per-depth advance would make earlier depths
 // of the same search look stale and wrap the 8-bit age within a game.
 TEST_CASE("AIPerplex - one Search() advances the TT age by exactly one generation", "[search][tt][smp]")

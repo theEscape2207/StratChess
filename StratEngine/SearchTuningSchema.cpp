@@ -135,21 +135,22 @@ namespace SearchTuningSchema {
 			return std::format("option name {} type spin default {} min {} max {}", name, default_value, lo, hi);
 		}
 
-		// search_with_aspiration() doubles the delta once per retry and adds it to a seed score bounded by
-		// Search_Init, so the widest window must stay representable.
+		// search_with_aspiration() multiplies the delta by the widen factor once per retry and adds it to a
+		// seed score bounded by Search_Init, so the widest window must stay representable.
 		std::optional<TuningError> check_aspiration(const SearchTuning& tuning)
 		{
 			const int64_t limit = static_cast<int64_t>(INT_MAX) - GameValues::Search_Init;
 			int64_t delta = tuning.aspiration_initial_delta;
-			// The delta is at least one, so this loop runs at most 31 doublings before exceeding the limit.
+			// The delta is at least one and the factor at least two, so the limit is passed within 31 steps.
 			for (int retry = 0; delta <= limit && retry < tuning.aspiration_max_retries; ++retry)
-				delta *= 2;
+				delta *= tuning.aspiration_widen_factor;
 			if (delta <= limit)
 				return std::nullopt;
-			return TuningError{
-			    Code::InvalidCombination, "aspiration_initial_delta",
-			    std::format("aspiration_initial_delta {} doubled over aspiration_max_retries {} exceeds {}",
-			                tuning.aspiration_initial_delta, tuning.aspiration_max_retries, limit)};
+			return TuningError{Code::InvalidCombination, "aspiration_initial_delta",
+			                   std::format("aspiration_initial_delta {} times aspiration_widen_factor {} over "
+			                               "aspiration_max_retries {} exceeds {}",
+			                               tuning.aspiration_initial_delta, tuning.aspiration_widen_factor,
+			                               tuning.aspiration_max_retries, limit)};
 		}
 
 	} // namespace

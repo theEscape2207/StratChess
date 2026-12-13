@@ -318,6 +318,7 @@ class AIPerlexTestFixture {
 	void set_aspiration(bool enabled) const { ai->tuning_.aspiration_enabled = enabled; }
 	void set_aspiration_initial_delta(int delta) const { ai->tuning_.aspiration_initial_delta = delta; }
 	void set_aspiration_max_retries(int retries) const { ai->tuning_.aspiration_max_retries = retries; }
+	void set_aspiration_widen_factor(int factor) const { ai->tuning_.aspiration_widen_factor = factor; }
 
 	// --- Late move pruning pokes ---
 	void set_late_move_pruning(bool enabled) const { ai->tuning_.late_move_pruning_enabled = enabled; }

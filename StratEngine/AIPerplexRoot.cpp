@@ -424,9 +424,9 @@ int AIPerplex::search_with_aspiration(ThreadData& td, int depth, int seed_score,
 			return score;
 		}
 
-		// Widen on the failing side; double delta for the next potential miss.
+		// Widen on the failing side. delta cannot overflow: SearchTuningSchema bounds its growth.
 		// Log after updating so the message shows the new window being tried.
-		delta *= 2;
+		delta *= tuning_.aspiration_widen_factor;
 		if (fail_low) {
 			alpha = std::max(seed_score - delta, -static_cast<int>(GameValues::Search_Init));
 			if (td.thread_id == 0)

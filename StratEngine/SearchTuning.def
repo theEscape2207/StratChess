@@ -35,9 +35,10 @@ TUNING_FIELD(double,  min_pv_ratio,         0.33, 0.0,                          
 // needing its own measurement. The upper bound keeps eval + gain + margin clear of int overflow.
 TUNING_FIELD(int,     delta_pruning_margin, 200,  0,     10000, true, nullptr, true)
 
-// Initial delta and retries are also bound jointly: the delta doubles once per retry.
+// The three integers are also bound jointly: the delta grows by the widen factor once per retry.
 TUNING_FIELD(int,     aspiration_initial_delta, 25, 1, 1000,                            true, "AspirationInitialDelta", true)
 TUNING_FIELD(int,     aspiration_max_retries,   4,  0, std::numeric_limits<int>::max(), true, nullptr, true)
+TUNING_FIELD(int,     aspiration_widen_factor,  2,  2, 8,                               true, "AspirationWidenFactor", true)
 TUNING_FLAG(aspiration_enabled,       true, false, true, true, nullptr, true)
 
 TUNING_FIELD(int,     lmr_min_depth,      3,    1,                                  std::numeric_limits<int>::max(), true, nullptr, true)

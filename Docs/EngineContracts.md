@@ -221,7 +221,7 @@ Usage, working-directory requirements and JSON examples live in
 - **`SearchTuning` is declared once, in `StratEngine/SearchTuning.def`.** Each entry carries the
   field's type, default, accepted domain, JSON binding, UCI name and build availability; the struct,
   `SearchTuningSchema::Validate` and the JSON reader are generated from it, and cross-field
-  constraints (the aspiration window's doubling) are written out in `SearchTuningSchema.cpp`. A new
+  constraints (the aspiration window's growth) are written out in `SearchTuningSchema.cpp`. A new
   field of an existing type is one entry plus its tests. Validation is all-or-nothing and applies at
   `AIPerplex` construction as well as to `game_settings.json`, which rejects an out-of-domain value
   naming the field; a field the catalogue marks unavailable (a compiled-out feature) may hold its

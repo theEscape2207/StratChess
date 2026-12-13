@@ -31,6 +31,7 @@ namespace {
 		int delta_pruning_margin;
 		int aspiration_initial_delta;
 		int aspiration_max_retries;
+		int aspiration_widen_factor;
 		int lmr_min_depth;
 		int lmr_min_move_index;
 		int lmr_history_divisor;
@@ -98,6 +99,7 @@ namespace {
 	SAME_MEMBER(delta_pruning_margin)
 	SAME_MEMBER(aspiration_initial_delta)
 	SAME_MEMBER(aspiration_max_retries)
+	SAME_MEMBER(aspiration_widen_factor)
 	SAME_MEMBER(aspiration_enabled)
 	SAME_MEMBER(lmr_min_depth)
 	SAME_MEMBER(lmr_min_move_index)
@@ -186,6 +188,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.delta_pruning_margin == 200);
 	CHECK(tuning.aspiration_initial_delta == 25);
 	CHECK(tuning.aspiration_max_retries == 4);
+	CHECK(tuning.aspiration_widen_factor == 2);
 	CHECK(tuning.aspiration_enabled);
 	CHECK(tuning.lmr_min_depth == 3);
 	CHECK(tuning.lmr_min_move_index == 3);
@@ -385,18 +388,25 @@ TEST_CASE("SearchTuning validates unbound fields and non-finite ratios directly"
 
 TEST_CASE("SearchTuning bounds the aspiration window jointly", "[tuning]")
 {
-	const auto aspiration = [](int64_t delta, int64_t retries) {
+	const auto aspiration = [](int64_t delta, int64_t retries, int factor) {
 		SearchTuning tuning;
-		return SearchTuningSchema::ParseJson(
-		    json{{"aspiration_initial_delta", delta}, {"aspiration_max_retries", retries}}, tuning);
+		return SearchTuningSchema::ParseJson(json{{"aspiration_initial_delta", delta},
+		                                          {"aspiration_max_retries", retries},
+		                                          {"aspiration_widen_factor", factor}},
+		                                     tuning);
 	};
 	// The widest window may be at most INT_MAX - Search_Init.
-	CHECK_FALSE(aspiration(1, 30).has_value());
-	CHECK_FALSE(aspiration(1000, 21).has_value());
+	CHECK_FALSE(aspiration(1, 30, 2).has_value());
+	CHECK_FALSE(aspiration(1000, 21, 2).has_value());
+	CHECK_FALSE(aspiration(1, 19, 3).has_value());
+	CHECK_FALSE(aspiration(1000, 10, 4).has_value());
+	CHECK_FALSE(aspiration(1000, 7, 8).has_value());
 
-	for (const auto& [delta, retries] : {std::pair<int64_t, int64_t>{1, 31}, {1000, 22}, {1, INT_MAX}}) {
-		INFO(delta << " doubled " << retries << " times");
-		const auto error = aspiration(delta, retries);
+	using Window = std::tuple<int64_t, int64_t, int>;
+	for (const auto& [delta, retries, factor] : {Window{1, 31, 2}, Window{1000, 22, 2}, Window{1, INT_MAX, 2},
+	                                             Window{1, 20, 3}, Window{1000, 11, 4}, Window{1000, 8, 8}}) {
+		INFO(delta << " times " << factor << ", " << retries << " times");
+		const auto error = aspiration(delta, retries, factor);
 		REQUIRE(error.has_value());
 		CHECK(error->code == Code::InvalidCombination);
 	}
@@ -404,6 +414,8 @@ TEST_CASE("SearchTuning bounds the aspiration window jointly", "[tuning]")
 	CHECK(rejection("aspiration_initial_delta", 0) == Code::OutOfRange);
 	CHECK(rejection("aspiration_initial_delta", 1001) == Code::OutOfRange);
 	CHECK(rejection("aspiration_max_retries", -1) == Code::OutOfRange);
+	CHECK(rejection("aspiration_widen_factor", 1) == Code::OutOfRange);
+	CHECK(rejection("aspiration_widen_factor", 9) == Code::OutOfRange);
 }
 
 TEST_CASE("SearchTuning keeps a compiled-out feature at its defaults", "[tuning]")
@@ -637,6 +649,21 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(tuning == many_retries);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("AspirationWidenFactor", "4", tuning));
+	expected.aspiration_widen_factor = 4;
+	CHECK(tuning == expected);
+	for (const int factor : {2, 8}) {
+		REQUIRE_FALSE(parse_uci("AspirationWidenFactor", std::to_string(factor), tuning));
+		CHECK(tuning.aspiration_widen_factor == factor);
+	}
+	CHECK(uci_rejection("AspirationWidenFactor", "1") == Code::OutOfRange);
+	CHECK(uci_rejection("AspirationWidenFactor", "9") == Code::OutOfRange);
+	// The widest advertised pair must be applicable at default retries.
+	SearchTuning widest;
+	REQUIRE_FALSE(SearchTuningSchema::ParseUci("AspirationInitialDelta", "1000", widest));
+	CHECK_FALSE(SearchTuningSchema::ParseUci("AspirationWidenFactor", "8", widest).has_value());
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("LmrHistoryDivisor", "8192", tuning));
 	expected.lmr_history_divisor = 8192;
 	CHECK(tuning == expected);
@@ -803,6 +830,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 {
 	const std::vector<std::string> expected{
 	    "option name AspirationInitialDelta type spin default 25 min 1 max 1000",
+	    "option name AspirationWidenFactor type spin default 2 min 2 max 8",
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
