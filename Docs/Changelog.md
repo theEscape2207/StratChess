@@ -41,8 +41,10 @@ entry, such as filling its lab result, re-dates it.
 ### Results
 
 - Lab (GCC) +14.51 ±6.03 at the stop (ci-per-change), SPRT H1 at the first wave; a run stopped early reads
-  high. It does not separate the new key from the faster loop: a second run against a control with the same
-  loop speed does.
+  high.
+- Lab (GCC) +12.21 ±6.12 at the stop (ci-per-change), SPRT H1, against a control that gives the existing keys
+  the same loop speed: the gain is not just the faster loop. The new table's corrections are also larger, and
+  the run does not separate that from the key.
 
 ## 2026-12-12: ProbCut TT skip on proven entries only, default on (#1087, slice 3)
 
