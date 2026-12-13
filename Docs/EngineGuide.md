@@ -141,7 +141,7 @@ to locate the responsible modules.
 
 `AspirationInitialDelta` (spin, default 50, 1..1000) is the half-width in centipawns of the window each
 iteration after the first opens around the last accepted score. A score outside it widens the failing side,
-doubling the delta per retry.
+doubling the delta per retry; after `aspiration_max_retries` (default 4) the full window opens.
 
 `LmrCapSlack` (spin, default 1, 0..1) raises the LMR cap from `depth - 2` to `depth - 1`, so a
 late quiet whose reduction sits at the cap is searched in quiescence; 0 restores the `depth - 2` cap.

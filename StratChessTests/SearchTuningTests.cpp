@@ -390,7 +390,7 @@ TEST_CASE("SearchTuning bounds the aspiration window jointly", "[tuning]")
 		return SearchTuningSchema::ParseJson(
 		    json{{"aspiration_initial_delta", delta}, {"aspiration_max_retries", retries}}, tuning);
 	};
-	// The widest window must stay under INT_MAX - Search_Init.
+	// The widest window may be at most INT_MAX - Search_Init.
 	CHECK_FALSE(aspiration(1, 30).has_value());
 	CHECK_FALSE(aspiration(1000, 21).has_value());
 
@@ -627,6 +627,14 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(tuning.aspiration_initial_delta == 1000);
 	CHECK(uci_rejection("AspirationInitialDelta", "0") == Code::OutOfRange);
 	CHECK(uci_rejection("AspirationInitialDelta", "1001") == Code::OutOfRange);
+	// The joint bound is out of UCI's reach unless the configuration raised the retries.
+	SearchTuning many_retries;
+	many_retries.aspiration_max_retries = 22;
+	tuning = many_retries;
+	const auto joint_error = SearchTuningSchema::ParseUci("AspirationInitialDelta", "1000", tuning);
+	REQUIRE(joint_error.has_value());
+	CHECK(joint_error->code == Code::InvalidCombination);
+	CHECK(tuning == many_retries);
 
 	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("LmrHistoryDivisor", "8192", tuning));

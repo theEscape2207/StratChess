@@ -29,13 +29,13 @@ entry, such as filling its lab result, re-dates it.
 ### Added
 
 - UCI option `AspirationInitialDelta` (1-1000, default 50): the initial aspiration half-width, so the strength
-  lab can test a narrower window. At ±50 the window fails on about 2% of iterations, and ±25 searched about 6%
-  fewer nodes at depth 14. The default is unchanged.
+  lab can test a narrower window. The probe in #409 motivates ±25. The default is unchanged.
 
 ### Changed
 
 - `aspiration_initial_delta` in `game_settings.json` is refused above 1000. Far larger values were
-  accepted before, but a window that wide is a full window, which `aspiration_enabled` = false already gives.
+  accepted before. Wider windows are dropped as not useful: 1000 already fails on little but mate scores, and
+  `aspiration_enabled` = false gives the full window.
 
 ## 2026-12-13: Correction history keyed on the last move (#1080, slice 1)
 
