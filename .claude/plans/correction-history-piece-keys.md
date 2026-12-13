@@ -4,7 +4,7 @@
 
 ## Goal
 
-Slice 1's table, keyed on the last move, earned +14.51 ±6.03 against main and beat a control with the same loop speed. #1080's remaining candidates are keys on the minor pieces and on the major pieces of both colours together. The non-pawn tables already see all of these pieces, but per colour, so they cannot learn error that depends on how the two sides' pieces stand against each other. This slice adds one such table, keyed on the knights and bishops of both colours, and measures whether it earns Elo. Every added table also speeds the learning loop, and the loop is moving towards a speed that lost, so the plan must tell the key from the speed.
+Slice 1's table, keyed on the last move, earned +14.51 ±6.03 at stop against main and beat a control with the same loop speed. #1080's remaining candidates are keys on the minor pieces and on the major pieces of both colours together. The non-pawn tables already see all of these pieces, but per colour, so they cannot learn error that depends on how the two sides' pieces stand against each other. This slice adds one such table, keyed on the knights and bishops of both colours, and measures whether it earns Elo. Every added table also speeds the learning loop, and the loop is moving towards a speed that lost, so the plan must tell the key from the speed.
 
 ## Review focus
 
@@ -33,14 +33,16 @@ Slice 1's table, keyed on the last move, earned +14.51 ±6.03 against main and b
 
 `minor_key(boards)` hashes both colours' knights and bishops into 16,384 slots per side to move, like the other position tables.
 
-**With no knight or bishop on the board the table is neither read nor taught**, like the continuation table without a last move. The key would be 0, and every such ending would share one slot. Over 18 lab games with warm tables these positions are 8% of the reads and 17% of the updates. Unskipped, that one slot supplied 37% of everything the table added, and raised the mean |correction| there from 98 to 127 cp. The skip took the RMS residual from 1.067 ±0.026 times main's to 0.990 ±0.014 (the unskipped key with D2's hash: 1.028 ±0.017).
+**With no knight or bishop on the board the table is neither read nor taught**, like the continuation table without a last move. The key would be 0, and every such ending would share one slot. Over 18 lab games with warm tables these positions are 8% of the reads and 17% of the updates. Unskipped, that one slot supplied 37% of everything the table added, and raised the mean |correction| there from 98 to 127 cp. The skip took the RMS residual from 1.067 ±0.026 times main's to 0.990 ±0.014 (geometric mean over the games; the two arms' updates differ). Unskipped, a hash built like D2's gave 1.028 ±0.017.
 
-A prototype of main (`6b725ed3`) ran each variant in the search at weight 128. The first three columns are over stand-pat and futility reads, on `Tests/profile-screen.fen`, 200 positions, depth 12, tables cleared for each position. "Added term" is the new table's share before the clamp.
+A prototype of main (`6b725ed3`) ran each variant in the search at weight 128. The first three columns are over stand-pat and futility reads, on `Tests/profile-screen.fen`, 200 positions, depth 12, tables cleared for each position. "Added term" is the new table's share before the clamp, and its mean is of absolute values. Node ratios are geometric means over the positions, ± one standard error.
+
+Every row uses the prototype's own hash, not D2's, and its control also scaled the positions D1 skips. So D2's hash together with the skip, and D4's exact control, have not been run. The unit tests check their formulas.
 
 | | reads that find a non-zero entry | mean / rms of the added term | mean \|correction\| | nodes against main |
 |---|---|---|---|---|
 | main | — | — | 15.66 cp | 1 |
-| loop-speed control (D4) | — | — | 16.43 cp | 1.023 ±0.029 |
+| loop-speed control, scaled everywhere | — | — | 16.43 cp | 1.023 ±0.029 |
 | **knights, bishops, skipped with none** | 33% | 1.74 / 5.4 cp | 15.76 cp | 1.022 ±0.027 |
 | knights, bishops, unskipped | 35% | 2.91 / 12.8 cp | 16.51 cp | 1.019 ±0.027 |
 | knights, bishops, kings | 29% | 1.37 / 6.4 cp | 15.82 cp | 1.008 ±0.029 |
@@ -62,7 +64,7 @@ Rejected:
 
 The table adds 64 KiB per thread, to about 258 KiB.
 
-The key is recomputed at each read and update, like the non-pawn keys. It uses their knight and bishop constants and rotates black's products before the final multiply, so that swapping the colours changes the key. The compiler can then reuse the products the non-pawn keys need anyway. Rejected: an incremental key in `Board`, which adds work to every make and unmake.
+The key is recomputed at each read and update, like the non-pawn keys. It uses their knight and bishop constants and rotates black's products left by 29 bits before the final multiply, so that the key tells the colours apart. The rotation must be odd: at 32, swapping white's and black's pieces can leave the whole key unchanged, and does for some real placements. At 29 that needs the two colours' products to be equal or exact complements. Whether the table is skipped (D1) is decided from the four piece bitboards, not from the key. The compiler can then reuse the products the non-pawn keys need anyway. Rejected: an incremental key in `Board`, which adds work to every make and unmake.
 
 ### D3: Keep the shared bonus, and state the loop speed
 
@@ -71,10 +73,10 @@ Every table still takes the same bonus from the same residual. With `S` the sum 
 | Setting | S | grain | cp per unit of bonus | Against its reference |
 |---|---|---|---|---|
 | before slice 1 | 5 | 4 | 1.25 | — |
-| main | 6 | 4 | 1.50 | +14.51 ±6.03, with a new key |
+| main | 6 | 4 | 1.50 | +14.51 ±6.03 at stop, with a new key |
 | **this arm, w_m = 128** | 7 | 4 | **1.75** | to measure |
-| non-pawn weight 512, before slice 1 | 9 | 4 | 2.25 | -11.48 ±6.07 |
-| grain 2, before slice 1 | 5 | 2 | 2.50 | -3.90 ±4.38, with twice the cap |
+| non-pawn weight 512, before slice 1 | 9 | 4 | 2.25 | -11.48 ±6.07 at stop |
+| grain 2, before slice 1 | 5 | 2 | 2.50 | -3.90 ±4.38 at stop, with twice the cap |
 
 At the root and after a null move there is no last-move key, so S is one lower there, for main and the arm alike. With no minor pieces on the board the arm's S is main's.
 
@@ -100,13 +102,23 @@ Where D1 skips the table, both leave the sum unscaled.
 
 Both products stay below 1.06e9 at maximum weights, inside int32.
 
-From cleared tables, taught and read at one position and key, the control returns exactly the candidate's correction, and the loop-neutral form returns main's. In play the slots differ, so "loop-neutral" is nominal, and K ranks two heuristics, as in slice 1. The candidate's corrections are also larger: on warm tables it adds 4.0 cp to main's mean |correction| of 44.2, the control 2.8. A pass in K does not prove that the faster loop alone is worth nothing.
+From cleared tables, taught and read at one position and key, the control returns exactly the candidate's correction, and the loop-neutral form returns main's. In play the slots differ, so "loop-neutral" is nominal. The prototype's candidate also had larger corrections than its control: on warm tables they added 4.0 and 2.8 cp to main's mean |correction| of 44.2.
 
-**Why this order.** If A passes, the open question is whether the key or the loop earned it, and K bears on that. If A fails, K cannot help: the candidate would beat the control even with a useless key, if the faster loop loses. The question is then whether the key works without the extra speed, and N asks that directly.
+**What each arm can say.** A says whether the change gains, and a pass ships it whatever K says. K ranks two builds: a pass means the candidate beats the scaled old keys, and no pass means no evidence that it does. It does not say what the faster loop is worth by itself, which only the control against main would. N tests one scaled configuration against main, and a pass credits that configuration.
+
+**Why this order.** If A passes, the open question is whether the key is worth more than the same speed on the old keys, and K bears on that. If A fails, K cannot help: the candidate would beat the control even with a useless key, if the faster loop loses. The question is then whether the key works without the extra speed, and N asks that directly.
 
 **If N ships**, its commit goes through the normal PR gates, with its own weight-0 equivalence run and bench.
 
-**Running them.** A and its follow-up use the same frozen candidate commit, pushed as `lab-candidate-1080-minor`. The control or the loop-neutral form is one commit on top, also pushed. These lab branches are not merged themselves. The second arm starts when A has ended, at `opening_offset=13284`, just past A's 13,284 pairs. The branches stay until both rows are recorded.
+**Running them.** Every side is pinned. `C` is the frozen candidate commit and `M` its merge base with main, both fixed when A is dispatched:
+
+| Arm | Dispatch from | `candidate_uci_options` | `reference_ref` | `reference_uci_options` | `opening_offset` |
+|---|---|---|---|---|---|
+| A | `lab-candidate-1080-minor` = `C` | `CorrectionHistoryMinorWeight=128` | `M`, by SHA | none | 0 |
+| K | `lab-candidate-1080-minor` = `C` | the same | the control, one commit on `C`, by SHA | the same | 13284 |
+| N | `lab-neutral-1080-minor`, one commit on `C` | the same | `M`, by SHA | none | 13284 |
+
+`M` does not have the option, so its side sets none. N must be dispatched from its own branch: from `C` it would play A again and pass an untested build. Before a result is read, and again after any retry, the resolved SHAs and options in the run are checked against this table. The second arm starts when A has ended, past A's 13,284 pairs. The lab branches are not merged themselves, and stay until both rows are recorded.
 
 Rejected:
 - **Both K and N up front.** Each is needed on only one side of A's result.
@@ -115,7 +127,7 @@ Rejected:
 
 ## Assumptions I cannot verify from the code
 
-- **A1: the minor key learns error the existing keys do not.** Not verified, and **the evidence is weak**. The prototype taught candidate tables beside main's without using them. At each update it compared the entry with the residual main still had, as a partial correlation given main's own correction. A second copy of the pawn table is the yardstick. It stands for more pawn weight, not for D4's control: main's sum times a constant scores zero here by construction.
+- **A1: the minor key learns error the existing keys do not.** Not verified, and **the evidence is weak**. The prototype taught candidate tables beside main's without using them. At each update it compared the entry with the residual main still had, as a partial correlation given main's own correction, recomputed at the update. The residual is clipped to ±200 cp, and the correlation is uncentred. A second copy of the pawn table is the yardstick. It stands for more pawn weight, not for D4's control, which the screen does not test.
 
   | Score above the pawn copy | pooled over updates | each position or game weighted equally |
   |---|---|---|
@@ -127,17 +139,17 @@ Rejected:
 
   Cold is the 200 positions, warm the 18 lab games (803 positions), and errors are one standard error. Pooled, a few positions dominate: one holds 20% of the pawn copy's sum of squares. So the cold signal depends on the weighting, and on warm tables, which games have, there is none. The screen did not see the last-move key on warm tables either, and that key passed. These figures are for the key without D1's skip.
 
-  The screen has been checked against one known key only, and it looks at update frames, not at stand-pat. The residual probe on #1036 missed a key that then gained +15.50 ±6.19. So this lowers the expectation but does not cancel the arm. Arms A and K decide.
-- **A2: 1.75 cp per unit of bonus is still a safe loop speed.** Not verified. Nothing between 1.50 and 2.25 has been measured. The control runs at 1.75 and its residual on warm games stayed at main's, 1.006 ±0.020 times, which is mildly reassuring. Arm A includes the risk, and N removes it.
+  The screen has been checked against one known key only, and it looks at update frames, not at stand-pat. The residual probe on #1036 missed a key that then gained +15.50 ±6.19 at stop. So this lowers the expectation but does not cancel the arm. Arms A and K decide.
+- **A2: 1.75 cp per unit of bonus is still a safe loop speed.** Not verified. Nothing between 1.50 and 2.25 has been measured. The prototype's control ran at 1.75, and its residual on warm games stayed at main's, 1.006 ±0.020 times, which is mildly reassuring. Arm A includes the risk, and N removes it.
 - **A3: the read is cheap enough.** One more load from a 64 KiB table at every corrected eval, quiescence's stand-pat included. Not measured: the prototype's timing means nothing, as it taught seven tables at once. The bench below settles it.
-- **A4: the lab can resolve the effect.** By the ship rule's calibration (#963), a Full run passes 3% of the time at a true 0 Elo, 48% at +3 and 89% at +5. With N as a second chance, a useless key at a harmless speed ships about 6% of the time, taking the runs as independent. If the faster loop itself gains, a useless key passes A more often, and K is there to catch that. A true +3 in both A and N misses both about 27% of the time. Most of those runs end undecided at the cap and go to the owner.
+- **A4: the lab can resolve the effect.** By the ship rule's calibration (#963), a Full run passes 3% of the time at a true 0 Elo, 48% at +3 and 89% at +5. With N as a second chance, at least one of A and N passes about 5% of the time when both are truly 0, taking the runs as independent. If the faster loop itself gains, a useless key passes A more often. The table then still ships, because it gains; K only stops the next key from being built on it. A true +3 in both A and N misses both about 28% of the time. Most of those runs end undecided at the cap and go to the owner.
 
 The prototype patch, scripts and output are in `StratChessSupport\Spikes\1080-piece-keys\`. The domain review's variants, the skip among them, are in its `review\` folder. With every variant off the prototype searched exactly slice 1's recorded tree, 105,132,443 nodes.
 
 ## Invariants
 
 - At weight 0, nodes and best moves equal `origin/main`.
-- The minor key depends on knights and bishops only, of both colours, and differs when the colours are swapped.
+- The minor key depends on knights and bishops only, of both colours, and its mixing treats the colours differently. Slots can still collide, as in every table here.
 - With no knight or bishop on the board, the table is neither read nor taught, and the correction is main's.
 - A frame's read and its update compute the key from the same board.
 - The update stays below the per-move abort guard, so an aborted frame teaches no table.
@@ -149,7 +161,7 @@ The prototype patch, scripts and output are in `StratChessSupport\Spikes\1080-pi
 Engine tier. Elo is needed: the change exists to gain it.
 
 - **Unit tests:**
-  - The minor key ignores pawns, rooks, queens and kings, changes when a knight or bishop of either colour moves, and changes when the colours are swapped.
+  - The minor key ignores pawns, rooks, queens and kings, and the full 64-bit key changes for fixed example moves of each colour's knight and bishop. It also changes when the colours are swapped in white Na6, Ng5, Bf6 against black Nc5, Ba7, Bf7, which a rotation of 32 fails.
   - With no minor pieces, at weight 128, the correction is main's and the table stays zero after an update. The control and the loop-neutral form must pass this too.
   - Weight 0 returns today's correction and leaves the table zero.
   - One bonus of 8 moves the correction by 14 cp at weight 128 with a last-move key, and by 12 without. The control must pass this too. The loop-neutral form must give main's 12 and 10.
@@ -160,6 +172,7 @@ Engine tier. Elo is needed: the change exists to gain it.
 - **Bench, before the lab, in a quiet window on the owner's go:**
   - Weight 0: `Compare-Bench.ps1` against the merge base. A resolved slowdown above 2% is fixed before any lab run.
   - Weight 128: alternating `Run-Bench.ps1 -UciOption` runs of weight 0 and 128, because `Compare-Bench.ps1` refuses different trees. Per-position nps is reported apart from the node-count shift. A resolved slowdown above 2% in the geometric mean goes to the owner before arm A, because the arm would then measure the key's cost as much as its value.
+- **Bench of the control, only if A passes:** candidate and control, both at 128, in the same alternating `Run-Bench.ps1` form, with per-position nps and node changes and the compiler named. No gate. If their speeds differ, K's ledger row says so, because K then measures that too.
 - **Lab, on the owner's go:** A, then K or N, SPRT [0, 3]. The ship rule as it stands: "H1 stops the run, and the change passes. H0 stops the run, and the change does not pass. A run with no decision after wave 4 passes only if Elo − err > 0 on all 26,568 games." A superseded, cancelled or discarded run is no result and is dispatched again.
 - **`search-reviewer`** on this document and on the diff.
 
