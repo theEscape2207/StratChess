@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-13 | 2855edaa, `AspirationInitialDelta=25`: initial aspiration half-width halved from 50 (#409; option-only run on PR #1110's branch, run `49142234036`) | 2855edaa (same commit, delta 50) | 19944 | 10+0.1 | **+7.27 +/- 3.48** (at stop) | gain (SPRT H1 [0, 3], LLR +5.49 at the third wave); default set to 25 |
 | 2026-12-13 | 888fd457, `CorrectionHistoryContinuationWeight=128`: arm K, the table keyed on the last move against the same extra loop speed on the existing keys (#1080; run `49086373383`, 14 of 18 shards favour it) | f7a1c0fb (not a merge base: 888fd457 plus the loop-speed control, same option; never merged) | 6660 | 10+0.1 | **+12.21 +/- 6.12** (at stop) | gain (SPRT H1 [0, 3], LLR +3.30 at the first wave); attribution only, the default was already 128 |
 | 2026-12-13 | 888fd457, `CorrectionHistoryContinuationWeight=128`: arm A, a correction table keyed on the last move's piece and destination added at the pawn table's weight (#1080; PR #1105, run `49043420396`, 14 of 18 shards favour it) | 9788de1b (main, no such table) | 6660 | 10+0.1 | **+14.51 +/- 6.03** (at stop) | gain (SPRT H1 [0, 3], LLR +4.14 at the first wave); default set to 128 |
 | 2026-12-13 | 9788de1b, `ProbCutMargin=50`: ProbCut's margin lowered from 75 (#1101; option-only run on `main`, run `49033559880`) | 9788de1b (same commit, margin 75) | 36000 | 10+0.1 | **+0.81 +/- 2.61** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, default stays 75 |
@@ -158,6 +159,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-13 -- 2855edaa, aspiration half-width 25 (#409) (19944 games)
+
+Ptnml [646, 2277, 3834, 2444, 771]. 25 was picked from several widths on a fixed-depth node screen; no other width has a lab run.
 
 ### 2026-12-13 -- 888fd457, continuation-keyed correction history, arm K (#1080) (6660 games)
 

@@ -24,6 +24,19 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-13: Aspiration window narrowed to ±25 (#409, slice 3)
+
+### Changed
+
+- `AspirationInitialDelta` defaults to 25, from 50. The narrower window reaches the same depth in fewer nodes.
+  The trade-off accepted: it fails more often, on 13.5% of iterations against 1.9% at depth 14 in #409's probe,
+  and each failure costs a re-search.
+
+### Results
+
+- Lab (GCC) +7.27 ±3.48 at the stop (ci-per-change), SPRT H1 at the third wave; a run stopped early reads
+  high.
+
 ## 2026-12-13: Aspiration window width as a UCI option (#409, slice 1)
 
 ### Added
