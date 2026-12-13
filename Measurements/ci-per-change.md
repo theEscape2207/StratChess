@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-13 | 888fd457, `CorrectionHistoryContinuationWeight=128`: arm K, the table keyed on the last move against the same extra loop speed on the existing keys (#1080; run `49086373383`, 14 of 18 shards favour it) | f7a1c0fb (not a merge base: 888fd457 plus the loop-speed control, same option; never merged) | 6660 | 10+0.1 | **+12.21 +/- 6.12** (at stop) | gain (SPRT H1 [0, 3], LLR +3.30 at the first wave); attribution only, the default was already 128 |
 | 2026-12-13 | 888fd457, `CorrectionHistoryContinuationWeight=128`: arm A, a correction table keyed on the last move's piece and destination added at the pawn table's weight (#1080; PR #1105, run `49043420396`, 14 of 18 shards favour it) | 9788de1b (main, no such table) | 6660 | 10+0.1 | **+14.51 +/- 6.03** (at stop) | gain (SPRT H1 [0, 3], LLR +4.14 at the first wave); default set to 128 |
 | 2026-12-13 | 9788de1b, `ProbCutMargin=50`: ProbCut's margin lowered from 75 (#1101; option-only run on `main`, run `49033559880`) | 9788de1b (same commit, margin 75) | 36000 | 10+0.1 | **+0.81 +/- 2.61** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, default stays 75 |
 | 2026-12-12 | 0e04c84e, `CorrectionHistoryNonPawnWeight=512`: non-pawn correction weight doubled again, to a maximum raised on the branch (#1079; PR #1103 closed, run `49000220818`, 5 of 18 shards favour it) | 0de602bf (weight 256, grain 4) | 6660 | 10+0.1 | **-11.48 +/- 6.07** (at stop) | no gain (SPRT H0 [0, 3], LLR -4.06 at the first wave); default stays 256 |
@@ -158,9 +159,24 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
 
+### 2026-12-13 -- 888fd457, continuation-keyed correction history, arm K (#1080) (6660 games)
+
+Ptnml [228, 705, 1291, 817, 289], openings just past arm A's planned range (`opening_offset=13284`). The control drops the continuation entry from the read and, where a last move is recorded, scales the pawn and non-pawn sum by (128 + 2 * 256 + 128) / (128 + 2 * 256) = 6/5. Both sides then move a correction 1.50 cp per unit of bonus, before gravity, and the control still writes the key and teaches the table.
+
+The gain is therefore not just the faster loop, but the two corrections also differ in size. Profile builds, 200 positions, depth 12, tables cleared per position, consumer reads only:
+
+| | main | control | candidate |
+|---|---|---|---|
+| reads | 101.3M | 103.8M | 98.3M |
+| mean \|correction\| after the clamp | 12.78 cp | 14.10 cp | 15.60 cp |
+| added term after a quiet, mean \|.\| / rms | -- | 2.94 / 5.5 cp | 5.67 / 11.4 cp |
+| added term after a capture, mean \|.\| / rms | -- | 1.96 / 4.0 cp | 6.60 / 15.2 cp |
+
+So the run credits the key together with the denser correction it brings, not the key's specificity alone. The control was not measured against main.
+
 ### 2026-12-13 -- 888fd457, continuation-keyed correction history, arm A (#1080) (6660 games)
 
-Ptnml [208, 698, 1314, 828, 282]. The table also raises the correction step from 1.25 to 1.50 cp per unit of bonus, and this run does not separate the key from that faster loop. Arm K, against a control with the same step on the existing keys (`lab-control-1080` @ f7a1c0fb), does.
+Ptnml [208, 698, 1314, 828, 282]. The table also raises the correction step from 1.25 to 1.50 cp per unit of bonus, and this run does not separate the key from that faster loop. Arm K above does.
 
 ### 2026-12-13 -- 9788de1b, ProbCut margin 50 (#1101) (36000 games)
 
