@@ -31,26 +31,32 @@ default, and the shipped search, do not change.
 
 ### D1: maximum 64, not `MAX_PLY` or a small band
 
-64 is past any depth a 10+0.1 game reaches, so it means "no limit". One arm at no limit has the largest
-effect to detect. Rejected: a band such as 4 or 6, whose node change at fixed depth was -2.0% ± 5.1 and
-+0.2% ± 5.4 at depth 12 on the profile screen, against -4.7% ± 5.3 at no limit.
+64 is past any depth a 10+0.1 game reaches, so it means "no limit"; `MAX_PLY` would add nothing. One arm
+at no limit has the largest point estimate in the node screen. Rejected: a band such as 4 or 6, whose node
+change at fixed depth was -2.0% ± 5.1 and +0.2% ± 5.4 at depth 12 on the profile screen, against
+-4.7% ± 5.3 at no limit. None is resolved from zero. The arm includes depth 3, which lost, so a null or a
+loss rejects "no limit", not every band from 4 up. Stopping there is a budget decision, not a proof.
 
 ### D2: keep the shipped store rule at every depth
 
 A skipped fail-low claims alpha and stores UPPER, as at depth 1-2. There is no depth-monotonic argument
 for that at any depth: history is not a function of the position. The lab justified it for the shipped
 band, and the lab is what judges the wider one. Rejected: no store, or a reduced-depth store. Either
-adds a second rule to `pvs()` before there is evidence of a gain, and drops the entry's best move, which
-keeps internal iterative reduction off on later visits.
+adds a second rule to `pvs()` before there is evidence of a gain. No store also drops the entry's best
+move, which keeps internal iterative reduction off on later visits.
 
 What grows with the band: a deeper UPPER entry answers more probes, can turn ProbCut away at more depths
 (`ProbCutTtSkipProvenOnly` trusts UPPER entries), and feeds correction history a raised value at a larger
-depth weight. These are part of what the lab measures.
+depth weight. Null-move children become eligible at every depth, scored without the one-ply continuation
+row. And a wrongly negative score loses most of its recovery: a skipped move gets no bonus or malus, and at
+no limit only exempt frames and moves, a better continuation context and ageing bring it back. The
+probe's 0.02-0.09% miss rate at depth ≥ 4 predates history pruning and does not cover that. The lab arm
+measures all of these together, so a loss cannot be pinned on the store.
 
 ## Assumptions I cannot verify from the code
 
-- "64 is past any depth a lab game reaches." Lab median depth is about 13 (`Measurements/lab-depth.md`).
-  Endgame iterations can go deeper; a frame above depth 64 would simply not prune.
+- "64 is past any depth a lab game reaches." Checked: the deepest recorded move is 20 over 6.7M moves in
+  the four newest lab PGN sets. A frame above depth 64 would simply not prune.
 
 ## Invariants
 
@@ -75,6 +81,6 @@ Cost: minimal
 
 | Decision / rationale | Lands in |
 |---|---|
-| Why the maximum is 64 while the default is 2 | comment in `SearchTuning.def` |
+| Why the maximum is 64 while the default is 2; lost recovery | comment in `SearchTuning.def` |
 | The store has no depth argument; what a deeper band exposes | `Docs/EngineContracts.md` |
 | Lab plan and ship rule | issue #1070 |

@@ -168,12 +168,13 @@ TUNING_FIELD(int,     capture_see_pruning_margin,    100, 0,     1000,    true, 
 
 // History pruning: at a non-PV frame of depth 1..max, a quiet from the second legal move on whose ordering
 // score -- the one LMR reads: butterfly plus both continuation entries -- is below -threshold is skipped.
-// Max depth 0 is off and node-identical. 3 lost Elo against 2. Deeper values are unmeasured and exist for
-// a lab arm; 64 is in effect no limit. The fail-low claim in pvs() has no depth argument at any depth, so
-// only a lab gain justifies a deeper default. The threshold is a magnitude because
-// read_uci() refuses a sign: 0 skips any negative score, never an unseen move's 0. It is flat across depth:
-// a skipped move's chance of beating alpha does not fall as its score grows more negative, and scores do
-// not grow with depth. 49152 is 3 * ThreadData::HISTORY_MAX, the lowest quiet score, where it skips nothing.
+// Max depth 0 is off and node-identical; 64 is in effect no limit. The fail-low claim in pvs() has no depth
+// argument at any depth, and a wrongly negative score recovers mostly in frames above the band, where the
+// move is still searched, so only a lab gain justifies a deeper default. The threshold is a magnitude
+// because read_uci() refuses a sign: 0 skips any negative score, never an unseen move's 0. It is flat
+// across depth: a skipped move's chance of beating alpha does not fall as its score grows more negative,
+// and scores do not grow with depth. 49152 is 3 * ThreadData::HISTORY_MAX, the lowest quiet score, where
+// it skips nothing.
 TUNING_FIELD(int,     history_pruning_max_depth,     2,   0,     64,      true, "HistoryPruningMaxDepth",    true)
 TUNING_FIELD(int,     history_pruning_threshold,     0,   0,     49152,   true, "HistoryPruningThreshold",   true)
 

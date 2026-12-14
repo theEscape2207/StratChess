@@ -29,9 +29,10 @@ entry, such as filling its lab result, re-dates it.
 ### Changed
 
 - The option's maximum is 64 instead of 3, so a lab run can test history pruning with no depth limit. The default stays
-  2 and the shipped search is unchanged. Values above 2 are not recommended: 3 lost Elo, and deeper ones are unmeasured.
-  A deeper band keeps the same fail-low store, which has no depth argument at any depth. If the run shows no gain, the
-  maximum goes back to 3.
+  2 and the shipped search is unchanged. Values above 2 are not recommended: 3 lost Elo, and the Elo of deeper ones is
+  unmeasured. A deeper band keeps the same fail-low store, which has no depth argument at any depth, and leaves a move
+  with a wrongly negative history few frames that still search it. Unless the run clears Elo − err > 0, the maximum goes
+  back to 3.
 
 ## 2026-12-14: UCI scripts decode engine output the same on every Python (#1118)
 

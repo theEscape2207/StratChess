@@ -1,4 +1,4 @@
-// SearchHistoryPruningTests.cpp — history pruning: a shallow non-PV quiet whose ordering score is
+// SearchHistoryPruningTests.cpp — history pruning: a non-PV quiet whose ordering score is
 // below -HistoryPruningThreshold is skipped, at depths 1..HistoryPruningMaxDepth.
 //
 // The eligibility tests move one node-level guard at a time off a passing baseline. The node tests seed
