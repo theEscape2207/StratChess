@@ -9,7 +9,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  # requirements.txt. No pull request job installs it: Docs/Dependencies.md says what to run.
+  # requirements.txt. Docs/Dependencies.md says how to validate a bump.
   - package-ecosystem: pip
     directory: /
     schedule:

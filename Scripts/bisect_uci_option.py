@@ -386,8 +386,8 @@ def self_check(corpus, out=sys.stdout):
     try:
         import chess
     except ImportError as exc:  # pragma: no cover - environment guard, not test logic
-        print('--self-check requires the chess package: python -m pip install -r requirements.txt '
-              f'(import failed: {exc})', file=out)
+        print('--self-check requires the chess package. From the repository root: '
+              f'python -m pip install -r requirements.txt (import failed: {exc})', file=out)
         return False
 
     check, failures = make_checker(out)

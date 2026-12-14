@@ -160,7 +160,7 @@ build/py-bump/Scripts/python -m pip install -r requirements.txt
 build/py-bump/Scripts/python -m unittest discover -s Scripts -p "test_*.py"
 ```
 
-Also run `--self-test` on the changed package's importers that have one
+With the same venv Python, also run `--self-test` on the changed package's importers that have one
 (`git grep -l "import chess" -- "*.py"`). After the merge, update the local install and check the
 next Nightly.
 
