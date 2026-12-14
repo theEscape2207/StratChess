@@ -346,7 +346,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          # Match the dev machine, so a failure here reproduces locally. Dependabot does not bump this.
+          python-version: "3.14"
 
       - name: Install Python fixture dependencies
         shell: pwsh
