@@ -59,15 +59,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyze_move_quality as amq  # noqa: E402  (path must be set first)
 import external_quality_export as exp  # noqa: E402
 
-try:
-    import chess
-    import chess.engine
-except ImportError as exc:  # pragma: no cover - environment guard, not test logic
-    sys.exit(
-        "analyze_external_quality.py requires the 'chess' package.\n"
-        "From the repository root: python -m pip install -r requirements.txt\n"
-        f"(import failed: {exc})"
-    )
+import chess  # noqa: E402
+import chess.engine  # noqa: E402
 
 # Evals are clamped before any arithmetic: a mate score is not on the centipawn
 # scale and would saturate every mean it entered. Tier 1 excludes mate scores for
