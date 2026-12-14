@@ -3,7 +3,7 @@
 //
 // TUNING_FIELD(type, member, default, lo, hi, json, uci_name, available)
 // TUNING_FLAG(member, default, lo, hi, json, uci_name, available) declares a Boolean.
-//   type, member, default  -- generate SearchTuning's members; numeric fields precede flags.
+//   type, member, default  -- generate SearchTuning's members and constructor; numeric fields precede flags.
 //   lo, hi                 -- accepted domain, inclusive; Validate() rejects a value outside it.
 //   json                   -- whether game_settings.json's "search_tuning" block binds the member
 //                             under its own name.
