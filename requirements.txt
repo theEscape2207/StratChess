@@ -1,3 +1,3 @@
 # Python packages the scripts import. Dependabot bumps these; validate a bump as
 # Docs/Dependencies.md describes.
-chess==1.11.2
+chess==2.0.0
