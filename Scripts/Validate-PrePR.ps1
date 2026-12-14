@@ -114,15 +114,12 @@ function Get-TopLevelPlan {
             $_ -match '^\.claude/plans/[^/]+\.md$' -and $_ -ne '.claude/plans/TEMPLATE.md' })
 }
 
-# Pure: the settings document with every search depth replaced. Textual, because the file is
-# JSONC and ConvertFrom-Json would drop its comments only by failing on them.
-function Set-SelfPlayDepth {
+# Pure: the given settings with both players' search depth replaced.
+function Get-SelfPlaySettings {
     param([Parameter(Mandatory)][string]$Content, [Parameter(Mandatory)][int]$Depth)
-    $pattern = '("depth"\s*:\s*)\d+'
-    if ([regex]::Matches($Content, $pattern).Count -ne 2) {
-        throw 'game_settings.json no longer gives each player one "depth"; update Set-SelfPlayDepth.'
-    }
-    return [regex]::Replace($Content, $pattern, "`${1}$Depth")
+    $document = $Content | ConvertFrom-Json
+    foreach ($side in 'white', 'black') { $document.game.players.$side.search_limits.depth = $Depth }
+    return $document | ConvertTo-Json -Depth 20
 }
 
 # Pure: why a self-play run is not a pass, or ''.
@@ -130,10 +127,13 @@ function Get-SelfPlayFailure {
     param(
         [Parameter(Mandatory)][bool]$Exited,
         [Parameter(Mandatory)][int]$ExitCode,
-        [Parameter(Mandatory)][int]$MoveCount
+        [Parameter(Mandatory)][int]$MoveCount,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$EngineLog
     )
     if (-not $Exited) { return "the game was still running at the timeout, after $MoveCount moves" }
     if ($ExitCode -ne 0) { return "the engine exited $ExitCode after $MoveCount moves" }
+    # An illegal or missing move stops the game with an error in the log and exit code 0.
+    if ($EngineLog -match '(?m)^.*\[error\].*$') { return "the engine logged an error: $($Matches[0].Trim())" }
     if ($MoveCount -lt 2) { return "$MoveCount move(s) logged; each side must move" }
     return ''
 }
@@ -535,23 +535,25 @@ if ($SelfTest) {
 
     $selfPlayCases = @(
         @{ Name = 'a finished game passes'; Exited = $true; ExitCode = 0; Moves = 184; ExpectPass = $true }
+        @{ Name = 'FALSIFY: a game stopped by an illegal move fails despite exit 0'; Exited = $true; ExitCode = 0; Moves = 40; ExpectPass = $false
+           Log = '[2026-12-14 12:00:00.000] [error] Player returned an illegal move - stopping the game' }
         @{ Name = 'FALSIFY: a crash after many moves fails'; Exited = $true; ExitCode = -1073741819; Moves = 40; ExpectPass = $false }
         @{ Name = 'FALSIFY: a hang after many moves fails'; Exited = $false; ExitCode = -1; Moves = 40; ExpectPass = $false }
         @{ Name = 'a game without moves fails'; Exited = $true; ExitCode = 0; Moves = 0; ExpectPass = $false }
     )
     foreach ($case in $selfPlayCases) {
-        $reason = Get-SelfPlayFailure -Exited $case.Exited -ExitCode $case.ExitCode -MoveCount $case.Moves
+        $reason = Get-SelfPlayFailure -Exited $case.Exited -ExitCode $case.ExitCode -MoveCount $case.Moves `
+            -EngineLog ($case.ContainsKey('Log') ? $case.Log : '[2026-12-14 12:00:00.000] [info] CHECK MATE ! White is the Winner!')
         if ((-not $reason) -eq $case.ExpectPass) { Write-Host "  PASS  $($case.Name)" -ForegroundColor Green }
         else { $failed++; Write-Host "  FAIL  $($case.Name): got '$reason'" -ForegroundColor Red }
     }
     # Against the committed file, so a settings change that breaks the rewrite fails here.
-    $lowered = Set-SelfPlayDepth -Content (Get-Content (Join-Path $GameDir 'game_settings.json') -Raw) -Depth 3
+    $lowered = Get-SelfPlaySettings -Content (Get-Content (Join-Path $GameDir 'game_settings.json') -Raw) -Depth 3
     if ([regex]::Matches($lowered, '"depth": 3,').Count -eq 2) {
         Write-Host '  PASS  self-play lowers both players'' depth' -ForegroundColor Green
     }
     else { $failed++; Write-Host '  FAIL  self-play depth rewrite' -ForegroundColor Red }
 
-    Write-Host ''
     # The runner, against throwaway scripts.
     Write-Host ''
     $runnerDir = Join-Path ([System.IO.Path]::GetTempPath()) "prepr-runner-selftest-$([guid]::NewGuid())"
@@ -856,7 +858,7 @@ $selfPlayFailure = ''
 try {
     # logs/ must exist: spdlog fails silently without it.
     New-Item -ItemType Directory -Path (Join-Path $selfPlayDir 'logs') -Force | Out-Null
-    $settings = Set-SelfPlayDepth -Content (Get-Content (Join-Path $GameDir 'game_settings.json') -Raw) -Depth $SelfPlayDepth
+    $settings = Get-SelfPlaySettings -Content (Get-Content (Join-Path $GameDir 'game_settings.json') -Raw) -Depth $SelfPlayDepth
     Set-Content -LiteralPath (Join-Path $selfPlayDir 'game_settings.json') -Value $settings
     $proc = Start-Process $gameExe -ArgumentList 'game' -PassThru -NoNewWindow -WorkingDirectory $selfPlayDir `
         -RedirectStandardOutput (Join-Path $selfPlayDir 'out.txt')
@@ -869,19 +871,22 @@ try {
     $aiLogFile = Join-Path $selfPlayDir 'logs\aiperplex.log'
     $logOutput = (Test-Path $aiLogFile) ? [string](Get-Content $aiLogFile -Raw) : ''
     $moveCount = ([regex]::Matches($logOutput, 'GetMove complete:')).Count
-    $selfPlayFailure = Get-SelfPlayFailure -Exited $exited -ExitCode $proc.ExitCode -MoveCount $moveCount
+    $multisink = Join-Path $selfPlayDir 'logs\multisink.txt'
+    $engineLog = (Test-Path $multisink) ? [string](Get-Content $multisink -Raw) : ''
+    $selfPlayFailure = Get-SelfPlayFailure -Exited $exited -ExitCode $proc.ExitCode -MoveCount $moveCount -EngineLog $engineLog
     if ($selfPlayFailure) {
         Write-Host 'Log tail (aiperplex.log):' -ForegroundColor Yellow
         $logOutput -split "`n" | Select-Object -Last 10 | ForEach-Object { Write-Host "  $_" }
     }
 }
 catch { $selfPlayFailure = "threw: $_" }
-finally { Remove-Item -LiteralPath $selfPlayDir -Recurse -Force -ErrorAction SilentlyContinue }
 if ($selfPlayFailure) {
     Write-Host "FAIL: $selfPlayFailure" -ForegroundColor Red
+    Write-Host "Logs kept in $selfPlayDir" -ForegroundColor Yellow
     $checkResults['Self-play'] = 'FAIL'
 } else {
     Write-Host "PASS: the game ended by itself after $moveCount moves." -ForegroundColor Green
+    Remove-Item -LiteralPath $selfPlayDir -Recurse -Force -ErrorAction SilentlyContinue
     $checkResults['Self-play'] = 'PASS'
 }
 

@@ -171,7 +171,7 @@ jobs:
       - name: Run every test including [slow]
         run: ./build/StratChessTests
 
-  # Ten times the local run's repetitions. Stability mode re-runs the suite and
+  # Many more repetitions than the local run. Stability mode re-runs the suite and
   # fails on any position whose pass/fail flips, which is the cheap detector for
   # nondeterminism in a search that shares a TT across threads.
   #

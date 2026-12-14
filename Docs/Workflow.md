@@ -293,8 +293,8 @@ sync: `master` drifts silently until someone notices it is ten commits behind.
 - Verbose logging is on by default in game mode; each move logs `GetMove complete: move=…, depth=…,
   time=…ms, nodes=…, stable=…` to stdout.
 - Use `"type": 1` (Search) for both sides to exercise AIPerplex.
-- `game_settings.json` accepts C-style `/* */` comments via nlohmann, but PowerShell's
-  `ConvertFrom-Json` rejects them — write plain JSON when generating configs programmatically.
+- `game_settings.json` holds C-style `/* */` comments. Both nlohmann and PowerShell 7's
+  `ConvertFrom-Json` read them.
 
 ---
 

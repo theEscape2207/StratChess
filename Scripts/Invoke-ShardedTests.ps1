@@ -22,9 +22,6 @@
     Catch2 test filter. Default '~[slow]', the fast tier. '' runs what the bare binary does;
     '*' is wider, because it also matches hidden [.] tests.
 
-.PARAMETER Shards
-    Parallel processes. Default 4, the CI runners' vCPU count. Never more than there are tests.
-
 .PARAMETER SelfTest
     Run the verdict and argument cases and exit. Pure: starts no process.
 
@@ -38,12 +35,20 @@
 param(
     [string]$Exe,
     [string]$Filter = '~[slow]',
-    [ValidateRange(1, 64)][int]$Shards = 4,
     [switch]$SelfTest
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+# The CI runners' vCPU count.
+$MaxShards = 4
+
+# An empty filter must vanish rather than reach Catch2 as an empty argument.
+function Get-FilterArgument {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$TestFilter)
+    return @(@($TestFilter) -ne '')
+}
 
 function Get-ShardArgument {
     param(
@@ -55,7 +60,7 @@ function Get-ShardArgument {
         [string]$NameFile = ''
     )
     $report = if ($NameFile) { @('--reporter', 'console', '--reporter', "automake::out=$NameFile") } else { @() }
-    return @(@($TestFilter) -ne '') + @('--order', 'rand', '--rng-seed', "$Seed", '--shard-count', "$Count", '--shard-index', "$Index") + $report
+    return @(Get-FilterArgument -TestFilter $TestFilter) + @('--order', 'rand', '--rng-seed', "$Seed", '--shard-count', "$Count", '--shard-index', "$Index") + $report
 }
 
 # Pure: the test names in an automake report, one per test case that ran.
@@ -172,7 +177,7 @@ if (-not $Exe -or -not (Test-Path -LiteralPath $Exe)) {
 }
 $testBinary = (Resolve-Path -LiteralPath $Exe).ProviderPath
 
-$listing = Start-TestProcess -Path $testBinary -Argument (@(@($Filter) -ne '') + @('--list-tests', '--verbosity', 'quiet'))
+$listing = Start-TestProcess -Path $testBinary -Argument (@(Get-FilterArgument -TestFilter $Filter) + @('--list-tests', '--verbosity', 'quiet'))
 $listing.Process.WaitForExit()
 $listed = @($listing.Stdout.Result -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($listing.Process.ExitCode -ne 0 -or $listed.Count -eq 0) {
@@ -182,7 +187,7 @@ if ($listing.Process.ExitCode -ne 0 -or $listed.Count -eq 0) {
 }
 
 # Catch2 exits non-zero for a shard that holds no test.
-$shardCount = [math]::Min($Shards, $listed.Count)
+$shardCount = [math]::Min($MaxShards, $listed.Count)
 $seed = [uint32](Get-Random -Minimum 1 -Maximum ([int]::MaxValue))
 Write-Host "$($listed.Count) test cases in $shardCount shards, seed $seed"
 

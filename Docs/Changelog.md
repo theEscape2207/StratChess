@@ -44,8 +44,8 @@ entry, such as filling its lab result, re-dates it.
 
 ### Fixed
 
-- Pre-PR self-play passed when the engine crashed or hung after two moves. The game must now end by itself and
-  exit 0.
+- Pre-PR self-play passed when the engine crashed, hung or played an illegal move after two moves. The game must now
+  end by itself, exit 0 and log no error.
 
 ## 2026-12-14: Nightly runs the Python fixture suite on 3.14
 

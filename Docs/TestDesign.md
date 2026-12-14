@@ -769,8 +769,8 @@ for the current cases and expected moves; do not duplicate its count or contents
 defaults to 10, threads defaults to 1) runs the whole suite N consecutive times and fails
 when a run fails the normal gate policy or a position's pass/fail result *flips*. A consistent,
 tolerated non-mate failure does not break stability; a flip detects nondeterministic search. The
-policy is unit-tested in `SuitePolicyTests.cpp` (`[suite_policy]`). `Validate-PrePR.ps1` runs ten
-single-threaded repetitions; Nightly runs 100.
+policy is unit-tested in `SuitePolicyTests.cpp` (`[suite_policy]`). `Validate-PrePR.ps1` runs three
+repetitions at 1 thread and ten at 4; Nightly runs 100 at each.
 
 The optional `threads` argument reaches `AIPerplex::SetThreads()` before search; `AIPerplex` clamps
 it to `[1, 32]`. Use it to validate Lazy SMP—for example,
