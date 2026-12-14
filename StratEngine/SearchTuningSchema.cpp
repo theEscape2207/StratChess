@@ -17,9 +17,10 @@ namespace SearchTuningSchema {
 // Compile-time catalogue checks: every default lies in its domain, an unavailable Boolean defaults
 // off, and UCI encodes only check and spin options.
 #define TUNING_FIELD(type, member, default_value, lo, hi, json, uci_name, available)                                   \
-	static_assert(static_cast<type>(lo) <= SearchTuning{}.member && SearchTuning{}.member <= static_cast<type>(hi),    \
+	static_assert(static_cast<type>(lo) <= static_cast<type>(default_value) &&                                         \
+	                  static_cast<type>(default_value) <= static_cast<type>(hi),                                       \
 	              "SearchTuning.def: default of " #member " is outside its domain");                                   \
-	static_assert((available) || !std::is_same_v<type, bool> || !SearchTuning{}.member,                                \
+	static_assert((available) || !std::is_same_v<type, bool> || !static_cast<bool>(default_value),                     \
 	              "SearchTuning.def: an unavailable Boolean must default off: " #member);                              \
 	static_assert(!exposed_over_uci(uci_name) || std::is_same_v<type, bool> || std::is_same_v<type, int>,              \
 	              "SearchTuning.def: UCI exposes only bool and int fields: " #member);

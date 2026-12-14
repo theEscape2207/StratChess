@@ -184,20 +184,21 @@ TEST_CASE("Player factory maps AIPerplex evaluator tuning threads and logging be
 	config.type = static_cast<unsigned>(PlayerType::Search);
 	config.depth = 2;
 	config.threads = 3;
-	config.search_tuning = SearchTuning{.min_nodes_threshold = 17,
-	                                    .min_completion_ratio = 0.21,
-	                                    .min_pv_ratio = 0.45,
-	                                    .delta_pruning_margin = 211,
-	                                    .aspiration_initial_delta = 61,
-	                                    .aspiration_max_retries = 7,
-	                                    .lmr_min_depth = 5,
-	                                    .lmr_min_move_index = 6,
-	                                    .null_move_reduction = 4,
-	                                    .null_move_min_depth = 7,
-	                                    .aspiration_enabled = false,
-	                                    .lmr_enabled = false,
-	                                    .null_move_enabled = false,
-	                                    .see_pruning_enabled = false};
+	SearchTuning& configured = config.search_tuning.emplace();
+	configured.min_nodes_threshold = 17;
+	configured.min_completion_ratio = 0.21;
+	configured.min_pv_ratio = 0.45;
+	configured.delta_pruning_margin = 211;
+	configured.aspiration_initial_delta = 61;
+	configured.aspiration_max_retries = 7;
+	configured.lmr_min_depth = 5;
+	configured.lmr_min_move_index = 6;
+	configured.null_move_reduction = 4;
+	configured.null_move_min_depth = 7;
+	configured.aspiration_enabled = false;
+	configured.lmr_enabled = false;
+	configured.null_move_enabled = false;
+	configured.see_pruning_enabled = false;
 
 	auto player = CreatePlayer(config, board, {.verbose_search_logging = true, .hash_mb = 1});
 	AIPerplex& search = SearchPlayerTestFixture::search(*player);
