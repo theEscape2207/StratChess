@@ -66,12 +66,13 @@ Caching the Windows Debug leg is why `CMakeLists.txt` sets `CMAKE_MSVC_DEBUG_INF
 because this is a two-leg matrix: the job takes the duration of the slower leg, so caching one alone
 moved it ~5 s (#377/#380).
 
-**Debug is the slower leg, and its Build step is not why** (#514, 14 paired `main` merge runs). Means
-per leg: Build 75 s Release against 70 s Debug — indistinguishable beside a per-run spread of 33-148 s
-that tracks cache warmth, not configuration — while `Run fast tests` costs 34 s in Debug against 14 s
-in Release. That 20 s is most of the 17 s median gap in job total. So the lever on this job is test
-execution in Debug, not the compile; ccache already caches the compile, and there is no
-Release-specific attribution left to chase.
+**Both platforms run the fast tier through `Scripts/Invoke-ShardedTests.ps1`**, four processes at
+once, because Debug test execution was the slowest job's largest avoidable cost: 76-80 s against
+11-14 s in Release (medians, 40 PR runs, 2026-12). The build step does not separate the
+configurations; it tracks cache warmth. Catch2 shuffles before it cuts shards, so shards with
+different seeds skip some tests and still pass. The script gives every shard one seed and fails
+unless the tests that ran are, by name, exactly the listed ones; never call the binary with `--shard-count`
+directly.
 
 ccache is not on the Ubuntu runner images and is installed from the upstream release archive rather
 than apt — an apt mirror on the critical path of every Linux job is what the standing decision above
@@ -310,8 +311,9 @@ and caches scoped to the PR ref whether the PR merged or was cancelled. It is th
 PR's remote branch (`Remove-Worktree.ps1` leaves it), and a branch already gone passes. Both gate
 nothing.
 
-Self-play stays local-only (`Validate-PrePR.ps1`); its timeout-based nondeterminism is not worth CI
-flakiness. The `[slow]` Catch2 tier runs in `extended-tests` and `sanitize-extended` nightly jobs.
+The Windows Release leg also starts the shipping engine: `Test-StandaloneExe.ps1` (DLL imports and a
+UCI session) and a 4-thread `tactical stability 3`. The test binary links its own engine objects, so a
+green tier says nothing about that executable. Self-play stays local-only (`Validate-PrePR.ps1`). The `[slow]` Catch2 tier runs in `extended-tests` and `sanitize-extended` nightly jobs.
 
 ---
 
@@ -328,7 +330,7 @@ its first Nightly. Its builds reuse `build-and-test.yml`'s ccache keys — see t
 | `deep-perft` | `perft(7)` from the start position (3,195,901,860 nodes) and `perft(6)` from Kiwipete (8,031,647,685), each compared against the known count. The fast tier stops at depth 4 |
 | `extended-tests` | The `[slow]` tier, Release and Debug |
 | `sanitize-extended` | The whole suite, fast tier and `[slow]`, under ASan+UBSan plus `_GLIBCXX_DEBUG` — the only run of them, ~3–6 min. Red blocks the strength lab |
-| `tactical-stability` | `tactical stability 100`, against the local run's 10 |
+| `tactical-stability` | `tactical stability 100` at 1 and at 4 threads, against the local run's 3 and 10 |
 | `lint-tree` | Failing clang-format and fast Gate over the whole tree, covering what the per-PR job's one-unit-per-header cover does not reach |
 | `lint-deep-linux` | Failing Deep profile over normalized shipping sources with Linux Clang |
 | `lint-deep-windows` | Failing Deep profile over normalized shipping sources with Windows clang-cl, and `Validate-PrePR.ps1 -AllSelfTests` plus the script and workflow guards — every script self-test and every guard over the whole tree, against the PR gate's "only the ones the diff touched" |

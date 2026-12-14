@@ -38,7 +38,7 @@ Tests are **protection tools for the roadmap**, not bureaucratic overhead.
 | Unit & fast integration | `StratChessTests.exe` | `~[slow]`, or `[tag]` | < 10 s | PR CI and local validation |
 | Extended Catch2 | `StratChessTests.exe` | all, including `[slow]` | Minutes | Pre-PR and nightly |
 | Deep perft | `StratChessEvolved.exe perft test` | — | Minutes | Release PR CI |
-| Tactical stability | `StratChessEvolved.exe tactical stability 10` | one run: `tactical test` | Seconds | Pre-PR; 100 runs nightly |
+| Tactical stability | `StratChessEvolved.exe tactical stability 10 tactical_test_cases.json 4` | one run: `tactical test` | Seconds | Pre-PR at 1 and 4 threads; 4 threads in Windows Release CI; 100 runs of each nightly |
 | Corpus move-gen sweep | `Scripts\Run-PerftCheck.ps1` | — | ~25 min | On demand — see [the corpus sweep](#corpus-move-generation-sweep-perftcheck) |
 
 Run all fast tests at once:
@@ -769,8 +769,8 @@ for the current cases and expected moves; do not duplicate its count or contents
 defaults to 10, threads defaults to 1) runs the whole suite N consecutive times and fails
 when a run fails the normal gate policy or a position's pass/fail result *flips*. A consistent,
 tolerated non-mate failure does not break stability; a flip detects nondeterministic search. The
-policy is unit-tested in `SuitePolicyTests.cpp` (`[suite_policy]`). `Validate-PrePR.ps1` runs ten
-single-threaded repetitions; Nightly runs 100.
+policy is unit-tested in `SuitePolicyTests.cpp` (`[suite_policy]`). `Validate-PrePR.ps1` runs three
+repetitions at 1 thread and ten at 4; Nightly runs 100 at each.
 
 The optional `threads` argument reaches `AIPerplex::SetThreads()` before search; `AIPerplex` clamps
 it to `[1, 32]`. Use it to validate Lazy SMP—for example,
@@ -874,7 +874,9 @@ build/windows-clang-cl/StratChessTests.exe            # all tests
 build/windows-clang-cl/StratChessTests.exe "[eval]"   # one tag (see Coverage Map above)
 ```
 
-`build.ps1 run-tests` excludes `[slow]`; `build.ps1 extended-tests` includes it.
+`build.ps1 run-tests` excludes `[slow]`; `build.ps1 extended-tests` includes it. Both run four
+parallel shards (`Scripts/Invoke-ShardedTests.ps1`), so a test must not share a fixed file path or
+rely on another test having run. With an explicit tag, `run-tests` uses one process.
 
 Framework is Catch2 v3 (its library target, not the amalgamated file), fetched and pinned by `FetchContent`, and compiled into each build tree's own `_deps`.
 

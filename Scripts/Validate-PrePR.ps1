@@ -5,9 +5,9 @@
 .DESCRIPTION
     1. Builds main solution and test project in parallel.
     2. Runs the full extended test suite (including [slow]).
-    3. Runs the exe tactical suite in stability mode (10 consecutive runs of
-       Tests/tactical_test_cases.json, 90% threshold per run + no pass/fail flips).
-    4. Runs a headless AIPerplex vs AIPerplex self-play game (60s timeout).
+    3. Runs the exe tactical suite in stability mode (Tests/tactical_test_cases.json, 3 runs
+       at 1 thread and 10 at 4; 90% threshold per run + no pass/fail flips).
+    4. Plays a whole headless AIPerplex vs AIPerplex game, which must end and exit 0.
     Preceded by cheap text-only gates: clang-format, blame-ignore coverage, workflow
     job timeouts and ccache path settings (when the diff touches CI configuration),
     and the -SelfTest of any changed script that carries one -- or of the script
@@ -63,9 +63,7 @@ Set-StrictMode -Version Latest
 $RepoRoot    = Split-Path $PSScriptRoot -Parent
 $GameDir     = Join-Path $RepoRoot 'StratChessEvolved'
 $buildScript = Join-Path $RepoRoot 'build.ps1'
-$logsDir     = Join-Path $GameDir 'logs'
-$outFile     = Join-Path $GameDir 'pre_pr_selfplay_out.txt'
-$aiLogFile   = Join-Path $logsDir 'aiperplex.log'
+$SelfPlayDepth = 10
 $checkResults = [ordered]@{}
 
 # --- Script self-tests -------------------------------------------------------
@@ -114,6 +112,30 @@ function Get-TopLevelPlan {
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$TrackedPath)
     return @($TrackedPath | Where-Object {
             $_ -match '^\.claude/plans/[^/]+\.md$' -and $_ -ne '.claude/plans/TEMPLATE.md' })
+}
+
+# Pure: the given settings with both players' search depth replaced.
+function Get-SelfPlaySettings {
+    param([Parameter(Mandatory)][string]$Content, [Parameter(Mandatory)][int]$Depth)
+    $document = $Content | ConvertFrom-Json
+    foreach ($side in 'white', 'black') { $document.game.players.$side.search_limits.depth = $Depth }
+    return $document | ConvertTo-Json -Depth 20
+}
+
+# Pure: why a self-play run is not a pass, or ''.
+function Get-SelfPlayFailure {
+    param(
+        [Parameter(Mandatory)][bool]$Exited,
+        [Parameter(Mandatory)][int]$ExitCode,
+        [Parameter(Mandatory)][int]$MoveCount,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$EngineLog
+    )
+    if (-not $Exited) { return "the game was still running at the timeout, after $MoveCount moves" }
+    if ($ExitCode -ne 0) { return "the engine exited $ExitCode after $MoveCount moves" }
+    # An illegal or missing move stops the game with an error in the log and exit code 0.
+    if ($EngineLog -match '(?m)^.*\[error\].*$') { return "the engine logged an error: $($Matches[0].Trim())" }
+    if ($MoveCount -lt 2) { return "$MoveCount move(s) logged; each side must move" }
+    return ''
 }
 
 # Runs one script's -SelfTest in a child pwsh and returns its exit code. A child, not
@@ -511,6 +533,27 @@ if ($SelfTest) {
         }
     }
 
+    $selfPlayCases = @(
+        @{ Name = 'a finished game passes'; Exited = $true; ExitCode = 0; Moves = 184; ExpectPass = $true }
+        @{ Name = 'FALSIFY: a game stopped by an illegal move fails despite exit 0'; Exited = $true; ExitCode = 0; Moves = 40; ExpectPass = $false
+           Log = '[2026-12-14 12:00:00.000] [error] Player returned an illegal move - stopping the game' }
+        @{ Name = 'FALSIFY: a crash after many moves fails'; Exited = $true; ExitCode = -1073741819; Moves = 40; ExpectPass = $false }
+        @{ Name = 'FALSIFY: a hang after many moves fails'; Exited = $false; ExitCode = -1; Moves = 40; ExpectPass = $false }
+        @{ Name = 'a game without moves fails'; Exited = $true; ExitCode = 0; Moves = 0; ExpectPass = $false }
+    )
+    foreach ($case in $selfPlayCases) {
+        $reason = Get-SelfPlayFailure -Exited $case.Exited -ExitCode $case.ExitCode -MoveCount $case.Moves `
+            -EngineLog ($case.ContainsKey('Log') ? $case.Log : '[2026-12-14 12:00:00.000] [info] CHECK MATE ! White is the Winner!')
+        if ((-not $reason) -eq $case.ExpectPass) { Write-Host "  PASS  $($case.Name)" -ForegroundColor Green }
+        else { $failed++; Write-Host "  FAIL  $($case.Name): got '$reason'" -ForegroundColor Red }
+    }
+    # Against the committed file, so a settings change that breaks the rewrite fails here.
+    $lowered = Get-SelfPlaySettings -Content (Get-Content (Join-Path $GameDir 'game_settings.json') -Raw) -Depth 3
+    if ([regex]::Matches($lowered, '"depth": 3,').Count -eq 2) {
+        Write-Host '  PASS  self-play lowers both players'' depth' -ForegroundColor Green
+    }
+    else { $failed++; Write-Host '  FAIL  self-play depth rewrite' -ForegroundColor Red }
+
     # The runner, against throwaway scripts.
     Write-Host ''
     $runnerDir = Join-Path ([System.IO.Path]::GetTempPath()) "prepr-runner-selftest-$([guid]::NewGuid())"
@@ -547,7 +590,7 @@ if ($SelfTest) {
         Write-Host "$failed self-test case(s) FAILED." -ForegroundColor Red
         exit 1
     }
-    Write-Host "All $($cases.Count + $resolutions.Count + $fastFailCases.Count + $planCases.Count + $alignmentCases.Count + $runnerCases.Count + 1) self-test cases passed." -ForegroundColor Green
+    Write-Host "All $($cases.Count + $resolutions.Count + $fastFailCases.Count + $planCases.Count + $alignmentCases.Count + $runnerCases.Count + $selfPlayCases.Count + 2) self-test cases passed." -ForegroundColor Green
     exit 0
 }
 
@@ -557,7 +600,7 @@ if ($SelfTest) {
 $gameExe = & (Join-Path $PSScriptRoot 'Get-BuildArtifact.ps1') -AllowMissing
 
 # --- Scope the run to what actually changed (issue #124) ---------------------
-# Full build + extended [slow] tests + a 10-run tactical suite + self-play cannot
+# Full build + extended [slow] tests + the tactical suite + self-play cannot
 # catch anything a documentation edit or a measurement script could break, and
 # running them anyway burns minutes for a guaranteed pass. Get-ChangeTier.ps1 is
 # the single source of truth for this decision, shared with CI
@@ -787,65 +830,64 @@ if ($LASTEXITCODE -ne 0) { $extFailed = $true }
 $checkResults['Extended tests'] = if ($extFailed) { 'FAIL' } else { 'PASS' }
 
 # --- Step 3: Exe tactical suite (stability mode) ---
-# Guards the 90% pass threshold on Tests/tactical_test_cases.json. Issue #66
-# (QFORK-001 silently regressed to 7/8) went unnoticed because no automated
-# gate ran this suite. Stability mode (10 consecutive runs, no pass/fail
-# flips allowed) additionally detects nondeterministic search results — the
-# cheap intermittent-race-bug signal once Lazy SMP threads share the TT.
-# ~11 s total; trivially deterministic (hence green) on single-threaded builds.
-Write-Host "`n==> Tactical suite (StratChessEvolved.exe tactical stability 10)" -ForegroundColor Cyan
-$testsDir = Join-Path $RepoRoot 'Tests'
-Push-Location $testsDir
+# Guards the pass threshold on Tests/tactical_test_cases.json, and fails a position that
+# passes in one run and fails in another. One thread checks that the search is deterministic;
+# four check that Lazy SMP helpers sharing the TT do not lose a tactic. Only the second
+# can see a threading fault, and only the first a fault the helpers' noise would hide.
+Write-Host "`n==> Tactical suite (stability, 1 and 4 threads)" -ForegroundColor Cyan
+Push-Location (Join-Path $RepoRoot 'Tests')
 try {
     $tacticalFailed = $false
-    try   { & $gameExe tactical stability 10 }
-    catch { $tacticalFailed = $true; Write-Host "Tactical suite threw: $_" -ForegroundColor DarkGray }
-    if ($LASTEXITCODE -ne 0) { $tacticalFailed = $true }
+    foreach ($tacticalRun in @(@{ Runs = 3; Threads = 1 }, @{ Runs = 10; Threads = 4 })) {
+        try   { & $gameExe tactical stability $tacticalRun.Runs tactical_test_cases.json $tacticalRun.Threads }
+        catch { $tacticalFailed = $true; Write-Host "Tactical suite threw: $_" -ForegroundColor DarkGray }
+        if ($LASTEXITCODE -ne 0) { $tacticalFailed = $true }
+    }
     $checkResults['Tactical suite'] = if ($tacticalFailed) { 'FAIL' } else { 'PASS' }
 } finally {
     Pop-Location
 }
 
 # --- Step 4: Self-play ---
-Write-Host "`n==> Self-play (AIPerplex vs AIPerplex, 60s timeout)" -ForegroundColor Cyan
-
-# Ensure logs/ exists — spdlog silently fails without it
-if (-not (Test-Path $logsDir)) {
-    New-Item -ItemType Directory -Path $logsDir | Out-Null
-    Write-Host "  Created missing logs/ directory." -ForegroundColor DarkGray
-}
-
-Push-Location $GameDir
+# The committed game_settings.json with only the depth lowered, played in a directory of its
+# own. At depth 10 a whole game takes seconds, so the game has to end by itself and exit 0:
+# a run that is still going at the timeout has hung.
+Write-Host "`n==> Self-play (AIPerplex vs AIPerplex, depth $SelfPlayDepth, whole game)" -ForegroundColor Cyan
+$selfPlayDir = Join-Path ([System.IO.Path]::GetTempPath()) "prepr-selfplay-$([guid]::NewGuid())"
+$selfPlayFailure = ''
 try {
-    if (Test-Path $outFile) { Remove-Item $outFile }
-    # Truncate aiperplex.log before run so we only count moves from this game
-    if (Test-Path $aiLogFile) { Clear-Content $aiLogFile }
-    $proc   = Start-Process $gameExe -ArgumentList 'game' -PassThru -NoNewWindow -RedirectStandardOutput $outFile
+    # logs/ must exist: spdlog fails silently without it.
+    New-Item -ItemType Directory -Path (Join-Path $selfPlayDir 'logs') -Force | Out-Null
+    $settings = Get-SelfPlaySettings -Content (Get-Content (Join-Path $GameDir 'game_settings.json') -Raw) -Depth $SelfPlayDepth
+    Set-Content -LiteralPath (Join-Path $selfPlayDir 'game_settings.json') -Value $settings
+    $proc = Start-Process $gameExe -ArgumentList 'game' -PassThru -NoNewWindow -WorkingDirectory $selfPlayDir `
+        -RedirectStandardOutput (Join-Path $selfPlayDir 'out.txt')
+    # Cached now: without a handle held, ExitCode reads as null after the process ends.
+    $null = $proc.Handle
     $exited = $proc.WaitForExit(60000)
-    if (-not $exited) { $proc.Kill() }
+    if (-not $exited) { $proc.Kill(); $proc.WaitForExit() }
 
-    # GetMove complete: is written to logs/aiperplex.log by s_logger (file sink).
-    # RedirectStandardOutput does not capture spdlog's stdout_color_sink on Windows
-    # (spdlog uses WriteConsoleW which bypasses the C-runtime stdout redirect).
+    # Moves are counted in the file sink: spdlog's console sink bypasses redirection on Windows.
+    $aiLogFile = Join-Path $selfPlayDir 'logs\aiperplex.log'
     $logOutput = (Test-Path $aiLogFile) ? [string](Get-Content $aiLogFile -Raw) : ''
     $moveCount = ([regex]::Matches($logOutput, 'GetMove complete:')).Count
-
-    # Require at least 2 completed moves (one per side) — confirms the search engine
-    # is functioning. With movetime 15000 ms per move, a 60s timeout window yields
-    # ~3-4 moves; the game will not complete naturally in that window, so we do not
-    # require game-termination (checkmate/stalemate/draw).
-    if ($moveCount -ge 2) {
-        Write-Host "PASS: $moveCount move(s) logged; engine is functional." -ForegroundColor Green
-        $checkResults['Self-play'] = 'PASS'
-    } else {
-        Write-Host "FAIL: $moveCount move(s) logged. Expected at least 2." -ForegroundColor Red
-        Write-Host "Log tail (aiperplex.log):" -ForegroundColor Yellow
+    $multisink = Join-Path $selfPlayDir 'logs\multisink.txt'
+    $engineLog = (Test-Path $multisink) ? [string](Get-Content $multisink -Raw) : ''
+    $selfPlayFailure = Get-SelfPlayFailure -Exited $exited -ExitCode $proc.ExitCode -MoveCount $moveCount -EngineLog $engineLog
+    if ($selfPlayFailure) {
+        Write-Host 'Log tail (aiperplex.log):' -ForegroundColor Yellow
         $logOutput -split "`n" | Select-Object -Last 10 | ForEach-Object { Write-Host "  $_" }
-        $checkResults['Self-play'] = 'FAIL'
     }
-} finally {
-    Pop-Location
-    if (Test-Path $outFile) { Remove-Item $outFile -ErrorAction SilentlyContinue }
+}
+catch { $selfPlayFailure = "threw: $_" }
+if ($selfPlayFailure) {
+    Write-Host "FAIL: $selfPlayFailure" -ForegroundColor Red
+    Write-Host "Logs kept in $selfPlayDir" -ForegroundColor Yellow
+    $checkResults['Self-play'] = 'FAIL'
+} else {
+    Write-Host "PASS: the game ended by itself after $moveCount moves." -ForegroundColor Green
+    Remove-Item -LiteralPath $selfPlayDir -Recurse -Force -ErrorAction SilentlyContinue
+    $checkResults['Self-play'] = 'PASS'
 }
 
 # --- Summary table ---

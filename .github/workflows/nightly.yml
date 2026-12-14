@@ -171,7 +171,7 @@ jobs:
       - name: Run every test including [slow]
         run: ./build/StratChessTests
 
-  # Ten times the local run's repetitions. Stability mode re-runs the suite and
+  # Many more repetitions than the local run. Stability mode re-runs the suite and
   # fails on any position whose pass/fail flips, which is the cheap detector for
   # nondeterminism in a search that shares a TT across threads.
   #
@@ -206,11 +206,12 @@ jobs:
         run: cmake --build build --target StratChessEvolved --parallel
 
       # spdlog fails silently when its log directory is missing.
-      - name: Tactical stability x100
+      - name: Tactical stability x100, 1 and 4 threads
         working-directory: Tests
         run: |
           mkdir -p logs
-          ../build/StratChessEvolved tactical stability 100
+          ../build/StratChessEvolved tactical stability 100 tactical_test_cases.json 1
+          ../build/StratChessEvolved tactical stability 100 tactical_test_cases.json 4
 
   # Whole-tree format and fast Gate checks, reaching what the PR job's
   # one-unit-per-header cover does not.

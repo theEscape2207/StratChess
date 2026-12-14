@@ -107,6 +107,8 @@ function Get-TierForPath {
     # Asserts that an exe runs standalone; a bug in it passes a binary that needs a runtime
     # install, or one that writes beside itself.
     if ($p -like '*Scripts/Test-StandaloneExe.ps1')         { return 'Build' }
+    # Runs the test tiers locally and in CI; a bug in it reports tests that never ran as passed.
+    if ($p -like '*Scripts/Invoke-ShardedTests.ps1')        { return 'Build' }
     # A guard on every script change; a bug in it would wave scripts through unchecked.
     if ($p -like '*Scripts/Test-ScriptTraps.ps1')           { return 'Build' }
     # Decides what those guards check; a bug in it scopes them to nothing.
@@ -221,6 +223,7 @@ if ($SelfTest) {
         @{ Name = 'alignment check -> Build';   Files = @('Scripts/Test-CodeAlignment.ps1');   Expect = 'Build' }
         @{ Name = 'reproducibility check -> Build'; Files = @('Scripts/Test-ReleaseReproducibility.ps1'); Expect = 'Build' }
         @{ Name = 'standalone-exe check -> Build'; Files = @('Scripts/Test-StandaloneExe.ps1'); Expect = 'Build' }
+        @{ Name = 'sharded test runner -> Build'; Files = @('Scripts/Invoke-ShardedTests.ps1'); Expect = 'Build' }
     # The PR driver gates validation, so it must never take the Tooling shortcut.
     @{ Name = 'New-PullRequest -> Build NOT Tooling'; Files = @('Scripts/New-PullRequest.ps1'); Expect = 'Build' }
         @{ Name = 'classifier -> Build';        Files = @('Scripts/Get-ChangeTier.ps1');       Expect = 'Build' }
