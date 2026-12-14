@@ -67,6 +67,7 @@ namespace {
 		int iir_min_depth;
 		int continuation_history_plies;
 		int contempt;
+		int tempo_bonus;
 		int stability_time_floor;
 		bool aspiration_enabled;
 		bool lmr_enabled;
@@ -155,6 +156,7 @@ namespace {
 	SAME_MEMBER(staged_generation_enabled)
 	SAME_MEMBER(continuation_history_plies)
 	SAME_MEMBER(contempt)
+	SAME_MEMBER(tempo_bonus)
 	SAME_MEMBER(stability_time_floor)
 #undef SAME_MEMBER
 	static_assert(sizeof(SearchTuning) == sizeof(BaselineTuning));
@@ -231,6 +233,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.staged_generation_enabled);
 	CHECK(tuning.continuation_history_plies == 2);
 	CHECK(tuning.contempt == 0);
+	CHECK(tuning.tempo_bonus == 0);
 
 	CHECK_FALSE(SearchTuningSchema::Validate(tuning).has_value());
 }
@@ -859,6 +862,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    // No negative half: SearchTuningSchema's read_uci() accepts unsigned decimal digits only,
 	    // so an advertised negative minimum would be a value the engine then refuses to apply.
 	    "option name Contempt type spin default 0 min 0 max 100",
+	    "option name TempoBonus type spin default 0 min 0 max 100",
 	    "option name StabilityTimeFloor type spin default 50 min 10 max 100",
 	};
 	CHECK(SearchTuningSchema::UciOptionLines() == expected);

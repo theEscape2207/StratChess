@@ -24,6 +24,19 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: Side-to-move (tempo) term in the evaluation, off by default (#1025)
+
+### Added
+
+- `TempoBonus` (UCI and `search_tuning`, default 0, 0..100): centipawns the evaluation gives the side to move at full
+  phase, tapering to 0 in a bare-pawn ending. It is tapered because the static evaluation undersells the mover in the
+  opening and middlegame but not measurably in the endgame. Correction history already learns most of this offset, so
+  the gain is uncertain: a strength-lab run at 20 decides whether the value becomes permanent or the term is deleted.
+
+### Changed
+
+- The UCI `eval` command scores with the configured `TempoBonus` and prints a `tempo` row.
+
 ## 2026-12-14: UCI scripts decode engine output the same on every Python (#1118)
 
 ### Fixed

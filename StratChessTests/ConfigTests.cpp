@@ -179,7 +179,8 @@ TEST_CASE("Config: every search_tuning key reaches SearchTuning", "[config]")
                 "quiet_see_pruning_margin": 50,
                 "iir_enabled": false,
                 "iir_min_depth": 6,
-                "contempt": 25
+                "contempt": 25,
+                "tempo_bonus": 15
             } },
             "black": { "type": 1, "search_limits": {} }
         } }
@@ -219,6 +220,7 @@ TEST_CASE("Config: every search_tuning key reaches SearchTuning", "[config]")
 	CHECK_FALSE(tuning->iir_enabled);
 	CHECK(tuning->iir_min_depth == 6);
 	CHECK(tuning->contempt == 25);
+	CHECK(tuning->tempo_bonus == 15);
 
 	// An absent block stays absent; the defaults then come from SearchTuning itself.
 	CHECK_FALSE(reader.GetPlayerFromConfig(false).search_tuning.has_value());

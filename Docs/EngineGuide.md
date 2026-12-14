@@ -143,6 +143,9 @@ to locate the responsible modules.
 iteration after the first opens around the last accepted score. A score outside it widens the failing side,
 doubling the delta per retry; after `aspiration_max_retries` (default 4) the full window opens.
 
+`TempoBonus` (spin, default 0, 0..100) is what the evaluation gives the side to move, in centipawns at full
+material, shrinking to 0 as pieces leave the board. `eval` shows it in the `tempo` row. 0 is off.
+
 `LmrCapSlack` (spin, default 1, 0..1) raises the LMR cap from `depth - 2` to `depth - 1`, so a
 late quiet whose reduction sits at the cap is searched in quiescence; 0 restores the `depth - 2` cap.
 

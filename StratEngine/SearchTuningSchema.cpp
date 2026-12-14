@@ -1,5 +1,6 @@
 #include "Common.h"
 #include "SearchTuningSchema.h"
+#include "Eval.h"
 #include "SearchTelemetry.h"
 #include <charconv>
 #include <climits>

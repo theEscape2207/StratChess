@@ -203,6 +203,10 @@ TUNING_FIELD(int,     continuation_history_plies, 2, 0, 2, true, nullptr, true)
 // silence over UCI. Widening it means teaching that shared parser to read a sign, its own change.
 TUNING_FIELD(int,     contempt, 0, 0, 100, true, "Contempt", true)
 
+// Centipawns the evaluation gives the side to move at full phase, tapering to 0 at phase 0 (see
+// Evaluator::TempoBonus()). 0 is off and node-identical to an evaluation without the term.
+TUNING_FIELD(int,     tempo_bonus, 0, 0, Evaluator::MAX_TEMPO_BONUS, true, "TempoBonus", true)
+
 // Floor, in percent, of the clock soft limit once the root move has held long enough (schedule:
 // Engine::soft_limit_percent). 50 is lab-measured against 100, which is off and search-identical
 // to no scaling; 70 is untested, so this is not known to be the best floor. Below 10

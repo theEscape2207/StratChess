@@ -1092,6 +1092,7 @@ class AIPerlexTestFixture {
 	int evaluate(const Board& board) const { return ai->evaluator_.Evaluate(board); }
 
 	static bool verbose_logging(const AIPerplex& ai) { return ai.verbose_logging_; }
+	static int search_eval(const AIPerplex& ai, const Board& board) { return ai.evaluator_.Evaluate(board); }
 	static const SearchTuning& tuning(const AIPerplex& ai) { return ai.tuning_; }
 	static unsigned configured_threads(const AIPerplex& ai) { return ai.threads_; }
 	static TranspositionTable& tt(AIPerplex& ai) { return *ai.tt_; }

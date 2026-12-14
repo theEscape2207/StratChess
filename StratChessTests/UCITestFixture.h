@@ -179,6 +179,8 @@ class UciHandlerTestFixture {
 		REQUIRE_FALSE(set_tuning(tuning).has_value());
 	}
 
+	// The score the search's own evaluator gives a position.
+	int search_eval(const Board& board) const { return AIPerlexTestFixture::search_eval(*handler.ai_, board); }
 	const SearchTuning& ai_tuning() const { return handler.ai_->Tuning(); }
 	std::optional<SearchTuningSchema::TuningError> set_tuning(const SearchTuning& tuning) const
 	{

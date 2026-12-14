@@ -244,6 +244,30 @@ TEST_CASE("cmd_eval: printed breakdown nets are white-minus-black and sum to the
 	REQUIRE(net_sum == expected_white_pov);
 }
 
+TEST_CASE("cmd_eval: TempoBonus reaches the printed score and the search's evaluator alike", "[uci][tuning]")
+{
+	// The lab measures the term through this option alone, so a value that stopped at the tuning struct
+	// would silently measure the default.
+	UciHandlerTestFixture fix;
+	const std::string applied = fix.capture([&] { fix.setoption("setoption name TempoBonus value 20"); });
+	REQUIRE(applied == "info string TempoBonus 20\n");
+
+	// The start position is symmetric, so the whole score is the term. Black to move puts it in Black's column.
+	fix.position("position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1");
+	const std::string out = fix.capture([&] { fix.eval(); });
+	CHECK(extract_cp_score(out, "static eval:") == 20);
+	const EvalTermRow tempo = extract_term_row(out, "tempo");
+	CHECK(tempo.white == 0);
+	CHECK(tempo.black == 20);
+
+	CHECK(fix.search_eval(fix.board()) == 20);
+
+	// Game mode configures the search through its constructor instead.
+	AIPerplexConfig config = UciHandlerTestFixture::small_hash_config();
+	config.tuning.tempo_bonus = 20;
+	CHECK(UciHandlerTestFixture(config).search_eval(fix.board()) == 20);
+}
+
 TEST_CASE("cmd_eval: breakdown reports the game phase the evaluator computed", "[uci]")
 {
 	// Phase is printed because it is not derivable from the rows, yet it sets

@@ -1250,7 +1250,8 @@ int AIPerplex::draw_score_for(eColor side_to_move) const noexcept
 }
 
 // A served eval must equal what Evaluate() would return, and everything Evaluate() reads is in the
-// Zobrist key except the dead-draw score: contempt, set per Search() from the root colour. Search()
+// Zobrist key except two things. The tempo bonus changes only in SetTuning(), which clears the table.
+// The dead-draw score is contempt, set per Search() from the root colour. Search()
 // and SetTuning() already clear the table when that changes, but the eval's exactness should not
 // rest on those clears, so a dead-draw eval is never stored. Every one equals draw_score(td); a real
 // eval that happens to equal it only loses a hit.

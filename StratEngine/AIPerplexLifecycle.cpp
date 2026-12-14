@@ -15,6 +15,7 @@ AIPerplex::AIPerplex(AIPerplexConfig config)
 {
 	if (const auto error = SearchTuningSchema::Validate(tuning_))
 		throw std::invalid_argument("SearchTuning." + error->field + ": " + error->message);
+	evaluator_ = Evaluator(tuning_.tempo_bonus);
 	tt_ = std::make_unique<TranspositionTable>(std::clamp(config.hash_mb, MIN_HASH_MB, MAX_HASH_MB));
 	init_logger();
 }
@@ -130,6 +131,8 @@ std::optional<SearchTuningSchema::TuningError> AIPerplex::SetTuning(const Search
 		return error;
 	if (tuning != tuning_) {
 		tuning_ = tuning;
+		// Drops the drawn scores too, which Search() publishes again before anything evaluates.
+		evaluator_ = Evaluator(tuning_.tempo_bonus);
 		(void)tt_->clear();
 		// Correction history learns search bounds the old pruning produced, the same reason the TT goes.
 		td_.correction_history->clear();
@@ -154,9 +157,10 @@ std::optional<SearchTuningSchema::TuningError> AIPerplex::SetTuning(const Search
 //                   while constructing this service, then starts its first
 //                   game. Resetting tuning_ here would silently discard those
 //                   configured overrides.
-//   - the evaluator: its one member is the drawn score pair, which Search()
-//                    rewrites before every search, so nothing accumulates
-//                    across games (see the sharing contract in Eval.h).
+//   - the evaluator: it holds the tempo bonus, which is configuration, and the
+//                    drawn score pair, which Search() rewrites before every
+//                    search, so nothing accumulates across games (see the
+//                    sharing contract in Eval.h).
 //   - each thread's pawn_cache: every entry is a pure function of its key, so
 //                    nothing in it can be stale across games (PawnCache.h).
 void AIPerplex::StartNewGame()

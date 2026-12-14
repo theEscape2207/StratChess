@@ -323,7 +323,8 @@ void UciHandler::cmd_eval()
 	int score = 0;
 
 	{
-		const EvalBreakdown terms = eval_.Breakdown(board_);
+		// The search's tempo bonus but not its contempt, which depends on a search's root colour.
+		const EvalBreakdown terms = Evaluator(ai_->Tuning().tempo_bonus).Breakdown(board_);
 		const std::string rule = std::string(static_cast<size_t>(EVAL_TERM_COL), '-') + "+" +
 		                         std::string(static_cast<size_t>(EVAL_VALUE_COL) + 1, '-') + "+" +
 		                         std::string(static_cast<size_t>(EVAL_VALUE_COL) + 1, '-') + "+" +

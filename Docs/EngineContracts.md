@@ -125,8 +125,11 @@ repeats the aborted-frame tripwire; change both together.
 - **`dead_draw_score_` has one writer, before any helper thread exists.** `Evaluator::SetDrawScores()`
   is private with `AIPerplex` its only friend, and the call sits above the helper-spawn block in
   `Search()`; below it, it is a data race the `[contempt][smp]` test exposes under tsan. Every other
-  `Evaluator` — the UCI `eval` command's, the batch scorer's, every test's — is unconfigured and
+  `Evaluator` — the UCI `eval` command's, the batch scorer's, every test's — has no draw scores set and
   answers `GameValues::Draw`. Guarding each `Evaluate()` call instead costs ~1% nps.
+- **The tempo bonus is fixed when an `Evaluator` is constructed.** `AIPerplex` replaces its evaluator in its
+  constructor and in the idle-only `SetTuning()`, which also clears the TT, whose raw evaluations include the
+  bonus. The UCI `eval` command scores with the configured bonus; the batch scorer always uses 0.
 - **At `contempt > 0` a static evaluation depends on `root_color_`, not on the position alone.** Its
   consumers — reverse futility, frontier futility and the quiescence stand-pat — shift by at most
   `contempt`. The TT entry caches a static eval, and serves it to pvs()'s `node_eval` and the

@@ -2,6 +2,7 @@
 
 #include "PieceHelper.h"
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <iterator>
 #include <span>
@@ -176,6 +177,7 @@ enum class EvalTerm : std::uint8_t {
 	KingStorm,   // eval_king_pawn_cover, storm
 	KingFiles,   // eval_king_pawn_cover, file openness
 	KingAttack,  // eval_king_attack
+	Tempo,       // Evaluator::TempoBonus, in the side to move's column only
 	COUNT,
 };
 
@@ -195,7 +197,7 @@ inline constexpr EvalTermEntry EVAL_TERMS[] = {
     {EvalTerm::Castling, "castling"},     {EvalTerm::Mobility, "mobility"},
     {EvalTerm::Outposts, "outposts"},     {EvalTerm::KingShelter, "shelter"},
     {EvalTerm::KingStorm, "storm"},       {EvalTerm::KingFiles, "kingfiles"},
-    {EvalTerm::KingAttack, "kingattack"},
+    {EvalTerm::KingAttack, "kingattack"}, {EvalTerm::Tempo, "tempo"},
 };
 
 static_assert(std::size(EVAL_TERMS) == NUM_EVAL_TERMS, "every EvalTerm needs a catalogue entry");
@@ -296,9 +298,10 @@ struct PawnStructure {
 class PawnCache;
 
 // Lazy SMP sharing contract: Evaluator holds no state that a search mutates.
-// Its one data member, dead_draw_score_, is written only by SetDrawScores()
-// before any helper thread exists and is read-only for the whole search, in
-// exactly the way AIPerplex::tuning_ already is. Everything else Evaluate()
+// Its data members are read-only for the whole search, in exactly the way
+// AIPerplex::tuning_ already is: dead_draw_score_ is written only by SetDrawScores()
+// before any helper thread exists, and tempo_bonus_ only by construction, so
+// AIPerplex changes it by replacing its evaluator in the idle-only SetTuning(). Everything else Evaluate()
 // reads is its `const Board&` argument plus the read-only global tables in
 // defines.h (g_Eval_Bitboards, g_bbFileMask, g_bbFileUpMask, g_bbFileDownMask
 // — all `constexpr`/compile-time-initialized, no lazy/runtime init), and
@@ -307,7 +310,7 @@ class PawnCache;
 // Evaluate() calls — no per-thread clone is needed. Calling SetDrawScores()
 // while a search is running would NOT be safe, so it is private to AIPerplex,
 // which calls it once in Search(), beside root_color_, before it snapshots the
-// thread count. That is the whole of the write side; there is no other.
+// thread count. That is the whole of the write side during a search's setup.
 // EvalContext does not change any of this: it is always a per-call stack local,
 // never a member. The cached Evaluate(board, cache) keeps this true: the one mutable table is
 // the caller's, one per search thread (ThreadData::pawn_cache), never Evaluator's.
@@ -330,6 +333,10 @@ class Evaluator {
 	{
 		return (PieceHelper::Color(piece) == eColor::BLACK) ? (square ^ 56) : square;
 	}
+
+  public:
+	// Upper end of SearchTuning::tempo_bonus, which MAX_TERMS_PER_COLOUR relies on.
+	static constexpr int MAX_TEMPO_BONUS = 100;
 
   private:
 	// Bonuses and penalties for eval
@@ -694,9 +701,9 @@ class Evaluator {
 	    + 45 * std::max(CONNECTED_ROOKS_BONUS_MG, CONNECTED_ROOKS_BONUS_EG) // every pair of them connected
 	    + std::max(BISHOP_PAIR_BONUS_MG, BISHOP_PAIR_BONUS_EG) +
 	    15 * std::max(std::ranges::max(OUTPOST_KNIGHT), std::ranges::max(OUTPOST_BISHOP)) // eval_outposts
-	    + std::max(CASTLING_DONE_BONUS, CASTLING_LOST_PENALTY) + MAX_MOP_UP + KING_SAFETY_MAX_PENALTY;
+	    + std::max(CASTLING_DONE_BONUS, CASTLING_LOST_PENALTY) + MAX_MOP_UP + KING_SAFETY_MAX_PENALTY + MAX_TEMPO_BONUS;
 	// MAX_TERMS_PER_COLOUR lists the catalogue's terms by hand: a new EvalTerm needs a bound added to it.
-	static_assert(NUM_EVAL_TERMS == 13, "extend MAX_TERMS_PER_COLOUR for the new term");
+	static_assert(NUM_EVAL_TERMS == 14, "extend MAX_TERMS_PER_COLOUR for the new term");
 	static_assert(MAX_MATERIAL_NO_KING + 2 * MAX_TERMS_PER_COLOUR < GameValues::Mate_Threshold,
 	              "A static score could reach the mate band -- the TT and the pruning guards would read it as a mate");
 
@@ -904,6 +911,12 @@ class Evaluator {
 	}
 
   public:
+	// `tempo_bonus` is SearchTuning::tempo_bonus; 0 scores without the term.
+	explicit Evaluator(int tempo_bonus = 0) noexcept : tempo_bonus_(tempo_bonus)
+	{
+		assert(tempo_bonus >= 0 && tempo_bonus <= MAX_TEMPO_BONUS);
+	}
+
 	int Evaluate(const Board& board) const noexcept;
 	// Identical result for every position and any prior cache content; the pawn terms are
 	// served from `cache` where it holds them. The search's overload.
@@ -959,7 +972,12 @@ class Evaluator {
 #endif
 
   private:
-	// The evaluator's only data member. Read on the endgame_scale == 0 branch of
+	// What being on move is worth at this phase, before the endgame scale. Tapered
+	// because the move is worth little in an endgame, and in a zugzwang less than nothing.
+	constexpr int TempoBonus(int phase) const noexcept { return BlendPhase({.mg = tempo_bonus_, .eg = 0}, phase); }
+
+	int tempo_bonus_;
+	// Read on the endgame_scale == 0 branch of
 	// Evaluate(), written only by SetDrawScores() — see the sharing contract above
 	// for why that is still safe to share across Lazy SMP threads.
 	int dead_draw_score_[NUM_COLORS] = {GameValues::Draw, GameValues::Draw};

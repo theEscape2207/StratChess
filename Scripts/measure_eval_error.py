@@ -90,7 +90,7 @@ CLAMP_CP = aeq.CLAMP_CP
 
 # The breakdown rows in the order cmd_eval prints them. `endgame` is last and is net-only.
 TERMS = ("material", "pawns", "rooks", "pst", "mopup", "bishops", "castling", "mobility",
-         "outposts", "shelter", "storm", "kingfiles", "kingattack", "endgame")
+         "outposts", "shelter", "storm", "kingfiles", "kingattack", "tempo", "endgame")
 
 _ROW_RE = re.compile(r"^(\w+)\s*\|\s*(-?\d+|-)\s*\|\s*(-?\d+|-)\s*\|\s*(-?\d+)\s*$")
 _SUM_RE = re.compile(r"^sum \(white pov\)\s*(-?\d+)$")
@@ -628,7 +628,7 @@ def write_rows(rows, path: Path) -> None:
 # Self-test
 # --------------------------------------------------------------------------------------
 
-# Real `eval` output, captured from a clang-cl Release build. Held as a fixture so the
+# Real `eval` output from a clang-cl Release build, with a 20 cp tempo row worked in by hand. Held as a fixture so the
 # parser has a regression test with no engine present -- nightly runs --self-test on a
 # runner that has no Stockfish and no lab corpus. It does NOT protect against a format
 # drift in the engine; parse_breakdown's three-way total check does that, on the first row
@@ -648,13 +648,14 @@ shelter    |     29 |     29 |      0
 storm      |     -2 |     -2 |      0
 kingfiles  |      0 |      0 |      0
 kingattack |      0 |     -4 |      4
+tempo      |      0 |     20 |    -20
 endgame    |      - |      - |      0
 -----------+--------+--------+-------
-sum (white pov)                    16
+sum (white pov)                    -4
 phase: 24/24
 endgame scale: 16/16
-static eval: -16 cp (Black to move; positive favours the side to move)
-white pov: 16 cp"""
+static eval: 4 cp (Black to move; positive favours the side to move)
+white pov: -4 cp"""
 
 
 def self_test(out=sys.stdout) -> bool:
@@ -668,18 +669,18 @@ def self_test(out=sys.stdout) -> bool:
         out.write(f"{'PASS' if passed else 'FAIL'}: {name}{suffix}\n")
 
     total, nets, phase, scale = parse_breakdown(_EVAL_FIXTURE)
-    check("fixture parses to the white-pov total", total == 16, f"got {total}")
+    check("fixture parses to the white-pov total", total == -4, f"got {total}")
     check("every term row is read", set(nets) == set(TERMS),
           f"missing {sorted(set(TERMS) - set(nets))}")
     check("net-only rows parse", nets["endgame"] == 0)
     check("phase and endgame scale are read", (phase, scale) == (24, 16), f"got {phase}/{scale}")
 
-    # The tripwire this module exists to avoid: `static eval:` is -16 for a black-to-move
-    # position whose white-pov value is +16. Reading the wrong line inverts the row.
+    # The tripwire this module exists to avoid: `static eval:` is 4 for a black-to-move
+    # position whose white-pov value is -4. Reading the wrong line inverts the row.
     check("the fixture's static eval really does differ in sign from white pov",
-          "static eval: -16 cp" in _EVAL_FIXTURE and total == 16)
+          "static eval: 4 cp" in _EVAL_FIXTURE and total == -4)
 
-    bad = _EVAL_FIXTURE.replace("sum (white pov)                    16",
+    bad = _EVAL_FIXTURE.replace("sum (white pov)                    -4",
                                 "sum (white pov)                    99")
     try:
         parse_breakdown(bad)

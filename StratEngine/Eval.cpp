@@ -1218,8 +1218,8 @@ int Evaluator::EvaluateImpl(const Board& board, PawnCache* cache) const noexcept
 	if (ctx.endgame_scale == 0)
 		return dead_draw_score_[board.GetCurrentColor()];
 
-	// The position's score, in White's point of view: the one value that is a
-	// property of the position rather than of whose turn it is.
+	// The position's score, in White's point of view. Tempo is the one term that depends on whose
+	// turn it is. It is added before the scale, so a drawish ending shrinks it with everything else.
 	//
 	// The scale acts on the whole score, material included — in a class scored
 	// 0 the bishop is not worth 300 cp less, the position is drawn — so the
@@ -1227,10 +1227,13 @@ int Evaluator::EvaluateImpl(const Board& board, PawnCache* cache) const noexcept
 	// early-out above answers for it instead. Mate scores never reach
 	// here: this function only ever produces a static centipawn score, and
 	// search constructs mate values around it.
-	const int white_pov = ApplyEndgameScale(RawWhitePov(ctx, cache), ctx.endgame_scale);
+	const bool white_to_move = (board.GetCurrentColor() == WHITE);
+	const int tempo = TempoBonus(ctx.phase);
+	const int raw = RawWhitePov(ctx, cache) + (white_to_move ? tempo : -tempo);
+	const int white_pov = ApplyEndgameScale(raw, ctx.endgame_scale);
 
-	// Side-to-move sign, applied in exactly one place.
-	return (board.GetCurrentColor() == WHITE) ? white_pov : -white_pov;
+	// Side-to-move sign of the whole score, applied in exactly one place.
+	return white_to_move ? white_pov : -white_pov;
 }
 
 //
@@ -1254,7 +1257,9 @@ EvalBreakdown Evaluator::Breakdown(const Board& board) const noexcept
 	// The adjustment is derived through the same helper Evaluate() applies, from
 	// the scale BuildContext already decided — so the reported figure cannot be
 	// a second opinion about either.
-	const int raw = RawWhitePov(ctx);
+	const bool white_to_move = (board.GetCurrentColor() == WHITE);
+	const int tempo = TempoBonus(ctx.phase);
+	const int raw = RawWhitePov(ctx) + (white_to_move ? tempo : -tempo);
 	const int adjustment = ApplyEndgameScale(raw, ctx.endgame_scale) - raw;
 
 	const KingPawnCover coverWhite = eval_king_pawn_cover(ctx, WHITE);
@@ -1281,6 +1286,7 @@ EvalBreakdown Evaluator::Breakdown(const Board& board) const noexcept
 	out.set(EvalTerm::KingStorm,   BlendPhase(coverWhite.storm, ctx.phase), BlendPhase(coverBlack.storm, ctx.phase));
 	out.set(EvalTerm::KingFiles,   BlendPhase(coverWhite.files, ctx.phase), BlendPhase(coverBlack.files, ctx.phase));
 	out.set(EvalTerm::KingAttack,  BlendPhase(eval_king_attack(ctx, WHITE), ctx.phase), BlendPhase(eval_king_attack(ctx, BLACK), ctx.phase));
+	out.set(EvalTerm::Tempo,       white_to_move ? tempo : 0, white_to_move ? 0 : tempo);
 	// clang-format on
 	out.phase = ctx.phase;
 	out.endgame_scale = ctx.endgame_scale;

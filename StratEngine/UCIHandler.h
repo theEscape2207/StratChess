@@ -6,7 +6,6 @@
 #include <spdlog/fwd.h>
 #include "GameState.h"
 #include "Board.h"
-#include "Eval.h"
 #include "SearchLimits.h"
 #include "StrengthLimit.h"
 #include "UciWriter.h"
@@ -93,7 +92,6 @@ class UciHandler {
 	// search the start position without sending 'position'. ucinewgame does not reset it.
 	bool position_valid_ = true;
 	std::unique_ptr<AIPerplex> ai_;     // never null
-	Evaluator eval_;                    // never configured, so it reports untinted scores; see Eval.h
 	std::shared_ptr<UciWriter> writer_; // never null
 
 	// UCI_LimitStrength / UCI_Elo and the MultiPV the user set; all kept across ucinewgame. While
