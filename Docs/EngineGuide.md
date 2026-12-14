@@ -151,7 +151,7 @@ node, before the history shift and under the cap. Cut nodes alternate: a null-wi
 opposite of its parent, while the root, PV frames and null-move and singular-verification children are
 not cut. 0 adds no ply.
 
-`HistoryPruningMaxDepth` (spin, default 2, 0..3) and `HistoryPruningThreshold` (spin, default 0,
+`HistoryPruningMaxDepth` (spin, default 2, 0..64) and `HistoryPruningThreshold` (spin, default 0,
 0..49152) gate history pruning. At a non-PV frame of depth 1..max with two non-pawn pieces and a window
 outside the mate range, a quiet from the second legal move whose ordering score (butterfly plus
 continuation history, the score LMR reads) is below minus the threshold is skipped, unless it checks,

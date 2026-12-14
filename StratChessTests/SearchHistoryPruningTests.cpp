@@ -110,6 +110,10 @@ TEST_CASE("History pruning: the depth band is 1 to the inclusive maximum", "[sea
 	fix.set_history_pruning(3);
 	CHECK(eligible(fix, /*depth=*/3));
 	CHECK_FALSE(eligible(fix, /*depth=*/4));
+
+	fix.set_history_pruning(64);
+	CHECK(eligible(fix, /*depth=*/64));
+	CHECK_FALSE(eligible(fix, /*depth=*/65));
 }
 
 TEST_CASE("History pruning: each node-level guard makes a node ineligible", "[search][histprune]")

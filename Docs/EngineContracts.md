@@ -195,6 +195,8 @@ repeats the aborted-frame tripwire; change both together.
   says. History pruning (`HistoryPruningMaxDepth`, default 2) claims alpha and stores the same way
   with no depth-monotonic argument: history is not a function of the position, so a later visit, another
   move order, another thread or quiescence reuses the bound where the move would no longer be skipped.
+  Only the lab justifies the claim, and only for the default band. A deeper band stores deeper UPPER
+  entries, which answer more probes and can turn ProbCut away at more depths.
   See the comment at the floor in `pvs()`.
 - **`pvs()` orders its move list lazily.** `MoveSorter::ScoreMovesBestFirst` orders only
   `scored_idx[0]`; the loop calls `OrderRemaining(…, 1, n)` at the top of its body when `si == 1`,

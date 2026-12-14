@@ -567,11 +567,10 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("QuietSeePruningMargin", "1001") == Code::OutOfRange);
 
 	expected = SearchTuning{};
-	REQUIRE_FALSE(parse_uci("HistoryPruningMaxDepth", "2", tuning));
-	expected.history_pruning_max_depth = 2;
+	REQUIRE_FALSE(parse_uci("HistoryPruningMaxDepth", "64", tuning));
+	expected.history_pruning_max_depth = 64;
 	CHECK(tuning == expected);
-	// The band stops at 3: a deeper arm needs its own design, not a wider domain.
-	CHECK(uci_rejection("HistoryPruningMaxDepth", "4") == Code::OutOfRange);
+	CHECK(uci_rejection("HistoryPruningMaxDepth", "65") == Code::OutOfRange);
 
 	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("HistoryPruningThreshold", "49152", tuning));
@@ -852,7 +851,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name CaptureSeePruning type check default true",
 	    "option name CaptureSeePruningMaxDepth type spin default 4 min 1 max 256",
 	    "option name CaptureSeePruningMargin type spin default 100 min 0 max 1000",
-	    "option name HistoryPruningMaxDepth type spin default 2 min 0 max 3",
+	    "option name HistoryPruningMaxDepth type spin default 2 min 0 max 64",
 	    "option name HistoryPruningThreshold type spin default 0 min 0 max 49152",
 	    "option name InternalIterativeReduction type check default true",
 	    "option name IirMinDepth type spin default 4 min 2 max 256",
