@@ -975,6 +975,11 @@ class Evaluator {
 	// What being on move is worth at this phase, before the endgame scale. Tapered
 	// because the move is worth little in an endgame, and in a zugzwang less than nothing.
 	constexpr int TempoBonus(int phase) const noexcept { return BlendPhase({.mg = tempo_bonus_, .eg = 0}, phase); }
+	// The same in White's point of view, as Evaluate() and Breakdown() both add it.
+	constexpr int TempoWhitePov(int phase, bool white_to_move) const noexcept
+	{
+		return white_to_move ? TempoBonus(phase) : -TempoBonus(phase);
+	}
 
 	int tempo_bonus_;
 	// Read on the endgame_scale == 0 branch of

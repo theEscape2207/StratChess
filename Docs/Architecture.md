@@ -73,7 +73,7 @@ tools box is a collection of consumers: perft does not invoke evaluation or the 
 | `TranspositionTable` | Cache searched scores/bounds, static evals and ordering hints | Lock-free probes/stores; clearing is a lifecycle operation. Exposes an opaque `PrefetchTarget` for Board; receives keys, not Boards. |
 | `Evaluator` | Static score and explanatory breakdown | Pure per-position term calculations plus a tempo bonus and a draw-score pair, both configured before search workers start. |
 | `SearchTuningSchema` | Validate and bind configuration | `SearchTuning.def` is the catalogue; JSON and UCI exposure are deliberately not identical. |
-| `UciHandler` / `UciWriter` | Protocol parsing, lifecycle coordination and serialized output | Owns a Board, concrete search instance and a separate unconfigured evaluator for `eval`. |
+| `UciHandler` / `UciWriter` | Protocol parsing, lifecycle coordination and serialized output | Owns a Board and the concrete search instance; `eval` scores with its own evaluator, built from the search's tuning. |
 | `Game` / `GameStates` | Commit moves, adjudicate the played position and accumulate game totals / represent outcomes | Game keeps the played Board; search returns its root outcome through `SearchResult`. [Adjudication contract](EngineContracts.md#the-search-service). |
 | `IPlayer` / `SearchPlayer` / `HumanPlayer` | Supply a move to Game; adapt concrete search or human input | `PlayerFactory` constructs configured players before type erasure. |
 | `PVTable` / `PVIntegrity` | Per-worker PV storage / legal replay check at iteration emission | `ThreadData` owns the table; the search's Debug assertion checks emitted lines against the root. |

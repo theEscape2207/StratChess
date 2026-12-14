@@ -1089,7 +1089,7 @@ class AIPerlexTestFixture {
 	int root_excluded_count() const { return ai->td_.root_excluded_count; }
 	int64_t multipv_rank1_resorted() const { return ai->multipv_rank1_resorted_; }
 	// The static evaluation of any board, from its side to move: what a stand-pat there returns.
-	int evaluate(const Board& board) const { return ai->evaluator_.Evaluate(board); }
+	int evaluate(const Board& board) const { return search_eval(*ai, board); }
 
 	static bool verbose_logging(const AIPerplex& ai) { return ai.verbose_logging_; }
 	static int search_eval(const AIPerplex& ai, const Board& board) { return ai.evaluator_.Evaluate(board); }

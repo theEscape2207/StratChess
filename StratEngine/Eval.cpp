@@ -1228,8 +1228,7 @@ int Evaluator::EvaluateImpl(const Board& board, PawnCache* cache) const noexcept
 	// here: this function only ever produces a static centipawn score, and
 	// search constructs mate values around it.
 	const bool white_to_move = (board.GetCurrentColor() == WHITE);
-	const int tempo = TempoBonus(ctx.phase);
-	const int raw = RawWhitePov(ctx, cache) + (white_to_move ? tempo : -tempo);
+	const int raw = RawWhitePov(ctx, cache) + TempoWhitePov(ctx.phase, white_to_move);
 	const int white_pov = ApplyEndgameScale(raw, ctx.endgame_scale);
 
 	// Side-to-move sign of the whole score, applied in exactly one place.
@@ -1259,7 +1258,7 @@ EvalBreakdown Evaluator::Breakdown(const Board& board) const noexcept
 	// a second opinion about either.
 	const bool white_to_move = (board.GetCurrentColor() == WHITE);
 	const int tempo = TempoBonus(ctx.phase);
-	const int raw = RawWhitePov(ctx) + (white_to_move ? tempo : -tempo);
+	const int raw = RawWhitePov(ctx) + TempoWhitePov(ctx.phase, white_to_move);
 	const int adjustment = ApplyEndgameScale(raw, ctx.endgame_scale) - raw;
 
 	const KingPawnCover coverWhite = eval_king_pawn_cover(ctx, WHITE);

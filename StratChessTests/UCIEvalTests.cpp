@@ -246,8 +246,7 @@ TEST_CASE("cmd_eval: printed breakdown nets are white-minus-black and sum to the
 
 TEST_CASE("cmd_eval: TempoBonus reaches the printed score and the search's evaluator alike", "[uci][tuning]")
 {
-	// The lab measures the term through this option alone, so a value that stopped at the tuning struct
-	// would silently measure the default.
+	// A value that stopped at the tuning struct would echo as applied and change no score.
 	UciHandlerTestFixture fix;
 	const std::string applied = fix.capture([&] { fix.setoption("setoption name TempoBonus value 20"); });
 	REQUIRE(applied == "info string TempoBonus 20\n");

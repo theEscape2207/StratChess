@@ -76,7 +76,7 @@ TEST_CASE("Eval - tempo: the endgame scale shrinks it, and a dead draw ignores i
 		const int scale = on.Breakdown(board).endgame_scale;
 		REQUIRE(scale == EvaluatorTestFixture::RookAndMinorVsRookScale);
 		const int bonus = on.Breakdown(board).at(EvalTerm::Tempo, board.GetCurrentColor());
-		REQUIRE(bonus == 100 * 5 / MAX_GAME_PHASE); // two rooks and a minor are phase 5
+		REQUIRE(bonus == Evaluator::MAX_TEMPO_BONUS * 5 / MAX_GAME_PHASE); // two rooks and a minor are phase 5
 
 		// Within one centipawn, because the scale truncates the whole score, not each term.
 		const int gained = on.Evaluate(board) - off.Evaluate(board);
@@ -86,7 +86,7 @@ TEST_CASE("Eval - tempo: the endgame scale shrinks it, and a dead draw ignores i
 
 	SECTION("dead draw")
 	{
-		// Two knights: one is phase 1, where the term truncates to 0 and the check would prove nothing.
+		// The REQUIRE keeps this honest: at phase 0 the term would be 0 and the CHECK would prove nothing.
 		for (const char* fen : {"8/8/8/3k4/8/8/2NN4/3K4 w - - 0 1", "8/8/8/3k4/8/8/2NN4/3K4 b - - 0 1"}) {
 			CAPTURE(fen);
 			const Board board(fen);

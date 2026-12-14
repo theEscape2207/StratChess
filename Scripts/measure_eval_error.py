@@ -90,7 +90,7 @@ CLAMP_CP = aeq.CLAMP_CP
 
 # The breakdown rows in the order cmd_eval prints them. `endgame` is last and is net-only.
 TERMS = ("material", "pawns", "rooks", "pst", "mopup", "bishops", "castling", "mobility",
-         "outposts", "shelter", "storm", "kingfiles", "kingattack", "endgame")
+         "outposts", "shelter", "storm", "kingfiles", "kingattack", "tempo", "endgame")
 
 _ROW_RE = re.compile(r"^(\w+)\s*\|\s*(-?\d+|-)\s*\|\s*(-?\d+|-)\s*\|\s*(-?\d+)\s*$")
 _SUM_RE = re.compile(r"^sum \(white pov\)\s*(-?\d+)$")
@@ -628,7 +628,7 @@ def write_rows(rows, path: Path) -> None:
 # Self-test
 # --------------------------------------------------------------------------------------
 
-# Real `eval` output, captured from a clang-cl Release build. Held as a fixture so the
+# Real `eval` output after 1. e4 at TempoBonus=20, captured from a clang-cl Release build. Held as a fixture so the
 # parser has a regression test with no engine present -- nightly runs --self-test on a
 # runner that has no Stockfish and no lab corpus. It does NOT protect against a format
 # drift in the engine; parse_breakdown's three-way total check does that, on the first row
@@ -638,16 +638,17 @@ _EVAL_FIXTURE = """term       |  white |  black |    net
 material   |  13900 |  13900 |      0
 pawns      |      0 |      0 |      0
 rooks      |      0 |      0 |      0
-pst        |      9 |     -3 |     12
+pst        |    -18 |    -40 |     22
 mopup      |      0 |      0 |      0
 bishops    |     30 |     30 |      0
 castling   |      0 |      0 |      0
-mobility   |    -66 |    -66 |      0
+mobility   |    -80 |   -100 |     20
 outposts   |      0 |      0 |      0
-shelter    |     29 |     29 |      0
-storm      |     -2 |     -2 |      0
+shelter    |     29 |     39 |    -10
+storm      |      0 |     -4 |      4
 kingfiles  |      0 |      0 |      0
-kingattack |      0 |     -4 |      4
+kingattack |      0 |      0 |      0
+tempo      |      0 |     20 |    -20
 endgame    |      - |      - |      0
 -----------+--------+--------+-------
 sum (white pov)                    16

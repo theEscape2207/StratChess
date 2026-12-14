@@ -192,7 +192,7 @@ TEST_CASE("Contempt - the drawn value reaches only what the evaluator settles as
 {
 	Evaluator eval;
 
-	// Untouched by default: an Evaluator nobody configured answers GameValues::Draw, which is what
+	// Untouched by default: an Evaluator with no draw scores set answers GameValues::Draw, which is what
 	// keeps the UCI 'eval' command and every evaluator test reading the untinted score.
 	for (const char* fen : {FEN_DEAD_DRAWN_WHITE, FEN_BARE_KINGS, FEN_TWO_KNIGHTS, FEN_WRONG_BISHOP_DRAWN}) {
 		CAPTURE(fen);
