@@ -1,7 +1,7 @@
-# Only the workflow actions are tracked: Dependabot cannot read CMake FetchContent pins, and the
-# repo has no pip manifest. Major-tag pins break when GitHub retires the Node runtime they use.
+# Dependabot cannot read CMake FetchContent pins; dependency-releases.yml checks those.
 version: 2
 updates:
+  # Major-tag pins break when GitHub retires the Node runtime they use.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -9,3 +9,8 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # requirements.txt. Docs/Dependencies.md says how to validate a bump.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly

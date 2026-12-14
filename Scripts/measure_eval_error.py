@@ -71,14 +71,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyze_external_quality as aeq  # noqa: E402  (path must be set first)
 import analyze_move_quality as amq  # noqa: E402
 
-try:
-    import chess
-except ImportError as exc:  # pragma: no cover - environment guard, not test logic
-    sys.exit(
-        "measure_eval_error.py requires the 'python-chess' package.\n"
-        "Install it with: pip install python-chess\n"
-        f"(import failed: {exc})"
-    )
+import chess  # noqa: E402
 
 # The oracle depth the quiet filter and the join both read. 20 rather than 12 because the
 # filter needs a principal variation it can trust to be the position's actual best line.

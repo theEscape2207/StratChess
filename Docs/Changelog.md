@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: Python packages pinned in requirements.txt (#1109, slice 1)
+
+### Added
+
+- `requirements.txt` pins `chess` at the unchanged 1.11.2. Nightly installs from it, and Dependabot opens a
+  PR when a release is out. PR CI does not run the Python fixture suite, so a bump needs the local run in
+  `Docs/Dependencies.md`.
+
+### Removed
+
+- The `python-chess` wrapper pin. It requires `chess<2`, so it would have blocked 2.0.0.
+
 ## 2026-12-14: Correction history keyed on the minor pieces (#1080, slice 2)
 
 ### Added

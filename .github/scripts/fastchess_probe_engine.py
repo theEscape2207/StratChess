@@ -19,7 +19,7 @@ Two mock engines played against each other are enough:
             -engine cmd=python args="fastchess_probe_engine.py badpv" name=b proto=uci \
             -each tc=2+0.02 -rounds 1 -games 2 -concurrency 1
 
-Requires python-chess, which is only needed to keep the played moves legal.
+Requires the chess package (requirements.txt), only to keep the played moves legal.
 """
 
 import sys

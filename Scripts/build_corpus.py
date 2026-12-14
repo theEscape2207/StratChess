@@ -36,7 +36,7 @@ via --pgn-dir, since a fresh checkout has no self-play logs (they are
 gitignored, written under <repo>/StratChessEvolved/logs/elo/ by
 Scripts/Run-EloMatch.ps1 and by ad hoc self-play runs).
 
-Requires: pip install python-chess (developed/tested against 1.11.2).
+Requires: python -m pip install -r requirements.txt (from the repository root).
 """
 import argparse
 import json
@@ -49,8 +49,8 @@ try:
     import chess.pgn
 except ImportError as exc:  # pragma: no cover - environment guard, not test logic
     sys.exit(
-        "build_corpus.py requires the 'python-chess' package.\n"
-        "Install it with: pip install python-chess\n"
+        "build_corpus.py requires the 'chess' package.\n"
+        "From the repository root: python -m pip install -r requirements.txt\n"
         f"(import failed: {exc})"
     )
 

@@ -583,9 +583,10 @@ default branch.
 These are configured outside the workflows, and none of them uses a runner slot.
 
 - **Dependabot** (`.github/dependabot.yml`) opens one grouped PR a month that bumps the workflow
-  actions. It covers nothing else, because it can't read the C++ dependencies pinned by
-  `FetchContent`. The scheduled dependency checker above reports newer library/tool releases;
-  version updates still follow [`Dependencies.md`](Dependencies.md).
+  actions, and a separate PR when a package in `requirements.txt` has a new release. Green checks
+  don't validate that one; [`Dependencies.md`](Dependencies.md#python-packages) says what does.
+  Dependabot can't read the C++ dependencies pinned by `FetchContent`. The scheduled dependency checker above reports newer library/tool
+  releases; version updates still follow [`Dependencies.md`](Dependencies.md).
 - **Secret scanning and push protection** are enabled in the repo settings.
 - **CodeQL is off.** Its default setup took runner slots ahead of `classify`, which delayed the
   whole gate, and it found nothing the threat model cares about.

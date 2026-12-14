@@ -4,7 +4,7 @@ Usage:    python verify_mate_key.py "<FEN>" <uci_move> <N>
 Exit 0 and prints CONFIRMED if the move forces mate in <= N moves,
 exit 1 and prints REFUTED otherwise.
 
-Requires: pip install python-chess
+Requires: python -m pip install -r requirements.txt (from the repository root)
 Purpose:  ground-truth check when the engine answers a tactical-suite mate
 position with a move other than the EPD key — CONFIRMED alternatives may be
 added to best_moves; REFUTED ones may not (memory rule: verify against
