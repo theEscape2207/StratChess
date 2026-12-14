@@ -106,10 +106,13 @@ function Start-TestProcess {
     # Test names hold non-ASCII characters, and the console code page would mangle them.
     $info.StandardOutputEncoding = [System.Text.Encoding]::UTF8
     $info.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $started = [datetime]::Now
     $process = [System.Diagnostics.Process]::Start($info)
     # Both pipes are drained from the start: a full one would block the child.
     return [pscustomobject]@{
         Process = $process
+        # Process.StartTime is unreadable on Linux once the process has exited.
+        Started = $started
         Stdout  = $process.StandardOutput.ReadToEndAsync()
         Stderr  = $process.StandardError.ReadToEndAsync()
     }
@@ -212,7 +215,7 @@ for ($i = 0; $i -lt $running.Count; $i++) {
         Output   = $shard.Stdout.Result + $shard.Stderr.Result
     }
     $results += $result
-    $seconds = ($shard.Process.ExitTime - $shard.Process.StartTime).TotalSeconds.ToString('F1', [cultureinfo]::InvariantCulture)
+    $seconds = ($shard.Process.ExitTime - $shard.Started).TotalSeconds.ToString('F1', [cultureinfo]::InvariantCulture)
     if ($result.ExitCode -eq 0) {
         Write-Host "  PASS  shard $i ($($result.Names.Count) test cases, $seconds s)" -ForegroundColor Green
     }
