@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-14 | ef745769, `CorrectionHistoryMinorWeight=128`: arm K, the table keyed on both colours' knights and bishops against the same extra loop speed on the existing keys (#1080; PR #1108, run `49143501583`, 15 of 18 shards favour it) | 305092b5 (not a merge base: ef745769 plus the loop-speed control, same option; never merged) | 26568 | 10+0.1 | **+4.17 +/- 3.05** | gain (SPRT H1 [0, 3], LLR +3.31 at the fourth wave); attribution only, the default was already 128 |
 | 2026-12-13 | ef745769, `CorrectionHistoryMinorWeight=128`: arm A, a correction table keyed on both colours' knights and bishops added at the pawn table's weight (#1080; PR #1108, run `49116253883`, 13 of 18 shards favour it) | 6b725ed3 (main, no such table) | 19944 | 10+0.1 | **+5.91 +/- 3.53** (at stop) | gain (SPRT H1 [0, 3], LLR +4.07 at the third wave); default set to 128 |
 | 2026-12-13 | 2855edaa, `AspirationInitialDelta=25`: initial aspiration half-width halved from 50 (#409; option-only run on PR #1110's branch, run `49142234036`) | 2855edaa (same commit, delta 50) | 19944 | 10+0.1 | **+7.27 +/- 3.48** (at stop) | gain (SPRT H1 [0, 3], LLR +5.49 at the third wave); default set to 25 |
 | 2026-12-13 | 888fd457, `CorrectionHistoryContinuationWeight=128`: arm K, the table keyed on the last move against the same extra loop speed on the existing keys (#1080; run `49086373383`, 14 of 18 shards favour it) | f7a1c0fb (not a merge base: 888fd457 plus the loop-speed control, same option; never merged) | 6660 | 10+0.1 | **+12.21 +/- 6.12** (at stop) | gain (SPRT H1 [0, 3], LLR +3.30 at the first wave); attribution only, the default was already 128 |
@@ -161,9 +162,14 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
 
+### 2026-12-14 -- ef745769, minor-piece correction history, arm K (#1080) (26568 games)
+
+Ptnml [948, 3042, 5065, 3201, 1028], openings just past arm A's planned range (`opening_offset=13284`). Where a knight or bishop is on the board, the control drops the minor entry from the correction and scales the other tables' sum by 7/6 instead (6/5 without a last move), so both sides move a correction 1.75 cp per unit of bonus (1.50 without a last move), before gravity; it still loads the entry and teaches the table. The gain is therefore not just the faster loop, but the control was never measured against main, and the size of the two sides' corrections was not compared on these builds.
+
 ### 2026-12-13 -- ef745769, minor-piece correction history, arm A (#1080) (19944 games)
 
 Ptnml [709, 2253, 3806, 2398, 806]. Bench -0.94% nps at weight 128 against weight 0 (clang-cl). The table also raises the correction step from 1.50 to 1.75 cp per unit of bonus, and this run does not separate the key from that faster loop.
+
 ### 2026-12-13 -- 2855edaa, aspiration half-width 25 (#409) (19944 games)
 
 Ptnml [646, 2277, 3834, 2444, 771]. 25 was picked from several widths on a fixed-depth node screen; no other width has a lab run.

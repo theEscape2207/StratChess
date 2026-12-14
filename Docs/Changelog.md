@@ -24,7 +24,7 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
-## 2026-12-13: Correction history keyed on the minor pieces (#1080, slice 2)
+## 2026-12-14: Correction history keyed on the minor pieces (#1080, slice 2)
 
 ### Added
 
@@ -37,7 +37,8 @@ entry, such as filling its lab result, re-dates it.
 ### Results
 
 - Lab (GCC) +5.91 ±3.53 at the stop (ci-per-change), SPRT H1 at the third wave; a run stopped early reads high.
-  It does not separate the new key from the faster loop.
+- Lab (GCC) +4.17 ±3.05 (ci-per-change), SPRT H1, against a control that gives the existing keys the same faster
+  loop: the gain is not just the loop speed.
 
 ## 2026-12-13: Aspiration window narrowed to ±25 (#409, slice 3)
 
