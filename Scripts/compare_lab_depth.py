@@ -240,7 +240,8 @@ def ebf_from_nodes(nodes_per_position: list[dict[int, int]]) -> dict[int, list[f
 
 def measure_ebf(exe: Path, fens: list[str], depth: int) -> list[dict[int, int]]:
     """Cumulative nodes per completed iteration of `go depth` on each FEN."""
-    engine = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    engine = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+                              encoding="utf-8", errors="replace")
 
     def send(command: str) -> None:
         engine.stdin.write(command + "\n")

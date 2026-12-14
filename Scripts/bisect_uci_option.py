@@ -94,7 +94,8 @@ class Engine:
 
     def __init__(self, argv):
         self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
+                                     stderr=subprocess.DEVNULL, text=True, bufsize=1,
+                                     encoding='utf-8', errors='replace')
         self.options = {}
         self.send('uci')
         self.wait_for('uciok', self._collect_option)

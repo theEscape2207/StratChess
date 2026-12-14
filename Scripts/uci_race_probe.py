@@ -45,7 +45,8 @@ SHUFFLE = [('g1f3', 'b8c6'), ('f3g1', 'c6b8')]
 
 def probe(engine, iterations):
     proc = subprocess.Popen([engine, 'uci'], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, text=True, bufsize=1)
+                            stdout=subprocess.PIPE, text=True, bufsize=1,
+                            encoding='utf-8', errors='replace')
     lines = queue.Queue()
 
     def reader():
