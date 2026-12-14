@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "CorrectionHistory.h"
 #include "SearchTestFixture.h"
+#include "SearchTuningSchema.h"
 
 namespace {
 	// Two captures, four promotions and plenty of quiet moves (SearchFrontierFutilityTests.cpp).

@@ -8,7 +8,7 @@
 #include "ThreadData.h"
 #include "SearchResult.h"
 #include "SearchControl.h"
-#include "SearchTuningSchema.h"
+#include "SearchTuning.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -23,6 +23,10 @@
 #include <span>
 #include <thread>
 #include <vector>
+
+namespace SearchTuningSchema {
+	struct TuningError;
+}
 
 // Snapshot of one accepted iterative-deepening iteration, handed to the
 // per-call iteration observer supplied to AIPerplex::Search(). `nodes` is the

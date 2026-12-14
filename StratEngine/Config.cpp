@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Board.h"
 #include "SearchTuningSchema.h"
+#include <nlohmann/json.hpp>
 
 using json = nlohmann::json;
 
