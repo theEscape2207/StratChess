@@ -637,7 +637,7 @@ Covers blank input, trailing text, embedded spaces, and one past each `int` boun
 rather than read from the catalogue: a hand-kept baseline struct pins member types, order, size and
 alignment at compile time, and every default is a literal. The domain cases test each bounded field
 at both edges and one past, pin that comparison-only thresholds take any representable value, and
-check the aspiration window's joint bound at and beyond `INT_MAX - Search_Init`. Rejection must be
+check the aspiration window's joint bound on both sides of `INT_MAX - Search_Init`. Rejection must be
 atomic and name the field.
 
 The UCI half pins each option name to its member and the exact advertised lines, the value grammar

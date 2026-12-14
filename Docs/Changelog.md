@@ -39,6 +39,32 @@ entry, such as filling its lab result, re-dates it.
 - Lab (GCC) +5.91 ±3.53 at the stop (ci-per-change), SPRT H1 at the third wave; a run stopped early reads high.
   It does not separate the new key from the faster loop.
 
+## 2026-12-13: Aspiration window narrowed to ±25 (#409, slice 3)
+
+### Changed
+
+- `AspirationInitialDelta` defaults to 25, from 50. The narrower window reaches the same depth in fewer nodes.
+  The trade-off accepted: it fails more often, on 13.5% of iterations against 1.9% at depth 14 in #409's probe,
+  and each failure costs a re-search.
+
+### Results
+
+- Lab (GCC) +7.27 ±3.48 at the stop (ci-per-change), SPRT H1 at the third wave; a run stopped early reads
+  high.
+
+## 2026-12-13: Aspiration window width as a UCI option (#409, slice 1)
+
+### Added
+
+- UCI option `AspirationInitialDelta` (1-1000, default 50): the initial aspiration half-width, so the strength
+  lab can test a narrower window. The probe in #409 motivates ±25. The default is unchanged.
+
+### Changed
+
+- `aspiration_initial_delta` in `game_settings.json` is refused above 1000. Far larger values were
+  accepted before. Wider windows are dropped as not useful: 1000 already fails on little but mate scores, and
+  `aspiration_enabled` = false gives the full window.
+
 ## 2026-12-13: Correction history keyed on the last move (#1080, slice 1)
 
 ### Added
