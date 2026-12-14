@@ -1,7 +1,8 @@
 # Dependency Handling
 
 The engine has three external dependencies: spdlog, nlohmann/json and Catch2. **Adding a fourth needs
-the project owner's approval** (`CLAUDE.md`). This file covers keeping the three current.
+the project owner's approval** (`CLAUDE.md`). This file covers keeping the three current, and the
+[Python packages](#python-packages) the scripts use.
 
 ## Where they are pinned
 
@@ -11,7 +12,8 @@ silently. The comments around those declarations explain each consumption settin
 
 The **Dependency releases** workflow (`.github/workflows/dependency-releases.yml`) checks these
 three pins and the strength lab's fastchess pin every Monday at 07:37 UTC. Dependabot
-(`.github/dependabot.yml`) separately bumps workflow actions; it cannot read `FetchContent` pins.
+(`.github/dependabot.yml`) separately bumps workflow actions and `requirements.txt`; it cannot
+read `FetchContent` pins.
 To check for library releases by hand:
 
 ```bash
@@ -144,6 +146,26 @@ and warning handling; CI's Linux Debug and Windows Release and Debug builds cove
 compatibility settings on the pull request. The ASan/UBSan and libstdc++ debug-mode build runs only in
 Nightly's `sanitize-extended`, after merge — for a Catch2 bump, run it locally first
 ([`Workflow.md` → Reproducing a sanitizer finding](Workflow.md#reproducing-a-sanitizer-finding)).
+
+## Python packages
+
+`requirements.txt` pins what the Python scripts import; `nightly.yml` and local installs both use
+it. Dependabot opens the bump, but **no pull request job runs the Python fixture suite**, so a green
+PR says nothing about the new version. Before merging, check out the PR's branch and run from the
+repository root, in a fresh venv:
+
+```powershell
+python -m venv build/py-bump
+build/py-bump/Scripts/python -m pip install -r requirements.txt
+build/py-bump/Scripts/python -m unittest discover -s Scripts -p "test_*.py"
+```
+
+Also run `--self-test` on the changed package's importers that have one
+(`git grep -l "import chess" -- "*.py"`). After the merge, update the local install and check the
+next Nightly.
+
+Pin `chess`, never the old `python-chess` package: that is a wrapper requiring `chess<2`, and it
+blocks every later release. Where it is installed, `python -m pip uninstall python-chess` first.
 
 ## Tripwires per dependency
 

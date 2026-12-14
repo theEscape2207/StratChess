@@ -75,8 +75,8 @@ try:
     import chess
 except ImportError as exc:  # pragma: no cover - environment guard, not test logic
     sys.exit(
-        "measure_eval_error.py requires the 'python-chess' package.\n"
-        "Install it with: pip install python-chess\n"
+        "measure_eval_error.py requires the 'chess' package.\n"
+        "From the repository root: python -m pip install -r requirements.txt\n"
         f"(import failed: {exc})"
     )
 

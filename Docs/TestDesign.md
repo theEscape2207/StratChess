@@ -719,8 +719,8 @@ and optional self-play PGNs (`--pgn-dir`) into a single file consumable by `eval
 It is the tool behind #127's score-identity corpus (8574 positions, byte-identical scores
 before/after the `EvalContext` restructure) and is the reusable form of that workflow for any
 future refactor claiming behaviour preservation (#131), as well as the seed of #117's Texel
-tuning corpus. Requires `pip install python-chess`; run with no arguments from a clean checkout
-for an in-repo-assets-only corpus, or see `--help` for `--pgn-dir`/`--every-n-plies`/`--out`.
+tuning corpus. Requires `python -m pip install -r requirements.txt`; run with no arguments from a
+clean checkout for an in-repo-assets-only corpus, or see `--help` for `--pgn-dir`/`--every-n-plies`/`--out`.
 `Scripts/test_build_corpus.py` invokes that real default-root path from a temporary working
 directory and requires at least one non-blank FEN, guarding against silently harvesting the wrong checkout level.
 

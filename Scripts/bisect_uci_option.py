@@ -50,7 +50,7 @@ requested depth (`go` is asynchronous, and a search that is cut short still answ
 plausible-looking `bestmove` backed by `nodes 0`), and a `setoption` the engine did not
 acknowledge. Either aborts the run naming the position.
 
-python-chess is needed only by --self-check.
+The chess package (requirements.txt) is needed only by --self-check and --self-test.
 """
 import argparse
 import json
@@ -386,7 +386,8 @@ def self_check(corpus, out=sys.stdout):
     try:
         import chess
     except ImportError as exc:  # pragma: no cover - environment guard, not test logic
-        print(f'--self-check requires the python-chess package (import failed: {exc})', file=out)
+        print('--self-check requires the chess package: python -m pip install -r requirements.txt '
+              f'(import failed: {exc})', file=out)
         return False
 
     check, failures = make_checker(out)
