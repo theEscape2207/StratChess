@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include "SearchTestFixture.h"
+#include "SearchTuningSchema.h"
 
 namespace {
 	// The eight Run-Bench positions, then the move kinds staging has to place: promotions and en

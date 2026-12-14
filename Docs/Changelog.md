@@ -24,6 +24,20 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: Cheaper rebuilds after a tuning or search header change (#1120)
+
+### Changed
+
+- No header expands `SearchTuning`'s defaults any more; its constructor in `SearchTuning.cpp` sets them. After a changed
+  default, ccache serves 57 of the 59 dependent objects instead of recompiling them. Adding, removing or retyping a
+  field still recompiles them all. Trade-off: `SearchTuning` is no longer an aggregate or usable in `constexpr`, so set
+  fields on a default-constructed value.
+- `Config.h` and `UCIHandler.h` only forward-declare JSON and spdlog types, and the search test fixture no longer
+  includes `PlayerFactory.h`, so search tests stop parsing the full `nlohmann/json.hpp`. `AIPerplex.h` no longer includes
+  `SearchTuningSchema.h`: a caller of `SetTuning()` includes it itself.
+
+CI Build step on the slowest leg, changed default: 138 s to 24 s (spike result on #1120).
+
 ## 2026-12-14: Sharded test runs, and gates that start the shipping engine
 
 ### Changed

@@ -8,6 +8,7 @@
 #include "UCIHandler.h"
 #include "AIPerplex.h"
 #include "SearchTestFixture.h"
+#include "SearchTuningSchema.h"
 #include "Board.h"
 #include "MoveFormatter.h"
 #include "MoveGenerator.h"

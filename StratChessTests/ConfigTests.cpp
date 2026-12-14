@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include "Config.h"
 #include "Board.h"
+#include <nlohmann/json.hpp>
 
 #include <filesystem>
 #include <fstream>

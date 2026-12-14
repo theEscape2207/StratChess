@@ -12,7 +12,6 @@
 #include "MoveFormatter.h"
 #include "MoveGenerator.h"
 #include "MoveHelper.h"
-#include "PlayerFactory.h"
 #include "SearchPlayer.h"
 #include "See.h"
 #include "Sort.h"

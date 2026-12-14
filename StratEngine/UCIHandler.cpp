@@ -7,6 +7,7 @@
 #include "MoveFormatter.h"
 #include "MoveGenerator.h"
 #include "StrengthLimit.h"
+#include "SearchTuningSchema.h"
 #include "Board.h"
 #include "Tools/Perft.h"
 #include "Eval.h"

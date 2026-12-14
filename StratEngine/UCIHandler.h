@@ -3,7 +3,7 @@
 #include <memory>
 #include <random>
 #include <string>
-#include <spdlog/spdlog.h>
+#include <spdlog/fwd.h>
 #include "GameState.h"
 #include "Board.h"
 #include "Eval.h"
