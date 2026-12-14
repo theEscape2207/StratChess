@@ -72,7 +72,8 @@ def load_games(pgn_text, limit):
 class Engine:
     def __init__(self, exe, hash_mb):
         self.proc = subprocess.Popen([exe, 'uci'], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
+                                     stderr=subprocess.DEVNULL, text=True, bufsize=1,
+                                     encoding='utf-8', errors='replace')
         self.send('uci')
         self.wait_for('uciok')
         self.send('setoption name Threads value 1')

@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: UCI scripts decode engine output the same on every Python (#1118)
+
+### Fixed
+
+- `bisect_uci_option.py`, `compare_lab_depth.py`, `measure_tt_capacity.py` and `uci_race_probe.py` read and write the
+  engine's pipes as UTF-8, replacing undecodable bytes. They used the locale code page, which Python 3.15 changes to
+  strict UTF-8. An undecodable byte now becomes a replacement character instead of stopping the script.
+
 ## 2026-12-14: Cheaper rebuilds after a tuning or search header change (#1120)
 
 ### Changed
