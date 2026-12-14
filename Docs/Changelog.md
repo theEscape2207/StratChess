@@ -24,6 +24,13 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: Nightly runs the Python fixture suite on 3.14
+
+### Changed
+
+- Nightly's Python moves from 3.12, which gets only security fixes, to 3.14, the version on the dev machine. A
+  failure there now reproduces locally. Nothing bumps this version automatically.
+
 ## 2026-12-14: Python packages pinned in requirements.txt (#1109, slice 1)
 
 ### Added
