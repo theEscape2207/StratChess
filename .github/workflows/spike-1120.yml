@@ -1,0 +1,70 @@
+name: Spike 1120 build timings (throwaway)
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: spike-1120-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  STRAT_DEPS_SOURCE_CACHE: ${{ github.workspace }}/build/dep-sources
+  VARIANTS: "base A B C A+B B+C base2"
+
+jobs:
+  timings:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025-vs2026]
+        config: [Release, Debug]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up ccache
+        id: ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key: spike-1120-${{ matrix.os }}-${{ matrix.config }}
+
+      - name: Import the VS environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe') -latest -property installationPath | Select-Object -First 1
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>&1 && set" | ForEach-Object {
+            if ($_ -match '^(INCLUDE|LIB|LIBPATH|PATH)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+          }
+          "$vs\VC\Tools\Llvm\x64\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Time every variant
+        shell: bash
+        run: |
+          set -euo pipefail
+          py=$(command -v python3 || command -v python)
+          cp .github/scripts/spike_1120_build.py "$RUNNER_TEMP/harness.py"
+          mkdir -p "$RUNNER_TEMP/p"; cp Scripts/spike-1120/*.patch "$RUNNER_TEMP/p/"
+          (nproc; grep -m1 'model name' /proc/cpuinfo) || true
+          ccache --version | head -1
+          for v in $VARIANTS; do
+            git reset -q --hard; git clean -fdq StratEngine StratChessTests
+            reps=2; if [ "$v" = base2 ]; then reps=1; fi
+            case "$v" in base*) ;; *) for p in ${v//+/ }; do git apply "$RUNNER_TEMP/p/$p.patch"; done ;; esac
+            "$py" "$RUNNER_TEMP/harness.py" --src . --work "$RUNNER_TEMP/w" --variant "$v" --config ${{ matrix.config }} \
+              --reps $reps --cpus 0 --jobs 6 --out "$RUNNER_TEMP/results.jsonl" || { echo "::error::variant $v failed"; failed=1; }
+            rm -rf "$RUNNER_TEMP/w"
+          done
+          exit ${failed:-0}
+
+      - name: Upload timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: spike-1120-${{ runner.os }}-${{ matrix.config }}
+          path: ${{ runner.temp }}/results.jsonl

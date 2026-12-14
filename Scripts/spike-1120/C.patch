@@ -1,0 +1,2426 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 84eb0027..8a858ad1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -457,6 +457,9 @@ add_executable(StratChessTests
+     ${ENGINE_SOURCES}
+     ${TEST_SOURCES})
+ strat_configure_target(StratChessTests)
++set(STRAT_TEST_UNITY_BATCH 4 CACHE STRING "Test sources per unity batch")
++set_target_properties(StratChessTests PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE ${STRAT_TEST_UNITY_BATCH})
++set_source_files_properties(${ENGINE_SOURCES} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+ 
+ # ---------------------------------------------------------------------------
+ # Version identity
+diff --git a/StratChessTests/SearchCaptureSeePruningTests.cpp b/StratChessTests/SearchCaptureSeePruningTests.cpp
+index 27716171..2203bbad 100644
+--- a/StratChessTests/SearchCaptureSeePruningTests.cpp
++++ b/StratChessTests/SearchCaptureSeePruningTests.cpp
+@@ -35,13 +35,13 @@ namespace {
+ 	// As above without the h-pawn, so every move but Rxe6 draws.
+ 	constexpr const char* kDrawsOnlyFen = "6k1/p4p2/4p3/8/8/2N5/8/4RBK1 w - - 99 1";
+ 
+-	constexpr int kHighAlpha = 5000;
+-	constexpr int kMargin = 100;
++	constexpr int kHighAlpha_SearchCaptureSeePruning = 5000;
++	constexpr int kMargin_SearchCaptureSeePruning = 100;
+ 
+ 	using Tally = AIPerlexTestFixture::CaptureSeeTally;
+ 
+ 	// Capture SEE pruning alone, at depths up to `max_depth`.
+-	AIPerlexTestFixture enabled_fixture(const char* fen, int max_depth = 4, int margin = kMargin)
++	AIPerlexTestFixture enabled_fixture(const char* fen, int max_depth = 4, int margin = kMargin_SearchCaptureSeePruning)
+ 	{
+ 		AIPerlexTestFixture fix(fen);
+ 		fix.set_capture_see_pruning(true, max_depth, margin);
+@@ -52,18 +52,18 @@ namespace {
+ 		return fix;
+ 	}
+ 
+-	int search_at(const AIPerlexTestFixture& fix, int depth, int alpha = kHighAlpha)
++	int search_at(const AIPerlexTestFixture& fix, int depth, int alpha = kHighAlpha_SearchCaptureSeePruning)
+ 	{
+ 		return fix.search_node(depth, /*ply=*/1, alpha, alpha + 1, /*is_pv_node=*/false);
+ 	}
+ 
+-	Tally tally_at(const AIPerlexTestFixture& fix, int depth, int margin = kMargin)
++	Tally tally_at(const AIPerlexTestFixture& fix, int depth, int margin = kMargin_SearchCaptureSeePruning)
+ 	{
+ 		return fix.tally_capture_see(/*ply=*/1, -margin * depth);
+ 	}
+ 
+ 	// The baseline call: depth 2, non-PV, not in check, no exclusion, far from mate, enough pieces.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 2, int alpha = 0, bool is_pv_node = false,
++	bool eligible_SearchCaptureSeePruning(const AIPerlexTestFixture& fix, int depth = 2, int alpha = 0, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false, bool zugzwang_safe = true)
+ 	{
+ 		return fix.capture_see_pruning_eligible(depth, alpha, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
+@@ -85,33 +85,33 @@ namespace {
+ TEST_CASE("Capture SEE pruning: the runtime flag starts on, and off makes a node ineligible", "[search][capturesee]")
+ {
+ 	AIPerlexTestFixture fix(kLosingCaptureFen);
+-	CHECK(eligible(fix));
++	CHECK(eligible_SearchCaptureSeePruning(fix));
+ 	fix.set_capture_see_pruning(false);
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix));
+ }
+ 
+ TEST_CASE("Capture SEE pruning: the depth band is 1 to the inclusive maximum", "[search][capturesee]")
+ {
+ 	AIPerlexTestFixture fix(kLosingCaptureFen);
+ 	fix.set_capture_see_pruning(true, /*max_depth=*/3);
+-	CHECK_FALSE(eligible(fix, /*depth=*/0));
+-	CHECK(eligible(fix, /*depth=*/1));
+-	CHECK(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, /*depth=*/0));
++	CHECK(eligible_SearchCaptureSeePruning(fix, /*depth=*/1));
++	CHECK(eligible_SearchCaptureSeePruning(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, /*depth=*/4));
+ }
+ 
+ TEST_CASE("Capture SEE pruning: each node-level guard makes a node ineligible", "[search][capturesee]")
+ {
+ 	AIPerlexTestFixture fix(kLosingCaptureFen);
+ 	fix.set_capture_see_pruning(true);
+-	CHECK_FALSE(eligible(fix, 2, 0, /*is_pv_node=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, false, /*in_check=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, false, false, /*is_exclusion_frame=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, false, false, false, /*zugzwang_safe=*/false));
+-	CHECK_FALSE(eligible(fix, 2, GameValues::Mate_Threshold));
+-	CHECK_FALSE(eligible(fix, 2, -GameValues::Mate_Threshold));
+-	CHECK(eligible(fix, 2, GameValues::Mate_Threshold - 1));
+-	CHECK(eligible(fix, 2, -GameValues::Mate_Threshold + 1));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, 2, 0, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, 2, 0, false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, 2, 0, false, false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, 2, 0, false, false, false, /*zugzwang_safe=*/false));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, 2, GameValues::Mate_Threshold));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(fix, 2, -GameValues::Mate_Threshold));
++	CHECK(eligible_SearchCaptureSeePruning(fix, 2, GameValues::Mate_Threshold - 1));
++	CHECK(eligible_SearchCaptureSeePruning(fix, 2, -GameValues::Mate_Threshold + 1));
+ }
+ 
+ TEST_CASE("Capture SEE pruning: a side below the material floor makes a node ineligible", "[search][capturesee]")
+@@ -119,11 +119,11 @@ TEST_CASE("Capture SEE pruning: a side below the material floor makes a node ine
+ 	AIPerlexTestFixture sparse(kSparseFen);
+ 	sparse.set_capture_see_pruning(true);
+ 	REQUIRE(sparse.zugzwang_safe());
+-	CHECK_FALSE(eligible(sparse));
++	CHECK_FALSE(eligible_SearchCaptureSeePruning(sparse));
+ 
+ 	AIPerlexTestFixture full(kRookLosesFen);
+ 	full.set_capture_see_pruning(true);
+-	CHECK(eligible(full));
++	CHECK(eligible_SearchCaptureSeePruning(full));
+ }
+ 
+ // ============================================================================
+@@ -227,7 +227,7 @@ TEST_CASE("Capture SEE pruning: a PV node skips nothing", "[search][capturesee]"
+ {
+ 	auto fix = enabled_fixture(kLosingCaptureFen);
+ 	REQUIRE(tally_at(fix, 1).candidates > 0);
+-	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/true);
++	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchCaptureSeePruning, kHighAlpha_SearchCaptureSeePruning + 1, /*is_pv_node=*/true);
+ 	CHECK(fix.capture_see_skips() == 0);
+ }
+ 
+@@ -302,10 +302,10 @@ TEST_CASE("Capture SEE pruning: a skipped fail-low returns alpha and stores UPPE
+ 	const int score = search_at(fix, 1);
+ 
+ 	REQUIRE(fix.capture_see_skips() == 1);
+-	CHECK(score == kHighAlpha);
++	CHECK(score == kHighAlpha_SearchCaptureSeePruning);
+ 	const auto entry = fix.probe_tt(/*ply=*/1);
+ 	REQUIRE(entry.has_value());
+-	CHECK(entry->value == kHighAlpha);
++	CHECK(entry->value == kHighAlpha_SearchCaptureSeePruning);
+ 	CHECK(entry->depth == 1);
+ 	CHECK(entry->bound == BoundType::UPPER);
+ 	CHECK_FALSE(entry->best_move.is_null());
+@@ -348,7 +348,7 @@ TEST_CASE("Capture SEE pruning: disabling the depth-2 LMP store still preserves
+ 
+ 	REQUIRE(fix.capture_see_skips() > 0);
+ 	REQUIRE(fix.lmp_skips() > 0);
+-	CHECK(score == kHighAlpha);
++	CHECK(score == kHighAlpha_SearchCaptureSeePruning);
+ 	const auto entry = fix.probe_tt(/*ply=*/1);
+ 	REQUIRE(entry.has_value());
+ 	CHECK(entry->value == kPlantedValue);
+diff --git a/StratChessTests/SearchCorrectionHistoryTests.cpp b/StratChessTests/SearchCorrectionHistoryTests.cpp
+index d43291d9..4fa32b46 100644
+--- a/StratChessTests/SearchCorrectionHistoryTests.cpp
++++ b/StratChessTests/SearchCorrectionHistoryTests.cpp
+@@ -11,11 +11,11 @@
+ 
+ namespace {
+ 	// Two captures, four promotions and plenty of quiet moves (SearchFrontierFutilityTests.cpp).
+-	constexpr const char* kMixedFen = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
++	constexpr const char* kMixedFen_SearchCorrectionHistory = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
+ 
+ 	// A rook and a pawn up, one half-move from the fifty-move limit: every king and rook move draws, and
+ 	// the two pawn pushes are frontier's only candidates (SearchFrontierFutilityTests.cpp).
+-	constexpr const char* kFiftyMoveEdgeFen = "7k/8/8/8/8/8/P7/R3K3 w - - 99 1";
++	constexpr const char* kFiftyMoveEdgeFen_SearchCorrectionHistory = "7k/8/8/8/8/8/P7/R3K3 w - - 99 1";
+ 
+ 	// Bare kings: Evaluate() returns the dead-draw score.
+ 	constexpr const char* kBareKingsFen = "8/8/8/4k3/8/8/8/4K3 w - - 0 1";
+@@ -43,7 +43,7 @@ namespace {
+ 		bool in_check = false;
+ 		bool any_exclusion = false;
+ 		BoundType bound = BoundType::EXACT;
+-		Move best_move = move_from(kMixedFen, "e1f2");
++		Move best_move = move_from(kMixedFen_SearchCorrectionHistory, "e1f2");
+ 		int best_value = 50;
+ 		int corrected_eval = 0;
+ 
+@@ -505,8 +505,8 @@ TEST_CASE("Correction history gate: UPPER updates only below the corrected eval"
+ 
+ TEST_CASE("Correction history gate: a capture or promotion best move refuses only above alpha", "[search][correction]")
+ {
+-	const Move capture = move_from(kMixedFen, "c3d5");
+-	const Move promotion = move_from(kMixedFen, "b7b8q");
++	const Move capture = move_from(kMixedFen_SearchCorrectionHistory, "c3d5");
++	const Move promotion = move_from(kMixedFen_SearchCorrectionHistory, "b7b8q");
+ 	REQUIRE(MoveHelper::IsCapture(capture));
+ 	REQUIRE(MoveHelper::IsPromote(promotion));
+ 
+@@ -555,7 +555,7 @@ TEST_CASE("Correction history: the frontier floor reads the corrected eval; the
+ 	// As frontier futility's own floor case: every searched move draws and both pawn pushes are skipped,
+ 	// so the node reports its floor. Seeded below the bound at this node's own slot, the floor carries the
+ 	// correction. Below the bound, so a positive update would move the entry.
+-	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
++	AIPerlexTestFixture fix(kFiftyMoveEdgeFen_SearchCorrectionHistory);
+ 	fix.set_frontier_futility(true);
+ 	fix.set_correction_history(true);
+ 	fix.arm_clock();
+@@ -588,7 +588,7 @@ TEST_CASE("Correction history: frontier's skip test reads the corrected eval", "
+ 	// alpha sits between raw + margin and corrected + margin: the raw eval would skip both pawn pushes, the
+ 	// corrected one skips neither. A skip test on the raw eval with a floor on the corrected one would
+ 	// report a floor above the alpha it skipped under.
+-	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
++	AIPerlexTestFixture fix(kFiftyMoveEdgeFen_SearchCorrectionHistory);
+ 	fix.set_frontier_futility(true);
+ 	fix.set_correction_history(true);
+ 	fix.arm_clock();
+@@ -695,10 +695,10 @@ TEST_CASE("Correction history: quiescence's stand-pat reads the corrected eval;
+ 
+ TEST_CASE("Correction history: quiescence's best-move and end-of-node stores keep the raw eval", "[search][correction]")
+ {
+-	// Beta stands above the corrected stand-pat. In kMixedFen b8=Q clears it, so the node stores at the
++	// Beta stands above the corrected stand-pat. In kMixedFen_SearchCorrectionHistory b8=Q clears it, so the node stores at the
+ 	// best-move cutoff; with beta out of reach it fails low and stores at the end of the node.
+ 	for (const int above_corrected : {50, 5'000}) {
+-		AIPerlexTestFixture fix(kMixedFen);
++		AIPerlexTestFixture fix(kMixedFen_SearchCorrectionHistory);
+ 		fix.set_correction_history(true);
+ 		fix.set_correction_history_qsearch(true);
+ 		fix.saturate_correction(+1);
+diff --git a/StratChessTests/SearchFrontierFutilityTests.cpp b/StratChessTests/SearchFrontierFutilityTests.cpp
+index f395fe63..b1de40a5 100644
+--- a/StratChessTests/SearchFrontierFutilityTests.cpp
++++ b/StratChessTests/SearchFrontierFutilityTests.cpp
+@@ -13,12 +13,12 @@
+ 
+ namespace {
+ 	// Quiet middlegame position, for the eligibility guards that never look at the board.
+-	constexpr const char* kBaselineFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kBaselineFen_SearchFrontierFutility = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// Two captures, four promotions (two of them checking), two quiet checks and 21 plain quiet
+ 	// moves, so every move-level guard has a move of its own to protect. Move list verified
+ 	// against python-chess.
+-	constexpr const char* kMixedFen = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
++	constexpr const char* kMixedFen_SearchFrontierFutility = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
+ 
+ 	// A rook up with nothing to capture or promote, and one quiet check (Ra8+). No move wins
+ 	// material, so a window a little above the static evaluation fails low.
+@@ -27,13 +27,13 @@ namespace {
+ 	// A rook and a pawn up, one half-move from the fifty-move limit. Every king and rook move
+ 	// draws on the spot, so it is searched and returns a draw, below alpha. The two pawn pushes
+ 	// reset the clock, so they are the only quiet moves the guard may skip.
+-	constexpr const char* kFiftyMoveEdgeFen = "7k/8/8/8/8/8/P7/R3K3 w - - 99 1";
++	constexpr const char* kFiftyMoveEdgeFen_SearchFrontierFutility = "7k/8/8/8/8/8/P7/R3K3 w - - 99 1";
+ 
+ 	// White a queen and a pawn down, one half-move from the fifty-move limit, with no pawn and no
+ 	// capture: every legal move draws on the spot. Skipping them would turn a draw into a loss.
+ 	constexpr const char* kDrawingMovesFen = "7k/p6q/8/8/8/8/8/R3K3 w - - 99 1";
+ 
+-	// kFiftyMoveEdgeFen plus a pawn on b6: b6-b7 also resets the clock and is a push to the seventh,
++	// kFiftyMoveEdgeFen_SearchFrontierFutility plus a pawn on b6: b6-b7 also resets the clock and is a push to the seventh,
+ 	// which depth 2 keeps. It gives no check, and its target square is empty.
+ 	constexpr const char* kSeventhPushFen = "7k/8/1P6/8/8/8/P7/R3K3 w - - 99 1";
+ 	// The same position mirrored with Black to move: b3-b2 is Black's push to the seventh.
+@@ -44,22 +44,22 @@ namespace {
+ 
+ 	// White in check from an unprotected rook: evasions Kxe2 plus two quiet king moves, Kd1 and
+ 	// Kf1, neither giving check. Verified against python-chess.
+-	constexpr const char* kInCheckFen = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1";
++	constexpr const char* kInCheckFen_SearchFrontierFutility = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1";
+ 
+ 	// Far above anything these positions reach and outside the mate range: no searched move
+ 	// fails high, and every candidate clears the margin.
+-	constexpr int kHighAlpha = 5000;
++	constexpr int kHighAlpha_SearchFrontierFutility = 5000;
+ 
+ 	// The baseline call: depth 1, non-PV, not in check, no exclusion, alpha nowhere near a mate
+ 	// score. Every eligibility case changes exactly one of these.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 1, int alpha = 0, bool is_pv_node = false,
++	bool eligible_SearchFrontierFutility(const AIPerlexTestFixture& fix, int depth = 1, int alpha = 0, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false)
+ 	{
+ 		return fix.frontier_futility_eligible(depth, alpha, is_pv_node, in_check, is_exclusion_frame);
+ 	}
+ 
+ 	// One depth-1 null-window node at ply 1, the only shape the guard applies to.
+-	int search_depth1(const AIPerlexTestFixture& fix, int alpha)
++	int search_depth1_SearchFrontierFutility(const AIPerlexTestFixture& fix, int alpha)
+ 	{
+ 		return fix.search_node(/*depth=*/1, /*ply=*/1, alpha, alpha + 1, /*is_pv_node=*/false);
+ 	}
+@@ -90,95 +90,95 @@ namespace {
+ 
+ TEST_CASE("Frontier futility: shipped configuration prunes", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 
+ 	// No set_frontier_futility call: this is what the shipping engine's tuning looks like.
+-	CHECK(eligible(fix));
+-	CHECK(eligible(fix, /*depth=*/2));
++	CHECK(eligible_SearchFrontierFutility(fix));
++	CHECK(eligible_SearchFrontierFutility(fix, /*depth=*/2));
+ }
+ 
+ TEST_CASE("Frontier futility: the runtime flag off makes a node ineligible", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(false);
+ 
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix));
+ }
+ 
+ TEST_CASE("Frontier futility: baseline node is eligible", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+-	CHECK(eligible(fix));
++	CHECK(eligible_SearchFrontierFutility(fix));
+ }
+ 
+ TEST_CASE("Frontier futility: PV nodes are never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, 0, /*is_pv_node=*/true));
+ }
+ 
+ TEST_CASE("Frontier futility: a node in check is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/true));
+ }
+ 
+ TEST_CASE("Frontier futility: an exclusion frame is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/false, /*is_exclusion_frame=*/true));
+ }
+ 
+ TEST_CASE("Frontier futility: max depth 1 prunes only depth 1", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.set_frontier_futility_max_depth(1);
+ 
+-	CHECK(eligible(fix, /*depth=*/1));
+-	CHECK_FALSE(eligible(fix, /*depth=*/2));
++	CHECK(eligible_SearchFrontierFutility(fix, /*depth=*/1));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, /*depth=*/2));
+ }
+ 
+ TEST_CASE("Frontier futility: max depth 2 admits depth 2 and never depth 3", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.set_frontier_futility_max_depth(2);
+ 
+-	CHECK(eligible(fix, /*depth=*/1));
+-	CHECK(eligible(fix, /*depth=*/2));
+-	CHECK_FALSE(eligible(fix, /*depth=*/3));
++	CHECK(eligible_SearchFrontierFutility(fix, /*depth=*/1));
++	CHECK(eligible_SearchFrontierFutility(fix, /*depth=*/2));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, /*depth=*/3));
+ }
+ 
+ TEST_CASE("Frontier futility: a mate-range alpha is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, /*alpha=*/GameValues::Mate_Threshold));
+-	CHECK_FALSE(eligible(fix, 1, /*alpha=*/-GameValues::Mate_Threshold));
+-	CHECK(eligible(fix, 1, /*alpha=*/GameValues::Mate_Threshold - 1));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/GameValues::Mate_Threshold));
++	CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/-GameValues::Mate_Threshold));
++	CHECK(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/GameValues::Mate_Threshold - 1));
+ }
+ 
+ // The band is the literal 29744: a mate 150 plies out (29850) is inside it.
+ TEST_CASE("Frontier futility: a deep-mate alpha is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+ 	for (const int sign : {1, -1}) {
+-		CHECK_FALSE(eligible(fix, 1, /*alpha=*/sign * 29850));
+-		CHECK_FALSE(eligible(fix, 1, /*alpha=*/sign * 29745));
+-		CHECK_FALSE(eligible(fix, 1, /*alpha=*/sign * 29744));
+-		CHECK(eligible(fix, 1, /*alpha=*/sign * 29743));
++		CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/sign * 29850));
++		CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/sign * 29745));
++		CHECK_FALSE(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/sign * 29744));
++		CHECK(eligible_SearchFrontierFutility(fix, 1, /*alpha=*/sign * 29743));
+ 	}
+ }
+ 
+@@ -191,57 +191,57 @@ TEST_CASE("Frontier futility: a deep-mate alpha is never pruned", "[search][futi
+ 
+ TEST_CASE("Frontier futility: a node in check skips nothing", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kInCheckFen);
++	AIPerlexTestFixture fix(kInCheckFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchFrontierFutility(fix, kHighAlpha_SearchFrontierFutility);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ }
+ 
+ TEST_CASE("Frontier futility: a PV node skips nothing", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+-	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 100, /*is_pv_node=*/true);
++	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchFrontierFutility, kHighAlpha_SearchFrontierFutility + 100, /*is_pv_node=*/true);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ }
+ 
+ TEST_CASE("Frontier futility: a depth-2 node skips nothing at max depth 1", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.set_frontier_futility_max_depth(1);
+ 	fix.arm_clock();
+ 
+-	// The children are depth-1 nodes too, but their alpha is -kHighAlpha - 1, far below any
++	// The children are depth-1 nodes too, but their alpha is -kHighAlpha_SearchFrontierFutility - 1, far below any
+ 	// evaluation plus the margin, so none of them skips either.
+-	fix.search_node(/*depth=*/2, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	fix.search_node(/*depth=*/2, /*ply=*/1, kHighAlpha_SearchFrontierFutility, kHighAlpha_SearchFrontierFutility + 1, /*is_pv_node=*/false);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ }
+ 
+ TEST_CASE("Frontier futility: an exclusion frame skips nothing", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 
+-	fix.search_node_excluding(/*depth=*/1, /*ply=*/1, "c3d5", kHighAlpha, kHighAlpha + 1);
++	fix.search_node_excluding(/*depth=*/1, /*ply=*/1, "c3d5", kHighAlpha_SearchFrontierFutility, kHighAlpha_SearchFrontierFutility + 1);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ }
+ 
+ TEST_CASE("Frontier futility: a mate-range alpha skips nothing", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+-	search_depth1(fix, GameValues::Mate_Threshold);
++	search_depth1_SearchFrontierFutility(fix, GameValues::Mate_Threshold);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ }
+@@ -252,7 +252,7 @@ TEST_CASE("Frontier futility: a mate-range alpha skips nothing", "[search][futil
+ 
+ TEST_CASE("Frontier futility: skips exactly the quiet, non-checking later moves", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+@@ -261,14 +261,14 @@ TEST_CASE("Frontier futility: skips exactly the quiet, non-checking later moves"
+ 	const int expected = fix.count_frontier_candidates(/*ply=*/1);
+ 	REQUIRE(expected == 21);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchFrontierFutility(fix, kHighAlpha_SearchFrontierFutility);
+ 
+ 	CHECK(fix.frontier_skips() == expected);
+ }
+ 
+ TEST_CASE("Frontier futility: neither live killer is skipped", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+@@ -279,18 +279,18 @@ TEST_CASE("Frontier futility: neither live killer is skipped", "[search][futilit
+ 	const int expected = fix.count_frontier_candidates(/*ply=*/1);
+ 	REQUIRE(expected == 19);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchFrontierFutility(fix, kHighAlpha_SearchFrontierFutility);
+ 
+ 	CHECK(fix.frontier_skips() == expected);
+ }
+ 
+ TEST_CASE("Frontier futility: the flag off skips nothing", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(false);
+ 	fix.arm_clock();
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchFrontierFutility(fix, kHighAlpha_SearchFrontierFutility);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ }
+@@ -305,7 +305,7 @@ TEST_CASE("Frontier futility: the margin is measured from the parent's evaluatio
+ 	inside.arm_clock();
+ 	const int threshold = inside.static_eval() + inside.frontier_futility_margin();
+ 
+-	search_depth1(inside, threshold - 1);
++	search_depth1_SearchFrontierFutility(inside, threshold - 1);
+ 	CHECK(inside.frontier_skips() == 0);
+ 
+ 	AIPerlexTestFixture at(kRookUpFen);
+@@ -314,7 +314,7 @@ TEST_CASE("Frontier futility: the margin is measured from the parent's evaluatio
+ 	const int expected = at.count_frontier_candidates(/*ply=*/1);
+ 	REQUIRE(expected > 0);
+ 
+-	search_depth1(at, threshold);
++	search_depth1_SearchFrontierFutility(at, threshold);
+ 	CHECK(at.frontier_skips() == expected);
+ }
+ 
+@@ -326,7 +326,7 @@ TEST_CASE("Frontier futility: the first legal move is always searched", "[search
+ 	REQUIRE(fix.count_legal_moves() == 1);
+ 
+ 	// Skipping the only move would leave the node without one and report a stalemate draw.
+-	const int score = search_depth1(fix, kHighAlpha);
++	const int score = search_depth1_SearchFrontierFutility(fix, kHighAlpha_SearchFrontierFutility);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ 	CHECK(score != GameValues::Draw);
+@@ -343,7 +343,7 @@ TEST_CASE("Frontier futility: a move that draws on the spot is never skipped", "
+ 	constexpr int kAlpha = -100;
+ 	REQUIRE(fix.static_eval() + fix.frontier_futility_margin() <= kAlpha);
+ 
+-	const int score = search_depth1(fix, kAlpha);
++	const int score = search_depth1_SearchFrontierFutility(fix, kAlpha);
+ 
+ 	CHECK(fix.frontier_skips() == 0);
+ 	CHECK(score == GameValues::Draw);
+@@ -351,11 +351,11 @@ TEST_CASE("Frontier futility: a move that draws on the spot is never skipped", "
+ 
+ TEST_CASE("Frontier futility: the board is restored after every skip", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kMixedFen);
++	AIPerlexTestFixture fix(kMixedFen_SearchFrontierFutility);
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchFrontierFutility(fix, kHighAlpha_SearchFrontierFutility);
+ 
+ 	REQUIRE(fix.frontier_skips() > 0);
+ 	CHECK(fix.search_board_restored());
+@@ -372,7 +372,7 @@ TEST_CASE("Frontier futility: a fail-low is floored at eval + margin and stored
+ 	// child returns below alpha, as a draw does. Here every searched move draws and the two pawn
+ 	// pushes are skipped, so without the floor the node would report and store the draw score, a
+ 	// claim the skipped pushes were never searched to support.
+-	AIPerlexTestFixture on(kFiftyMoveEdgeFen);
++	AIPerlexTestFixture on(kFiftyMoveEdgeFen_SearchFrontierFutility);
+ 	on.set_frontier_futility(true);
+ 	on.arm_clock();
+ 	const int floor = on.static_eval() + on.frontier_futility_margin();
+@@ -381,7 +381,7 @@ TEST_CASE("Frontier futility: a fail-low is floored at eval + margin and stored
+ 	// A killer sorts ahead of both pushes, so the first legal move searched is a drawing one.
+ 	on.store_killer_uci(/*ply=*/1, "e1e2");
+ 
+-	const int score = search_depth1(on, alpha);
++	const int score = search_depth1_SearchFrontierFutility(on, alpha);
+ 
+ 	// Both pushes skipped means neither was the first legal move, so every searched child drew.
+ 	REQUIRE(on.frontier_skips() == 2);
+@@ -407,7 +407,7 @@ TEST_CASE("Frontier futility: the floor only ever raises the value", "[search][f
+ 	const int floor = fix.static_eval() + fix.frontier_futility_margin();
+ 	const int alpha = floor + 100;
+ 
+-	const int score = search_depth1(fix, alpha);
++	const int score = search_depth1_SearchFrontierFutility(fix, alpha);
+ 
+ 	REQUIRE(fix.frontier_skips() > 0);
+ 	CHECK(score == alpha);
+@@ -450,13 +450,13 @@ TEST_CASE("Frontier futility: depth 2 keeps a push to the seventh that depth 1 s
+ 		AIPerlexTestFixture shallow(s.fen);
+ 		enable_depth2_alone(shallow);
+ 		shallow.store_killer_uci(/*ply=*/1, s.killer);
+-		search_depth1(shallow, kHighAlpha);
++		search_depth1_SearchFrontierFutility(shallow, kHighAlpha_SearchFrontierFutility);
+ 		REQUIRE(shallow.frontier_skips() == 3);
+ 
+ 		AIPerlexTestFixture deep(s.fen);
+ 		enable_depth2_alone(deep);
+ 		deep.store_killer_uci(/*ply=*/1, s.killer);
+-		search_depth2(deep, kHighAlpha);
++		search_depth2(deep, kHighAlpha_SearchFrontierFutility);
+ 		CHECK(deep.frontier_skips() == 2);
+ 	}
+ }
+@@ -465,7 +465,7 @@ TEST_CASE("Frontier futility: a depth-2 fail-low is floored at eval + 300 and st
+ {
+ 	// As the depth-1 floor case: every searched move draws and the two pawn pushes are skipped, so
+ 	// without the floor the node would report the draw. The floor reads the depth-2 margin.
+-	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
++	AIPerlexTestFixture fix(kFiftyMoveEdgeFen_SearchFrontierFutility);
+ 	enable_depth2_alone(fix);
+ 	const int floor = fix.static_eval() + kDepth2Margin;
+ 	REQUIRE(floor > GameValues::Draw);
+diff --git a/StratChessTests/SearchFutilityTests.cpp b/StratChessTests/SearchFutilityTests.cpp
+index bbeeb8a7..a9848a5e 100644
+--- a/StratChessTests/SearchFutilityTests.cpp
++++ b/StratChessTests/SearchFutilityTests.cpp
+@@ -15,7 +15,7 @@
+ 
+ namespace {
+ 	// Quiet middlegame position, both sides far above the zugzwang floor.
+-	constexpr const char* kBaselineFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kBaselineFen_SearchFutility = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// King and pawn against king: the side to move has no non-pawn piece, which is the endgame
+ 	// class the material floor exists for.
+@@ -33,7 +33,7 @@ namespace {
+ 
+ 	// The baseline call: shallow, non-PV, not in check, no exclusion, beta nowhere near a mate
+ 	// score. Every case below changes exactly one of these.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 1, int beta = 0, bool is_pv_node = false,
++	bool eligible_SearchFutility(const AIPerlexTestFixture& fix, int depth = 1, int beta = 0, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false)
+ 	{
+ 		return fix.reverse_futility_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame);
+@@ -46,67 +46,67 @@ namespace {
+ 
+ TEST_CASE("Reverse futility: shipped configuration prunes", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 
+ 	// No set_reverse_futility call: this is what the shipping engine's tuning looks like.
+-	CHECK(eligible(fix));
++	CHECK(eligible_SearchFutility(fix));
+ }
+ 
+ TEST_CASE("Reverse futility: the runtime flag off makes a node ineligible", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(false);
+ 
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchFutility(fix));
+ }
+ 
+ TEST_CASE("Reverse futility: baseline node is eligible", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 
+-	CHECK(eligible(fix));
++	CHECK(eligible_SearchFutility(fix));
+ }
+ 
+ TEST_CASE("Reverse futility: PV nodes are never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchFutility(fix, 1, 0, /*is_pv_node=*/true));
+ }
+ 
+ TEST_CASE("Reverse futility: a node in check is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchFutility(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/true));
+ }
+ 
+ TEST_CASE("Reverse futility: an exclusion frame is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 
+ 	// A verification search's fail-low is what grants a singular extension, so it must come from
+ 	// a search rather than from this margin.
+-	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchFutility(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/false, /*is_exclusion_frame=*/true));
+ }
+ 
+ TEST_CASE("Reverse futility: the depth band is a closed interval", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 	fix.set_reverse_futility_max_depth(3);
+ 
+-	CHECK(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK(eligible_SearchFutility(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchFutility(fix, /*depth=*/4));
+ }
+ 
+ TEST_CASE("Reverse futility: the band abuts null move's floor", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 	fix.set_reverse_futility_max_depth(3);
+ 	fix.set_null_move_min_depth(3);
+@@ -115,19 +115,19 @@ TEST_CASE("Reverse futility: the band abuts null move's floor", "[search][futili
+ 	// costs nothing extra only while the bands abut: the first depth above the futility band is
+ 	// already inside null move's, so no depth is left where the floor is computed for a node
+ 	// neither guard can use. Moving either knob opens such a gap.
+-	CHECK(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK(eligible_SearchFutility(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchFutility(fix, /*depth=*/4));
+ 	CHECK(fix.try_null_move(/*depth=*/4, /*beta=*/1, /*ply=*/1, /*is_pv_node=*/false, /*in_check=*/false));
+ }
+ 
+ TEST_CASE("Reverse futility: a mate-range beta is never pruned", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 
+-	CHECK_FALSE(eligible(fix, 1, /*beta=*/GameValues::Mate_Threshold));
+-	CHECK_FALSE(eligible(fix, 1, /*beta=*/-GameValues::Mate_Threshold));
+-	CHECK(eligible(fix, 1, /*beta=*/GameValues::Mate_Threshold - 1));
++	CHECK_FALSE(eligible_SearchFutility(fix, 1, /*beta=*/GameValues::Mate_Threshold));
++	CHECK_FALSE(eligible_SearchFutility(fix, 1, /*beta=*/-GameValues::Mate_Threshold));
++	CHECK(eligible_SearchFutility(fix, 1, /*beta=*/GameValues::Mate_Threshold - 1));
+ }
+ 
+ TEST_CASE("Reverse futility: below the zugzwang floor nothing is pruned", "[search][futility]")
+@@ -137,7 +137,7 @@ TEST_CASE("Reverse futility: below the zugzwang floor nothing is pruned", "[sear
+ 
+ 	// The side to move has no non-pawn piece, so "already good enough" is exactly the claim a
+ 	// zugzwang position falsifies.
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchFutility(fix));
+ }
+ 
+ // ============================================================================
+@@ -240,7 +240,7 @@ TEST_CASE("Reverse futility: a probed entry's static eval stands in for Evaluate
+ 	// A beta no search of this position reaches, so only an eval served from the table can cut it.
+ 	constexpr int kBeta = 3000;
+ 	const auto score_with = [](bool plant) {
+-		AIPerlexTestFixture fix(kBaselineFen);
++		AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 		fix.set_reverse_futility(true);
+ 		fix.arm_clock();
+ 		REQUIRE(fix.evaluate() < kBeta - 1000);
+@@ -255,7 +255,7 @@ TEST_CASE("Reverse futility: a probed entry's static eval stands in for Evaluate
+ 
+ TEST_CASE("Reverse futility: cut children leave no killer or history behind", "[search][futility]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 	fix.set_reverse_futility(true);
+ 	// Late move pruning would skip late moves at this depth-2 node and suppress the store asserted below.
+ 	fix.set_late_move_pruning(false);
+@@ -327,11 +327,11 @@ namespace {
+ 		bool with_move = false;
+ 	};
+ 
+-	// One non-PV node of kBaselineFen with a planted entry, at a beta just above its static
++	// One non-PV node of kBaselineFen_SearchFutility with a planted entry, at a beta just above its static
+ 	// evaluation so the unrefined guard never cuts.
+ 	RefineOutcome search_with_planted_entry(bool refine, int node_depth, const PlantedEntry& planted)
+ 	{
+-		AIPerlexTestFixture fix(kBaselineFen);
++		AIPerlexTestFixture fix(kBaselineFen_SearchFutility);
+ 		fix.set_reverse_futility(true);
+ 		fix.set_reverse_futility_tt_refine(refine);
+ 		fix.arm_clock();
+@@ -380,7 +380,7 @@ TEST_CASE("Reverse futility: UPPER, mate-range and quiescence entries never refi
+ 	CHECK(search_with_planted_entry(true, 2, {2, BoundType::EXACT, 500, SearchPhase::QUIESCENCE}).searched);
+ 
+ 	// A mate score clears any margin, so only the mate-range guard keeps it out.
+-	const int mate_over_beta = GameValues::Mate_Threshold - AIPerlexTestFixture(kBaselineFen).static_eval();
++	const int mate_over_beta = GameValues::Mate_Threshold - AIPerlexTestFixture(kBaselineFen_SearchFutility).static_eval();
+ 	CHECK(search_with_planted_entry(true, 2, {1, BoundType::LOWER, mate_over_beta}).searched);
+ }
+ 
+@@ -388,12 +388,12 @@ TEST_CASE("Reverse futility: after IIR, a same-label entry without a move refine
+ {
+ 	// IIR fires only without a hash move, and turns this depth-4 node into a depth-3 one inside the
+ 	// band. A depth-3 entry missed the depth-4 cutoff, so only the refinement can cut on it.
+-	constexpr int kMargin = 300;
+-	CHECK_FALSE(search_with_planted_entry(true, 4, {3, BoundType::LOWER, kMargin}).searched);
+-	CHECK(search_with_planted_entry(false, 4, {3, BoundType::LOWER, kMargin}).searched);
++	constexpr int kMargin_SearchFutility = 300;
++	CHECK_FALSE(search_with_planted_entry(true, 4, {3, BoundType::LOWER, kMargin_SearchFutility}).searched);
++	CHECK(search_with_planted_entry(false, 4, {3, BoundType::LOWER, kMargin_SearchFutility}).searched);
+ 
+ 	// With a move, IIR does not fire and depth 4 is outside the band.
+-	CHECK(search_with_planted_entry(true, 4, {3, BoundType::LOWER, kMargin, SearchPhase::MAIN, true}).searched);
++	CHECK(search_with_planted_entry(true, 4, {3, BoundType::LOWER, kMargin_SearchFutility, SearchPhase::MAIN, true}).searched);
+ }
+ 
+ TEST_CASE("Reverse futility: a TT value at or below static evaluation does not stop a cut", "[search][futility]")
+diff --git a/StratChessTests/SearchHistoryPruningTests.cpp b/StratChessTests/SearchHistoryPruningTests.cpp
+index 34d71222..9c1a2c63 100644
+--- a/StratChessTests/SearchHistoryPruningTests.cpp
++++ b/StratChessTests/SearchHistoryPruningTests.cpp
+@@ -12,11 +12,11 @@
+ 
+ namespace {
+ 	// Quiet middlegame position with castling rights, for the guards that never look at the board.
+-	constexpr const char* kBaselineFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kBaselineFen_SearchHistoryPruning = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// 29 legal moves: captures and promotions sort first; Qd4 and Qh5 are quiet checks. White keeps a queen
+ 	// and a knight, so the node is zugzwang-safe. Verified against python-chess.
+-	constexpr const char* kMixedFen = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
++	constexpr const char* kMixedFen_SearchHistoryPruning = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
+ 
+ 	// 18 legal moves, all quiet; Ra8 is the one check. Verified against python-chess.
+ 	constexpr const char* kQuietOnlyFen = "7k/8/8/8/8/8/8/R3K1N1 w - - 0 1";
+@@ -25,11 +25,11 @@ namespace {
+ 	constexpr const char* kOnePieceFen = "4k3/8/8/8/8/8/PPP5/R3K3 w - - 0 1";
+ 
+ 	// White in check from the e8 rook with 15 legal evasions. Verified against python-chess.
+-	constexpr const char* kInCheckFen = "1k2r3/8/7R/2NN2B1/Q7/8/1B5R/4K3 w - - 0 1";
++	constexpr const char* kInCheckFen_SearchHistoryPruning = "1k2r3/8/7R/2NN2B1/Q7/8/1B5R/4K3 w - - 0 1";
+ 
+ 	// White a knight, a bishop and a pawn up, one half-move from the fifty-move limit: every piece move
+ 	// draws on the spot, and only the two pawn pushes do not. Verified against python-chess.
+-	constexpr const char* kFiftyMoveEdgeFen = "k7/8/8/8/3N4/8/P6B/4K3 w - - 99 1";
++	constexpr const char* kFiftyMoveEdgeFen_SearchHistoryPruning = "k7/8/8/8/3N4/8/P6B/4K3 w - - 99 1";
+ 
+ 	// White a queen and a rook for a knight and a bishop down, one half-move from the fifty-move limit: the
+ 	// four pawn moves fail low and every piece move draws. Verified against python-chess.
+@@ -41,13 +41,13 @@ namespace {
+ 
+ 	// Far above anything these positions reach and outside the mate range: no searched move fails
+ 	// high, so every legal move is visited.
+-	constexpr int kHighAlpha = 5000;
++	constexpr int kHighAlpha_SearchHistoryPruning = 5000;
+ 
+ 	using Tally = AIPerlexTestFixture::HistoryPruneTally;
+ 
+ 	// The baseline call: depth 1 in a band of 2, non-PV, not in check, no exclusion, zugzwang-safe, far
+ 	// from mate. Every eligibility case changes exactly one of these.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 1, int alpha = 0, int beta = 1, bool is_pv_node = false,
++	bool eligible_SearchHistoryPruning(const AIPerlexTestFixture& fix, int depth = 1, int alpha = 0, int beta = 1, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false, bool zugzwang_safe = true)
+ 	{
+ 		return fix.history_pruning_eligible(depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame,
+@@ -69,7 +69,7 @@ namespace {
+ 		return fix;
+ 	}
+ 
+-	int search_depth1(const AIPerlexTestFixture& fix, int alpha)
++	int search_depth1_SearchHistoryPruning(const AIPerlexTestFixture& fix, int alpha)
+ 	{
+ 		return fix.search_node(/*depth=*/1, /*ply=*/1, alpha, alpha + 1, /*is_pv_node=*/false);
+ 	}
+@@ -88,52 +88,52 @@ namespace {
+ 
+ TEST_CASE("History pruning: ships at max depth 2, and max depth 0 makes every node ineligible", "[search][histprune]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchHistoryPruning);
+ 	CHECK(SearchTuning{}.history_pruning_max_depth == 2);
+ 	CHECK(SearchTuning{}.history_pruning_threshold == 0);
+ 
+ 	fix.set_history_pruning(0, /*threshold=*/0);
+ 	for (int depth = 0; depth <= 4; ++depth)
+-		CHECK_FALSE(eligible(fix, depth));
++		CHECK_FALSE(eligible_SearchHistoryPruning(fix, depth));
+ }
+ 
+ TEST_CASE("History pruning: the depth band is 1 to the inclusive maximum", "[search][histprune]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchHistoryPruning);
+ 	fix.set_history_pruning(2);
+ 
+-	CHECK_FALSE(eligible(fix, /*depth=*/0));
+-	CHECK(eligible(fix, /*depth=*/1));
+-	CHECK(eligible(fix, /*depth=*/2));
+-	CHECK_FALSE(eligible(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, /*depth=*/0));
++	CHECK(eligible_SearchHistoryPruning(fix, /*depth=*/1));
++	CHECK(eligible_SearchHistoryPruning(fix, /*depth=*/2));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, /*depth=*/3));
+ 
+ 	fix.set_history_pruning(3);
+-	CHECK(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK(eligible_SearchHistoryPruning(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, /*depth=*/4));
+ }
+ 
+ TEST_CASE("History pruning: each node-level guard makes a node ineligible", "[search][histprune]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchHistoryPruning);
+ 	fix.set_history_pruning(2);
+-	REQUIRE(eligible(fix));
++	REQUIRE(eligible_SearchHistoryPruning(fix));
+ 
+-	CHECK_FALSE(eligible(fix, 1, 0, 1, /*is_pv_node=*/true));
+-	CHECK_FALSE(eligible(fix, 1, 0, 1, false, /*in_check=*/true));
+-	CHECK_FALSE(eligible(fix, 1, 0, 1, false, false, /*is_exclusion_frame=*/true));
+-	CHECK_FALSE(eligible(fix, 1, 0, 1, false, false, false, /*zugzwang_safe=*/false));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, 1, 0, 1, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, 1, 0, 1, false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, 1, 0, 1, false, false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, 1, 0, 1, false, false, false, /*zugzwang_safe=*/false));
+ }
+ 
+ TEST_CASE("History pruning: both window endpoints must be outside the mate range", "[search][histprune]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchHistoryPruning);
+ 	fix.set_history_pruning(2);
+ 	const int mate = GameValues::Mate_Threshold;
+ 
+-	CHECK(eligible(fix, 1, mate - 2, mate - 1));
+-	CHECK_FALSE(eligible(fix, 1, mate - 1, mate)); // beta reaches the threshold
+-	CHECK(eligible(fix, 1, -mate + 1, -mate + 2));
+-	CHECK_FALSE(eligible(fix, 1, -mate, -mate + 1)); // alpha reaches the threshold
++	CHECK(eligible_SearchHistoryPruning(fix, 1, mate - 2, mate - 1));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, 1, mate - 1, mate)); // beta reaches the threshold
++	CHECK(eligible_SearchHistoryPruning(fix, 1, -mate + 1, -mate + 2));
++	CHECK_FALSE(eligible_SearchHistoryPruning(fix, 1, -mate, -mate + 1)); // alpha reaches the threshold
+ }
+ 
+ // ============================================================================
+@@ -151,36 +151,36 @@ TEST_CASE("History pruning: an ineligible node skips nothing", "[search][histpru
+ 	};
+ 	SECTION("max depth 0")
+ 	{
+-		auto fix = seeded(kMixedFen, 0);
++		auto fix = seeded(kMixedFen_SearchHistoryPruning, 0);
+ 		REQUIRE(fix.tally_history_pruning(/*ply=*/1, 0).candidates == 6);
+-		search_depth1(fix, kHighAlpha);
++		search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 		CHECK(fix.histprune_skips() == 0);
+ 	}
+ 	SECTION("PV node")
+ 	{
+-		auto fix = seeded(kMixedFen, 1);
++		auto fix = seeded(kMixedFen_SearchHistoryPruning, 1);
+ 		// A null window, so only the PV flag makes the node ineligible.
+-		fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/true);
++		fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchHistoryPruning, kHighAlpha_SearchHistoryPruning + 1, /*is_pv_node=*/true);
+ 		CHECK(fix.histprune_skips() == 0);
+ 	}
+ 	SECTION("mate-range window")
+ 	{
+-		auto fix = seeded(kMixedFen, 1);
+-		search_depth1(fix, GameValues::Mate_Threshold - 1);
++		auto fix = seeded(kMixedFen_SearchHistoryPruning, 1);
++		search_depth1_SearchHistoryPruning(fix, GameValues::Mate_Threshold - 1);
+ 		CHECK(fix.histprune_skips() == 0);
+ 	}
+ 	SECTION("exclusion frame")
+ 	{
+-		auto fix = seeded(kMixedFen, 1);
+-		fix.search_node_excluding(/*depth=*/1, /*ply=*/1, "c3d5", kHighAlpha, kHighAlpha + 1);
++		auto fix = seeded(kMixedFen_SearchHistoryPruning, 1);
++		fix.search_node_excluding(/*depth=*/1, /*ply=*/1, "c3d5", kHighAlpha_SearchHistoryPruning, kHighAlpha_SearchHistoryPruning + 1);
+ 		CHECK(fix.histprune_skips() == 0);
+ 	}
+ 	SECTION("in check")
+ 	{
+-		auto fix = isolated_fixture(kInCheckFen);
++		auto fix = isolated_fixture(kInCheckFen_SearchHistoryPruning);
+ 		penalize_all(fix, std::array{"c5e6", "d5e7", "g5e7", "h6e6", "h2e2", "a4e4"}, 3);
+ 		REQUIRE(fix.tally_history_pruning(/*ply=*/1, 0).candidates > 0);
+-		search_depth1(fix, kHighAlpha);
++		search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 		CHECK(fix.histprune_skips() == 0);
+ 	}
+ 	SECTION("one non-pawn piece")
+@@ -188,7 +188,7 @@ TEST_CASE("History pruning: an ineligible node skips nothing", "[search][histpru
+ 		auto fix = isolated_fixture(kOnePieceFen);
+ 		penalize_all(fix, std::array{"a2a3", "b2b3", "c2c3", "a1b1", "e1f2"}, 3);
+ 		REQUIRE(fix.tally_history_pruning(/*ply=*/1, 0).candidates > 0);
+-		search_depth1(fix, kHighAlpha);
++		search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 		CHECK(fix.histprune_skips() == 0);
+ 	}
+ }
+@@ -201,7 +201,7 @@ TEST_CASE("History pruning: skips exactly the quiets scored below minus the thre
+ {
+ 	// Four quiets at -9, one at exactly -4, a quiet check at -9 and the rest unseen at 0. Threshold 4 skips
+ 	// the -9 quiets that do not check; the -4 move and the unseen ones stay.
+-	auto fix = isolated_fixture(kMixedFen, /*max_depth=*/1, /*threshold=*/4);
++	auto fix = isolated_fixture(kMixedFen_SearchHistoryPruning, /*max_depth=*/1, /*threshold=*/4);
+ 	penalize_all(fix, std::array{"c3e4", "c3a4", "c3e2", "d1g4", "d1d4"}, 3);
+ 	fix.penalize_history_uci("e1f2", 2);
+ 
+@@ -213,7 +213,7 @@ TEST_CASE("History pruning: skips exactly the quiets scored below minus the thre
+ 	// At threshold 0 the -4 move joins them.
+ 	REQUIRE(fix.tally_history_pruning(/*ply=*/1, 0).candidates == tally.candidates + 1);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 
+ 	CHECK(fix.histprune_skips() == tally.candidates);
+ 	CHECK(fix.search_board_restored());
+@@ -221,14 +221,14 @@ TEST_CASE("History pruning: skips exactly the quiets scored below minus the thre
+ 
+ TEST_CASE("History pruning: threshold 0 skips any negative score but never an unseen move", "[search][histprune]")
+ {
+-	auto fix = isolated_fixture(kMixedFen);
++	auto fix = isolated_fixture(kMixedFen_SearchHistoryPruning);
+ 	penalize_all(fix, std::array{"c3e4", "c3a4"}, 1);
+ 
+ 	const Tally tally = fix.tally_history_pruning(/*ply=*/1, 0);
+ 	REQUIRE(tally.candidates == 2);
+ 	REQUIRE(tally.unseen > 0);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 
+ 	CHECK(fix.histprune_skips() == tally.candidates);
+ }
+@@ -237,14 +237,14 @@ TEST_CASE("History pruning: a continuation malus alone puts a quiet below the th
+ {
+ 	// The guard reads the ordering score LMR reads, continuation entries included: here the butterfly entry
+ 	// stays 0, so only the 1-ply continuation entry makes Ne4 negative.
+-	auto fix = isolated_fixture(kMixedFen);
++	auto fix = isolated_fixture(kMixedFen_SearchHistoryPruning);
+ 	fix.set_previous_move_to(/*ply=*/1, "c3d5");
+ 	fix.penalize_continuation_uci(/*ply=*/1, "c3e4", 3);
+ 
+ 	const Tally tally = fix.tally_history_pruning(/*ply=*/1, 0);
+ 	REQUIRE(tally.candidates == 1);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 
+ 	CHECK(fix.histprune_skips() == 1);
+ }
+@@ -265,21 +265,21 @@ TEST_CASE("History pruning: the first legal move is always searched", "[search][
+ 	REQUIRE(tally.negative_checks == 1);
+ 	REQUIRE(tally.candidates == 16);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 
+ 	CHECK(fix.histprune_skips() == tally.candidates);
+ }
+ 
+ TEST_CASE("History pruning: castling is searched", "[search][histprune]")
+ {
+-	auto fix = isolated_fixture(kBaselineFen);
++	auto fix = isolated_fixture(kBaselineFen_SearchHistoryPruning);
+ 	penalize_all(fix, std::array{"e1g1", "e1c1", "a2a3", "g2g3"}, 3);
+ 
+ 	const Tally tally = fix.tally_history_pruning(/*ply=*/1, 0);
+ 	REQUIRE(tally.negative_castles == 2);
+ 	REQUIRE(tally.candidates == 2);
+ 
+-	search_depth1(fix, kHighAlpha);
++	search_depth1_SearchHistoryPruning(fix, kHighAlpha_SearchHistoryPruning);
+ 
+ 	CHECK(fix.histprune_skips() == tally.candidates);
+ }
+@@ -297,7 +297,7 @@ TEST_CASE("History pruning: a move that repeats the position is searched", "[sea
+ 	REQUIRE(tally.negative_draws == 1);
+ 	REQUIRE(tally.candidates == 3);
+ 
+-	fix.search_node_after(line, /*depth=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	fix.search_node_after(line, /*depth=*/1, kHighAlpha_SearchHistoryPruning, kHighAlpha_SearchHistoryPruning + 1, /*is_pv_node=*/false);
+ 
+ 	CHECK(fix.histprune_skips() == tally.candidates);
+ }
+@@ -327,7 +327,7 @@ TEST_CASE("History pruning: a killer a singular verification stored after scorin
+ 	REQUIRE(tally.candidates == 16);
+ 	REQUIRE_FALSE(fix.has_killer(kPly));
+ 
+-	fix.search_node(/*depth=*/1, kPly, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	fix.search_node(/*depth=*/1, kPly, kHighAlpha_SearchHistoryPruning, kHighAlpha_SearchHistoryPruning + 1, /*is_pv_node=*/false);
+ 
+ 	REQUIRE(fix.singular_verifications() == 1);
+ 	REQUIRE(fix.first_killer_uci(kPly) == "g1f3");
+@@ -345,7 +345,7 @@ TEST_CASE("History pruning: a skipped fail-low returns alpha and stores UPPER at
+ 	// have failed high. The node may claim alpha, not the draw it searched.
+ 	constexpr int kAlpha = 100;
+ 
+-	auto fix = isolated_fixture(kFiftyMoveEdgeFen, /*max_depth=*/2);
++	auto fix = isolated_fixture(kFiftyMoveEdgeFen_SearchHistoryPruning, /*max_depth=*/2);
+ 	penalize_all(fix, std::array{"a2a3", "a2a4"}, 1);
+ 	// Shallower than the node, so it supplies no cutoff and the store replaces it.
+ 	fix.store_main_entry(1234, /*depth=*/1, /*ply=*/1, BoundType::EXACT);
+@@ -382,7 +382,7 @@ TEST_CASE("History pruning: the same node without a skip fails high", "[search][
+ 	// of its skips, not because the position is a fail-low.
+ 	constexpr int kAlpha = 100;
+ 
+-	auto fix = isolated_fixture(kFiftyMoveEdgeFen, /*max_depth=*/0);
++	auto fix = isolated_fixture(kFiftyMoveEdgeFen_SearchHistoryPruning, /*max_depth=*/0);
+ 	penalize_all(fix, std::array{"a2a3", "a2a4"}, 1);
+ 
+ 	const int score = fix.search_node(/*depth=*/2, /*ply=*/1, kAlpha, kAlpha + 1, /*is_pv_node=*/false);
+@@ -428,11 +428,11 @@ TEST_CASE("History pruning: a searched cutoff after a skip stores LOWER", "[sear
+ 
+ TEST_CASE("History pruning: max depth 0 searches the same tree whatever the threshold", "[search][histprune][nodes]")
+ {
+-	AIPerlexTestFixture base(kBaselineFen);
++	AIPerlexTestFixture base(kBaselineFen_SearchHistoryPruning);
+ 	base.set_history_pruning(0, /*threshold=*/0);
+ 	const SearchResult base_result = base.result_to_depth(6);
+ 
+-	AIPerlexTestFixture off(kBaselineFen);
++	AIPerlexTestFixture off(kBaselineFen_SearchHistoryPruning);
+ 	off.set_history_pruning(0, /*threshold=*/1000);
+ 	const SearchResult off_result = off.result_to_depth(6);
+ 
+@@ -444,7 +444,7 @@ TEST_CASE("History pruning: max depth 0 searches the same tree whatever the thre
+ 
+ TEST_CASE("History pruning: the search result reports the skip count", "[search][histprune]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchHistoryPruning);
+ 	fix.set_history_pruning(2);
+ 
+ 	const SearchResult result = fix.result_to_depth(6);
+diff --git a/StratChessTests/SearchIirTests.cpp b/StratChessTests/SearchIirTests.cpp
+index 6967f63c..e0c1322c 100644
+--- a/StratChessTests/SearchIirTests.cpp
++++ b/StratChessTests/SearchIirTests.cpp
+@@ -14,7 +14,7 @@ namespace {
+ 	constexpr int kPly = 1;
+ 
+ 	// The baseline call: depth 5, non-PV, not in check, no exclusion, no hash move.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = kDepth, bool is_pv_node = false, bool in_check = false,
++	bool eligible_SearchIir(const AIPerlexTestFixture& fix, int depth = kDepth, bool is_pv_node = false, bool in_check = false,
+ 	              bool is_exclusion_frame = false, Move hash_move = Move::EmptyMove())
+ 	{
+ 		return fix.iir_eligible(depth, is_pv_node, in_check, is_exclusion_frame, hash_move);
+@@ -35,26 +35,26 @@ TEST_CASE("IIR eligibility", "[search][iir]")
+ {
+ 	AIPerlexTestFixture fix(kFen);
+ 	fix.set_iir(true, kDepth);
+-	REQUIRE(eligible(fix));
++	REQUIRE(eligible_SearchIir(fix));
+ 
+-	CHECK_FALSE(eligible(fix, kDepth - 1));
+-	CHECK(eligible(fix, MAX_PLY));
+-	CHECK_FALSE(eligible(fix, kDepth, /*is_pv_node=*/true));
+-	CHECK_FALSE(eligible(fix, kDepth, false, /*in_check=*/true));
+-	CHECK_FALSE(eligible(fix, kDepth, false, false, /*is_exclusion_frame=*/true));
+-	CHECK_FALSE(eligible(fix, kDepth, false, false, false, AnyLegalMove()));
++	CHECK_FALSE(eligible_SearchIir(fix, kDepth - 1));
++	CHECK(eligible_SearchIir(fix, MAX_PLY));
++	CHECK_FALSE(eligible_SearchIir(fix, kDepth, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchIir(fix, kDepth, false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchIir(fix, kDepth, false, false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchIir(fix, kDepth, false, false, false, AnyLegalMove()));
+ 
+ 	SECTION("the depth floor is the knob")
+ 	{
+ 		fix.set_iir(true, 4);
+-		CHECK(eligible(fix, 4));
+-		CHECK_FALSE(eligible(fix, 3));
++		CHECK(eligible_SearchIir(fix, 4));
++		CHECK_FALSE(eligible_SearchIir(fix, 3));
+ 	}
+ 
+ 	SECTION("the flag")
+ 	{
+ 		fix.set_iir(false);
+-		CHECK_FALSE(eligible(fix));
++		CHECK_FALSE(eligible_SearchIir(fix));
+ 	}
+ }
+ 
+diff --git a/StratChessTests/SearchLateMovePruningTests.cpp b/StratChessTests/SearchLateMovePruningTests.cpp
+index 631aa747..af204695 100644
+--- a/StratChessTests/SearchLateMovePruningTests.cpp
++++ b/StratChessTests/SearchLateMovePruningTests.cpp
+@@ -15,11 +15,11 @@
+ 
+ namespace {
+ 	// Quiet middlegame position, for the eligibility guards that never look at the board.
+-	constexpr const char* kBaselineFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kBaselineFen_SearchLateMovePruning = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// 29 legal moves: two captures and four promotions sort first, and two quiet checks land late.
+ 	// Verified against python-chess.
+-	constexpr const char* kMixedFen = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
++	constexpr const char* kMixedFen_SearchLateMovePruning = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
+ 
+ 	// 31 legal moves, 19 captures (an en passant among them) and 24 promotions, so captures, the en
+ 	// passant, promotions and both killer slots all reach the pruning index. Verified against
+@@ -32,11 +32,11 @@ namespace {
+ 
+ 	// White in check from the e8 rook with 15 legal evasions, most of them quiet interpositions.
+ 	// Verified against python-chess.
+-	constexpr const char* kInCheckFen = "1k2r3/8/7R/2NN2B1/Q7/8/1B5R/4K3 w - - 0 1";
++	constexpr const char* kInCheckFen_SearchLateMovePruning = "1k2r3/8/7R/2NN2B1/Q7/8/1B5R/4K3 w - - 0 1";
+ 
+ 	// White a knight, a bishop and a pawn up, one half-move from the fifty-move limit: every piece
+ 	// move draws on the spot, and only the two pawn pushes do not. Verified against python-chess.
+-	constexpr const char* kFiftyMoveEdgeFen = "k7/8/8/8/3N4/8/P6B/4K3 w - - 99 1";
++	constexpr const char* kFiftyMoveEdgeFen_SearchLateMovePruning = "k7/8/8/8/3N4/8/P6B/4K3 w - - 99 1";
+ 	// Piece moves given history so they sort ahead of the pawn pushes, which then land late.
+ 	constexpr std::array<const char*, 12> kFiftyMoveEdgeEarlyMoves = {"d4b3", "d4b5", "d4c2", "d4c6", "d4e2", "d4e6",
+ 	                                                                  "d4f3", "d4f5", "h2g1", "h2g3", "h2f4", "h2e5"};
+@@ -53,13 +53,13 @@ namespace {
+ 
+ 	// Far above anything these positions reach and outside the mate range: no searched move fails
+ 	// high, so every legal move is visited.
+-	constexpr int kHighAlpha = 5000;
++	constexpr int kHighAlpha_SearchLateMovePruning = 5000;
+ 
+ 	using Tally = AIPerlexTestFixture::LateMoveTally;
+ 
+ 	// The baseline call: depth 2, non-PV null window, not in check, no exclusion, far from mate.
+ 	// Every eligibility case changes exactly one of these.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 2, int alpha = 0, int beta = 1, bool is_pv_node = false,
++	bool eligible_SearchLateMovePruning(const AIPerlexTestFixture& fix, int depth = 2, int alpha = 0, int beta = 1, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false)
+ 	{
+ 		return fix.late_move_pruning_eligible(depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame);
+@@ -91,7 +91,7 @@ namespace {
+ 
+ 	AIPerlexTestFixture depth2_store_fixture()
+ 	{
+-		auto fix = enabled_fixture(kFiftyMoveEdgeFen);
++		auto fix = enabled_fixture(kFiftyMoveEdgeFen_SearchLateMovePruning);
+ 		fix.set_late_move_pruning_depth2_store_upper(true);
+ 		fix.set_reverse_futility(false);
+ 		fix.set_quiet_see_pruning(false);
+@@ -126,61 +126,61 @@ namespace {
+ 
+ TEST_CASE("Late move pruning: the runtime flag starts on, and off makes a node ineligible", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	CHECK(fix.late_move_pruning_enabled());
+ 
+ 	fix.set_late_move_pruning(false);
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix));
+ }
+ 
+ TEST_CASE("Late move pruning: baseline node is eligible", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 
+-	CHECK(eligible(fix));
++	CHECK(eligible_SearchLateMovePruning(fix));
+ }
+ 
+ TEST_CASE("Late move pruning: with the depth-3 flag off, only depth 2 is pruned", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 	fix.set_late_move_pruning_depth3(false);
+ 
+-	CHECK_FALSE(eligible(fix, /*depth=*/1));
+-	CHECK(eligible(fix, /*depth=*/2));
+-	CHECK_FALSE(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/1));
++	CHECK(eligible_SearchLateMovePruning(fix, /*depth=*/2));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/4));
+ }
+ 
+ TEST_CASE("Late move pruning: PV nodes and wider windows are never pruned", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 
+-	CHECK_FALSE(eligible(fix, 2, 0, 1, /*is_pv_node=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, /*beta=*/2));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 2, 0, 1, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 2, 0, /*beta=*/2));
+ }
+ 
+ TEST_CASE("Late move pruning: in-check and exclusion frames are never pruned", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 
+-	CHECK_FALSE(eligible(fix, 2, 0, 1, false, /*in_check=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, 1, false, false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 2, 0, 1, false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 2, 0, 1, false, false, /*is_exclusion_frame=*/true));
+ }
+ 
+ TEST_CASE("Late move pruning: both window endpoints must be outside the mate range", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 	const int mate = GameValues::Mate_Threshold;
+ 
+-	CHECK(eligible(fix, 2, mate - 2, mate - 1));
+-	CHECK_FALSE(eligible(fix, 2, mate - 1, mate)); // beta reaches the threshold
+-	CHECK(eligible(fix, 2, -mate + 1, -mate + 2));
+-	CHECK_FALSE(eligible(fix, 2, -mate, -mate + 1)); // alpha reaches the threshold
++	CHECK(eligible_SearchLateMovePruning(fix, 2, mate - 2, mate - 1));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 2, mate - 1, mate)); // beta reaches the threshold
++	CHECK(eligible_SearchLateMovePruning(fix, 2, -mate + 1, -mate + 2));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 2, -mate, -mate + 1)); // alpha reaches the threshold
+ }
+ 
+ // ============================================================================
+@@ -193,49 +193,49 @@ TEST_CASE("Late move pruning: an ineligible node skips nothing", "[search][lmp]"
+ {
+ 	SECTION("flag off")
+ 	{
+-		AIPerlexTestFixture fix(kMixedFen);
++		AIPerlexTestFixture fix(kMixedFen_SearchLateMovePruning);
+ 		fix.set_late_move_pruning(false);
+ 		fix.arm_clock();
+-		search_depth2(fix, kHighAlpha);
++		search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ 	SECTION("depth 1")
+ 	{
+-		auto fix = enabled_fixture(kMixedFen);
+-		fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++		auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
++		fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchLateMovePruning, kHighAlpha_SearchLateMovePruning + 1, /*is_pv_node=*/false);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ 	SECTION("PV node")
+ 	{
+-		auto fix = enabled_fixture(kMixedFen);
++		auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
+ 		// A null window, so only the PV flag makes the node ineligible.
+-		fix.search_node(/*depth=*/2, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/true);
++		fix.search_node(/*depth=*/2, /*ply=*/1, kHighAlpha_SearchLateMovePruning, kHighAlpha_SearchLateMovePruning + 1, /*is_pv_node=*/true);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ 	SECTION("non-PV node with a wider window")
+ 	{
+-		auto fix = enabled_fixture(kMixedFen);
+-		fix.search_node(/*depth=*/2, /*ply=*/1, kHighAlpha, kHighAlpha + 2, /*is_pv_node=*/false);
++		auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
++		fix.search_node(/*depth=*/2, /*ply=*/1, kHighAlpha_SearchLateMovePruning, kHighAlpha_SearchLateMovePruning + 2, /*is_pv_node=*/false);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ 	SECTION("mate-range window")
+ 	{
+-		auto fix = enabled_fixture(kMixedFen);
++		auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
+ 		search_depth2(fix, GameValues::Mate_Threshold - 1);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ 	SECTION("exclusion frame")
+ 	{
+-		AIPerlexTestFixture fix(kMixedFen);
++		AIPerlexTestFixture fix(kMixedFen_SearchLateMovePruning);
+ 		fix.set_late_move_pruning(true);
+-		fix.search_node_excluding(/*depth=*/2, /*ply=*/1, "c3d5", kHighAlpha, kHighAlpha + 1);
++		fix.search_node_excluding(/*depth=*/2, /*ply=*/1, "c3d5", kHighAlpha_SearchLateMovePruning, kHighAlpha_SearchLateMovePruning + 1);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ 	SECTION("in check")
+ 	{
+-		auto fix = enabled_fixture(kInCheckFen);
++		auto fix = enabled_fixture(kInCheckFen_SearchLateMovePruning);
+ 		REQUIRE(late_moves(fix).candidates > 0);
+-		search_depth2(fix, kHighAlpha);
++		search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 		CHECK(fix.lmp_skips() == 0);
+ 	}
+ }
+@@ -246,7 +246,7 @@ TEST_CASE("Late move pruning: an ineligible node skips nothing", "[search][lmp]"
+ 
+ TEST_CASE("Late move pruning: skips late quiet moves from the thirteenth legal move", "[search][lmp]")
+ {
+-	auto fix = enabled_fixture(kMixedFen);
++	auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
+ 
+ 	// Index 11 is a candidate too, so an off-by-one threshold skips one more; the quiet checks
+ 	// are late, so skipping a checking move would too.
+@@ -255,7 +255,7 @@ TEST_CASE("Late move pruning: skips late quiet moves from the thirteenth legal m
+ 	REQUIRE(fix.tally_late_moves(/*ply=*/1, 11).candidates == tally.candidates + 1);
+ 	REQUIRE(tally.late_checks > 0);
+ 
+-	search_depth2(fix, kHighAlpha);
++	search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 
+ 	CHECK(fix.lmp_skips() == tally.candidates);
+ 	CHECK(fix.search_board_restored());
+@@ -263,13 +263,13 @@ TEST_CASE("Late move pruning: skips late quiet moves from the thirteenth legal m
+ 
+ TEST_CASE("Late move pruning: the tuned move index moves the threshold", "[search][lmp]")
+ {
+-	auto fix = enabled_fixture(kMixedFen);
++	auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning_min_index(8);
+ 
+ 	const Tally tally = fix.tally_late_moves(/*ply=*/1, 8);
+ 	REQUIRE(tally.candidates > late_moves(fix).candidates);
+ 
+-	search_depth2(fix, kHighAlpha);
++	search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 
+ 	CHECK(fix.lmp_skips() == tally.candidates);
+ 	CHECK(fix.search_board_restored());
+@@ -288,7 +288,7 @@ TEST_CASE("Late move pruning: late captures, promotions and killers are searched
+ 	REQUIRE(tally.late_promotions > 0);
+ 	REQUIRE(tally.late_killers == 2);
+ 
+-	search_depth2(fix, kHighAlpha);
++	search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 
+ 	CHECK(fix.lmp_skips() == tally.candidates);
+ }
+@@ -301,7 +301,7 @@ TEST_CASE("Late move pruning: moves DoMove rejects do not advance the index", "[
+ 	REQUIRE(tally.candidates > 0);
+ 	REQUIRE(tally.candidates_by_pseudo_index != tally.candidates);
+ 
+-	search_depth2(fix, kHighAlpha);
++	search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 
+ 	CHECK(fix.lmp_skips() == tally.candidates);
+ }
+@@ -320,7 +320,7 @@ TEST_CASE("Late move pruning: a move that repeats the position is never skipped"
+ 	REQUIRE(tally.candidates > 0);
+ 	REQUIRE(tally.late_draws == 1);
+ 
+-	fix.search_node_after(line, /*depth=*/2, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	fix.search_node_after(line, /*depth=*/2, kHighAlpha_SearchLateMovePruning, kHighAlpha_SearchLateMovePruning + 1, /*is_pv_node=*/false);
+ 
+ 	CHECK(fix.lmp_skips() == tally.candidates);
+ }
+@@ -331,7 +331,7 @@ TEST_CASE("Late move pruning: single-move and terminal nodes skip nothing", "[se
+ 	{
+ 		auto fix = enabled_fixture(kOneMoveFen);
+ 		REQUIRE(fix.count_legal_moves() == 1);
+-		const int score = search_depth2(fix, kHighAlpha);
++		const int score = search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 		CHECK(fix.lmp_skips() == 0);
+ 		CHECK(score != GameValues::Draw);
+ 	}
+@@ -339,7 +339,7 @@ TEST_CASE("Late move pruning: single-move and terminal nodes skip nothing", "[se
+ 	{
+ 		auto fix = enabled_fixture(kStalemateFen);
+ 		REQUIRE(fix.count_legal_moves() == 0);
+-		const int score = search_depth2(fix, kHighAlpha);
++		const int score = search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 		CHECK(fix.lmp_skips() == 0);
+ 		CHECK(score == GameValues::Draw);
+ 	}
+@@ -357,7 +357,7 @@ TEST_CASE("Late move pruning: disabled depth-2 store returns entry alpha and sto
+ 	constexpr int kAlpha = 100;
+ 	constexpr int16_t kPlantedValue = 1234;
+ 
+-	auto fix = enabled_fixture(kFiftyMoveEdgeFen);
++	auto fix = enabled_fixture(kFiftyMoveEdgeFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning_depth2_store_upper(false);
+ 	// White stands far above beta, so reverse futility would return before the move loop.
+ 	fix.set_reverse_futility(false);
+@@ -387,7 +387,7 @@ TEST_CASE("Late move pruning: the same node without a skip fails high and stores
+ 	// replaces the planted entry, so the case above is not passing on a store that never happens.
+ 	constexpr int kAlpha = 100;
+ 
+-	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
++	AIPerlexTestFixture fix(kFiftyMoveEdgeFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning_depth2_store_upper(GENERATE(false, true));
+ 	fix.set_late_move_pruning(false);
+ 	fix.set_reverse_futility(false);
+@@ -525,7 +525,7 @@ TEST_CASE("Late move pruning: an aborted search unwinds to the root board, deter
+ 
+ TEST_CASE("Late move pruning: the search result reports the skip count", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 
+ 	const SearchResult result = fix.result_to_depth(5);
+@@ -540,44 +540,44 @@ TEST_CASE("Late move pruning: the search result reports the skip count", "[searc
+ 
+ TEST_CASE("Late move pruning depth 3: eligible only behind both flags", "[search][lmp]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning(true);
+ 	fix.set_late_move_pruning_depth3(true);
+ 
+-	CHECK_FALSE(eligible(fix, /*depth=*/1));
+-	CHECK(eligible(fix, /*depth=*/2));
+-	CHECK(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
+-	CHECK_FALSE(eligible(fix, 3, 0, 1, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/1));
++	CHECK(eligible_SearchLateMovePruning(fix, /*depth=*/2));
++	CHECK(eligible_SearchLateMovePruning(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/4));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, 3, 0, 1, /*is_pv_node=*/true));
+ 
+ 	fix.set_late_move_pruning(false);
+-	CHECK_FALSE(eligible(fix, /*depth=*/2));
+-	CHECK_FALSE(eligible(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/2));
++	CHECK_FALSE(eligible_SearchLateMovePruning(fix, /*depth=*/3));
+ }
+ 
+ TEST_CASE("Late move pruning depth 3: each index moves only its own depth", "[search][lmp]")
+ {
+ 	SECTION("a depth-3 frame reads the depth-3 index")
+ 	{
+-		auto fix = depth3_fixture(kMixedFen);
++		auto fix = depth3_fixture(kMixedFen_SearchLateMovePruning);
+ 		fix.set_late_move_pruning_depth3_min_index(8);
+ 		const Tally tally = fix.tally_late_moves(/*ply=*/1, 8);
+ 		REQUIRE(tally.candidates > late_moves(fix).candidates);
+ 
+-		search_depth3(fix, kHighAlpha);
++		search_depth3(fix, kHighAlpha_SearchLateMovePruning);
+ 
+ 		CHECK(fix.lmp_skips() == tally.candidates);
+ 		CHECK(fix.search_board_restored());
+ 	}
+ 	SECTION("a depth-2 frame reads the depth-2 index")
+ 	{
+-		auto fix = enabled_fixture(kMixedFen);
++		auto fix = enabled_fixture(kMixedFen_SearchLateMovePruning);
+ 		fix.set_late_move_pruning_depth3(true);
+ 		fix.set_late_move_pruning_depth3_min_index(64);
+ 		const Tally tally = late_moves(fix);
+ 		REQUIRE(tally.candidates > 0);
+ 
+-		search_depth2(fix, kHighAlpha);
++		search_depth2(fix, kHighAlpha_SearchLateMovePruning);
+ 
+ 		CHECK(fix.lmp_skips() == tally.candidates);
+ 	}
+@@ -585,12 +585,12 @@ TEST_CASE("Late move pruning depth 3: each index moves only its own depth", "[se
+ 
+ TEST_CASE("Late move pruning depth 3: a no-hash depth-4 frame is pruned at its reduced depth", "[search][lmp][tt]")
+ {
+-	auto fix = depth3_fixture(kMixedFen);
++	auto fix = depth3_fixture(kMixedFen_SearchLateMovePruning);
+ 	fix.set_iir(true, 4);
+ 	const Tally tally = late_moves(fix);
+ 	REQUIRE(tally.candidates > 0);
+ 
+-	fix.search_node(/*depth=*/4, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	fix.search_node(/*depth=*/4, /*ply=*/1, kHighAlpha_SearchLateMovePruning, kHighAlpha_SearchLateMovePruning + 1, /*is_pv_node=*/false);
+ 
+ 	CHECK(fix.lmp_skips() == tally.candidates);
+ 	const auto entry = fix.probe_tt(/*ply=*/1);
+@@ -603,7 +603,7 @@ TEST_CASE("Late move pruning depth 3: a skipped fail-low returns alpha and store
+ 	// Every searched move draws, below alpha; the two late pawn pushes would have failed high.
+ 	constexpr int kAlpha = 100;
+ 
+-	auto fix = depth3_fixture(kFiftyMoveEdgeFen);
++	auto fix = depth3_fixture(kFiftyMoveEdgeFen_SearchLateMovePruning);
+ 	fix.set_late_move_pruning_depth2_store_upper(GENERATE(false, true));
+ 	// White stands far above beta, so either would return before the move loop.
+ 	fix.set_reverse_futility(false);
+@@ -657,15 +657,15 @@ TEST_CASE("Late move pruning depth 3: a skipped move is not reduced", "[search][
+ {
+ 	// lmr.capped is written on every reach at depth 3 and on none below it, so the two arms differ by
+ 	// exactly the moves that left before LMR. Both fail low, so both visit every move.
+-	auto on = depth3_fixture(kMixedFen);
++	auto on = depth3_fixture(kMixedFen_SearchLateMovePruning);
+ 	const Tally tally = late_moves(on);
+ 	REQUIRE(tally.candidates > 0);
+-	CHECK(search_depth3(on, kHighAlpha) == kHighAlpha);
++	CHECK(search_depth3(on, kHighAlpha_SearchLateMovePruning) == kHighAlpha_SearchLateMovePruning);
+ 	REQUIRE(on.lmp_skips() == tally.candidates);
+ 
+-	auto off = depth3_fixture(kMixedFen);
++	auto off = depth3_fixture(kMixedFen_SearchLateMovePruning);
+ 	off.set_late_move_pruning_depth3(false);
+-	CHECK(search_depth3(off, kHighAlpha) <= kHighAlpha);
++	CHECK(search_depth3(off, kHighAlpha_SearchLateMovePruning) <= kHighAlpha_SearchLateMovePruning);
+ 	REQUIRE(off.lmp_skips() == 0);
+ 
+ 	CHECK(off.lmr_profile().capped - on.lmr_profile().capped == on.lmp_skips());
+diff --git a/StratChessTests/SearchMultiPVTests.cpp b/StratChessTests/SearchMultiPVTests.cpp
+index ba0a1f92..b20d1b1e 100644
+--- a/StratChessTests/SearchMultiPVTests.cpp
++++ b/StratChessTests/SearchMultiPVTests.cpp
+@@ -14,10 +14,10 @@
+ #include <string>
+ 
+ namespace {
+-	constexpr const char* kKiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kKiwipete_SearchMultiPV = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 	constexpr std::array<const char*, 4> kPositions = {
+ 	    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+-	    kKiwipete,
++	    kKiwipete_SearchMultiPV,
+ 	    "2r3k1/1p3pp1/p3p2p/8/2PR4/1P3P2/P4KPP/8 w - - 0 1",
+ 	    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+ 	};
+@@ -126,7 +126,7 @@ TEST_CASE("MultiPV: the result is a distinct, sorted, legal set from one depth",
+ 
+ TEST_CASE("MultiPV: N = 1 has no alternatives", "[multipv]")
+ {
+-	AIPerlexTestFixture fix(kKiwipete);
++	AIPerlexTestFixture fix(kKiwipete_SearchMultiPV);
+ 	const SearchResult result = search(fix, SearchLimits::fixed_depth(4));
+ 	CHECK(result.alternatives.empty());
+ }
+@@ -255,7 +255,7 @@ TEST_CASE("MultiPV: later ranks store nothing at the root key", "[multipv]")
+ 
+ TEST_CASE("MultiPV: the observer sees every emitted depth's alternatives", "[multipv]")
+ {
+-	AIPerlexTestFixture fix(kKiwipete);
++	AIPerlexTestFixture fix(kKiwipete_SearchMultiPV);
+ 	arm_singular(fix, GENERATE(true, false));
+ 	fix.ai->SetMultiPV(3);
+ 	std::vector<Emitted> emitted;
+@@ -282,7 +282,7 @@ TEST_CASE("MultiPV: a stop inside a set keeps the previous depth's complete set"
+ 	const bool singular = GENERATE(true, false);
+ 	std::vector<Emitted> full;
+ 	{
+-		AIPerlexTestFixture fix(kKiwipete, kMaxDepth);
++		AIPerlexTestFixture fix(kKiwipete_SearchMultiPV, kMaxDepth);
+ 		arm_singular(fix, singular);
+ 		fix.ai->SetMultiPV(kN);
+ 		(void)search(fix, SearchLimits::fixed_depth(kMaxDepth), &full);
+@@ -292,11 +292,11 @@ TEST_CASE("MultiPV: a stop inside a set keeps the previous depth's complete set"
+ 	// than the margin plus one poll interval (1024 node entries), so the stop comes after it started and
+ 	// before it finished.
+ 	const Emitted& kept = full[full.size() - 2];
+-	constexpr int64_t kMargin = 2048;
+-	const int64_t limit = full.back().nodes - kMargin;
++	constexpr int64_t kMargin_SearchMultiPV = 2048;
++	const int64_t limit = full.back().nodes - kMargin_SearchMultiPV;
+ 	REQUIRE(full.back().nodes - kept.nodes > 100'000);
+ 
+-	AIPerlexTestFixture fix(kKiwipete, kMaxDepth + 1);
++	AIPerlexTestFixture fix(kKiwipete_SearchMultiPV, kMaxDepth + 1);
+ 	arm_singular(fix, singular);
+ 	fix.ai->SetMultiPV(kN);
+ 	const SearchResult result = search(fix, SearchLimits::fixed_nodes(limit));
+diff --git a/StratChessTests/SearchProbCutTests.cpp b/StratChessTests/SearchProbCutTests.cpp
+index 34725692..11cc471f 100644
+--- a/StratChessTests/SearchProbCutTests.cpp
++++ b/StratChessTests/SearchProbCutTests.cpp
+@@ -21,11 +21,11 @@ namespace {
+ 	constexpr int kSearchedDepth = kFrameDepth - 1;
+ 	constexpr int kPly = 1;
+ 
+-	constexpr int kMargin = 200;
++	constexpr int kMargin_SearchProbCut = 200;
+ 	constexpr int kMate = GameValues::Mate_Threshold;
+ 
+ 	// The baseline call: depth 5, non-PV, not in check, no exclusion, beta 0.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 5, int beta = 0, bool is_pv_node = false,
++	bool eligible_SearchProbCut(const AIPerlexTestFixture& fix, int depth = 5, int beta = 0, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false)
+ 	{
+ 		return fix.probcut_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame);
+@@ -45,7 +45,7 @@ namespace {
+ 	{
+ 		AIPerlexTestFixture fix(kHangingQueenFen);
+ 		fix.set_null_move_enabled(false);
+-		fix.set_probcut(true, kMargin);
++		fix.set_probcut(true, kMargin_SearchProbCut);
+ 		return fix;
+ 	}
+ } // namespace
+@@ -54,40 +54,40 @@ TEST_CASE("ProbCut: each guard refuses a frame on its own", "[search][probcut]")
+ {
+ 	AIPerlexTestFixture fix(kKiwipeteFen);
+ 	fix.set_probcut(true);
+-	REQUIRE(eligible(fix));
++	REQUIRE(eligible_SearchProbCut(fix));
+ 
+-	CHECK_FALSE(eligible(fix, 5, 0, /*is_pv_node=*/true));
+-	CHECK_FALSE(eligible(fix, 5, 0, false, /*in_check=*/true));
+-	CHECK_FALSE(eligible(fix, 5, 0, false, false, /*is_exclusion_frame=*/true));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, 0, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, 0, false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, 0, false, false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchProbCut(fix, /*depth=*/4));
+ 
+ 	fix.set_probcut_min_depth(6);
+-	CHECK_FALSE(eligible(fix, 5));
+-	CHECK(eligible(fix, 6));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5));
++	CHECK(eligible_SearchProbCut(fix, 6));
+ 	fix.set_probcut_min_depth(5);
+ 
+ 	fix.set_probcut(false);
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchProbCut(fix));
+ }
+ 
+ TEST_CASE("ProbCut: beta and both edges of the shifted window stay out of mate range", "[search][probcut]")
+ {
+ 	AIPerlexTestFixture fix(kKiwipeteFen);
+ 
+-	fix.set_probcut(true, kMargin);
+-	CHECK_FALSE(eligible(fix, 5, kMate - 1));
+-	CHECK_FALSE(eligible(fix, 5, kMate - kMargin));
+-	CHECK(eligible(fix, 5, kMate - kMargin - 1));
++	fix.set_probcut(true, kMargin_SearchProbCut);
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, kMate - 1));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, kMate - kMargin_SearchProbCut));
++	CHECK(eligible_SearchProbCut(fix, 5, kMate - kMargin_SearchProbCut - 1));
+ 
+ 	// At margin 0 the lowest finite beta puts probcut_beta - 1 at -Mate_Threshold.
+ 	fix.set_probcut(true, 0);
+-	CHECK_FALSE(eligible(fix, 5, -kMate + 1));
+-	CHECK(eligible(fix, 5, -kMate + 2));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, -kMate + 1));
++	CHECK(eligible_SearchProbCut(fix, 5, -kMate + 2));
+ 
+ 	// A mate-range beta the shifted window alone would admit.
+ 	fix.set_probcut(true, 1000);
+-	CHECK_FALSE(eligible(fix, 5, -kMate));
+-	CHECK(eligible(fix, 5, -kMate + 1));
++	CHECK_FALSE(eligible_SearchProbCut(fix, 5, -kMate));
++	CHECK(eligible_SearchProbCut(fix, 5, -kMate + 1));
+ }
+ 
+ TEST_CASE("ProbCut: the TT skips a MAIN entry as deep as the store and below the bar", "[search][probcut]")
+@@ -129,7 +129,7 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
+ 	REQUIRE(entry.has_value());
+ 	CHECK(entry->bound == BoundType::LOWER);
+ 	CHECK(entry->depth == kSearchedDepth - 3);
+-	CHECK(entry->value >= beta + kMargin);
++	CHECK(entry->value >= beta + kMargin_SearchProbCut);
+ 	CHECK(MoveFormatter::ToUCI(entry->best_move) == kCapture);
+ }
+ 
+@@ -138,7 +138,7 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
+ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and option", "[search][probcut]")
+ {
+ 	constexpr int beta = 1;
+-	constexpr int16_t between = beta + kMargin / 2;
++	constexpr int16_t between = beta + kMargin_SearchProbCut / 2;
+ 
+ 	SECTION("an UPPER or EXACT entry at depth - 3 skips the attempt")
+ 	{
+@@ -200,7 +200,7 @@ TEST_CASE("ProbCut: a capture SEE says cannot reach the bar gets no pre-test", "
+ TEST_CASE("ProbCut: an aborted attempt keeps nothing", "[search][probcut]")
+ {
+ 	// At this beta, probcut_beta is 0, so an aborted child's Draw would pass the bar without the guards.
+-	constexpr int beta = -kMargin;
++	constexpr int beta = -kMargin_SearchProbCut;
+ 
+ 	const AIPerlexTestFixture cuts = cut_fixture();
+ 	cuts.arm_clock();
+diff --git a/StratChessTests/SearchQuietSeePruningTests.cpp b/StratChessTests/SearchQuietSeePruningTests.cpp
+index f795b8a6..361a5a5b 100644
+--- a/StratChessTests/SearchQuietSeePruningTests.cpp
++++ b/StratChessTests/SearchQuietSeePruningTests.cpp
+@@ -46,7 +46,7 @@ namespace {
+ 	constexpr const char* kCastlingFen = "6k1/8/2p5/8/8/2N5/8/R3K2R w KQ - 0 1";
+ 
+ 	// In check from the e8 rook; Ne4 interposes and loses the knight.
+-	constexpr const char* kInCheckFen = "4r1k1/8/8/8/8/2N5/8/4KB2 w - - 0 1";
++	constexpr const char* kInCheckFen_SearchQuietSeePruning = "4r1k1/8/8/8/8/2N5/8/4KB2 w - - 0 1";
+ 
+ 	// Re1 mates unless White makes luft. The knight moves leave that threat standing: Nd7 sorts first
+ 	// and comes back mated, and Nb6, Na6 and Nc6 lose a knight to a pawn before any pawn move runs.
+@@ -61,13 +61,13 @@ namespace {
+ 
+ 	// Far above anything these positions reach and outside the mate range: no searched move fails
+ 	// high, so every legal move is visited.
+-	constexpr int kHighAlpha = 5000;
+-	constexpr int kMargin = 20;
++	constexpr int kHighAlpha_SearchQuietSeePruning = 5000;
++	constexpr int kMargin_SearchQuietSeePruning = 20;
+ 
+ 	using Tally = AIPerlexTestFixture::QuietSeeTally;
+ 
+ 	// Quiet SEE pruning alone, in a band of exactly `depth`.
+-	AIPerlexTestFixture enabled_fixture(const char* fen, int depth, int margin = kMargin)
++	AIPerlexTestFixture enabled_fixture(const char* fen, int depth, int margin = kMargin_SearchQuietSeePruning)
+ 	{
+ 		AIPerlexTestFixture fix(fen);
+ 		fix.set_quiet_see_pruning(true, depth, depth, margin);
+@@ -77,18 +77,18 @@ namespace {
+ 		return fix;
+ 	}
+ 
+-	int search_at(const AIPerlexTestFixture& fix, int depth, int alpha = kHighAlpha)
++	int search_at(const AIPerlexTestFixture& fix, int depth, int alpha = kHighAlpha_SearchQuietSeePruning)
+ 	{
+ 		return fix.search_node(depth, /*ply=*/1, alpha, alpha + 1, /*is_pv_node=*/false);
+ 	}
+ 
+-	Tally tally_at(const AIPerlexTestFixture& fix, int depth, int margin = kMargin)
++	Tally tally_at(const AIPerlexTestFixture& fix, int depth, int margin = kMargin_SearchQuietSeePruning)
+ 	{
+ 		return fix.tally_quiet_see(/*ply=*/1, -margin * depth * depth);
+ 	}
+ 
+ 	// The baseline call: depth 2, non-PV, not in check, no exclusion, far from mate, enough pieces.
+-	bool eligible(const AIPerlexTestFixture& fix, int depth = 2, int alpha = 0, bool is_pv_node = false,
++	bool eligible_SearchQuietSeePruning(const AIPerlexTestFixture& fix, int depth = 2, int alpha = 0, bool is_pv_node = false,
+ 	              bool in_check = false, bool is_exclusion_frame = false, bool zugzwang_safe = true)
+ 	{
+ 		return fix.quiet_see_pruning_eligible(depth, alpha, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe);
+@@ -102,33 +102,33 @@ namespace {
+ TEST_CASE("Quiet SEE pruning: the runtime flag starts on, and off makes a node ineligible", "[search][quietsee]")
+ {
+ 	AIPerlexTestFixture fix(kQuietFen);
+-	CHECK(eligible(fix));
++	CHECK(eligible_SearchQuietSeePruning(fix));
+ 	fix.set_quiet_see_pruning(false);
+-	CHECK_FALSE(eligible(fix));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix));
+ }
+ 
+ TEST_CASE("Quiet SEE pruning: the depth band is inclusive at both ends", "[search][quietsee]")
+ {
+ 	AIPerlexTestFixture fix(kQuietFen);
+ 	fix.set_quiet_see_pruning(true, /*min_depth=*/2, /*max_depth=*/3);
+-	CHECK_FALSE(eligible(fix, /*depth=*/1));
+-	CHECK(eligible(fix, /*depth=*/2));
+-	CHECK(eligible(fix, /*depth=*/3));
+-	CHECK_FALSE(eligible(fix, /*depth=*/4));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, /*depth=*/1));
++	CHECK(eligible_SearchQuietSeePruning(fix, /*depth=*/2));
++	CHECK(eligible_SearchQuietSeePruning(fix, /*depth=*/3));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, /*depth=*/4));
+ }
+ 
+ TEST_CASE("Quiet SEE pruning: each node-level guard makes a node ineligible", "[search][quietsee]")
+ {
+ 	AIPerlexTestFixture fix(kQuietFen);
+ 	fix.set_quiet_see_pruning(true);
+-	CHECK_FALSE(eligible(fix, 2, 0, /*is_pv_node=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, false, /*in_check=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, false, false, /*is_exclusion_frame=*/true));
+-	CHECK_FALSE(eligible(fix, 2, 0, false, false, false, /*zugzwang_safe=*/false));
+-	CHECK_FALSE(eligible(fix, 2, GameValues::Mate_Threshold));
+-	CHECK_FALSE(eligible(fix, 2, -GameValues::Mate_Threshold));
+-	CHECK(eligible(fix, 2, GameValues::Mate_Threshold - 1));
+-	CHECK(eligible(fix, 2, -GameValues::Mate_Threshold + 1));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, 2, 0, /*is_pv_node=*/true));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, 2, 0, false, /*in_check=*/true));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, 2, 0, false, false, /*is_exclusion_frame=*/true));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, 2, 0, false, false, false, /*zugzwang_safe=*/false));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, 2, GameValues::Mate_Threshold));
++	CHECK_FALSE(eligible_SearchQuietSeePruning(fix, 2, -GameValues::Mate_Threshold));
++	CHECK(eligible_SearchQuietSeePruning(fix, 2, GameValues::Mate_Threshold - 1));
++	CHECK(eligible_SearchQuietSeePruning(fix, 2, -GameValues::Mate_Threshold + 1));
+ }
+ 
+ TEST_CASE("Quiet SEE pruning: an ineligible node skips nothing", "[search][quietsee]")
+@@ -152,7 +152,7 @@ TEST_CASE("Quiet SEE pruning: an ineligible node skips nothing", "[search][quiet
+ 	{
+ 		auto fix = enabled_fixture(kQuietFen, 1);
+ 		REQUIRE(tally_at(fix, 1).candidates > 0);
+-		fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/true);
++		fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchQuietSeePruning, kHighAlpha_SearchQuietSeePruning + 1, /*is_pv_node=*/true);
+ 		CHECK(fix.quiet_see_skips() == 0);
+ 	}
+ 	SECTION("mate-range alpha")
+@@ -169,12 +169,12 @@ TEST_CASE("Quiet SEE pruning: an ineligible node skips nothing", "[search][quiet
+ 		fix.set_late_move_pruning(false);
+ 		fix.set_frontier_futility(false);
+ 		REQUIRE(tally_at(fix, 2).candidates > 0);
+-		fix.search_node_excluding(/*depth=*/2, /*ply=*/1, "c3a4", kHighAlpha, kHighAlpha + 1);
++		fix.search_node_excluding(/*depth=*/2, /*ply=*/1, "c3a4", kHighAlpha_SearchQuietSeePruning, kHighAlpha_SearchQuietSeePruning + 1);
+ 		CHECK(fix.quiet_see_skips() == 0);
+ 	}
+ 	SECTION("in check")
+ 	{
+-		auto fix = enabled_fixture(kInCheckFen, 1);
++		auto fix = enabled_fixture(kInCheckFen_SearchQuietSeePruning, 1);
+ 		// Sorts the king move first, which leaves the interposition behind the first-move exemption.
+ 		fix.seed_history("e1d1", 5);
+ 		REQUIRE(tally_at(fix, 1).candidates > 0);
+@@ -315,7 +315,7 @@ TEST_CASE("Quiet SEE pruning: nothing is skipped once a searched move came back
+ 
+ 	REQUIRE(tally_at(fix, 2).candidates >= 3);
+ 
+-	search_at(fix, 2, /*alpha=*/-kHighAlpha);
++	search_at(fix, 2, /*alpha=*/-kHighAlpha_SearchQuietSeePruning);
+ 
+ 	CHECK(fix.quiet_see_skips() == 0);
+ }
+@@ -345,10 +345,10 @@ TEST_CASE("Quiet SEE pruning: a skipped fail-low returns alpha and stores UPPER
+ 	const int score = search_at(fix, 1);
+ 
+ 	REQUIRE(fix.quiet_see_skips() == 1);
+-	CHECK(score == kHighAlpha);
++	CHECK(score == kHighAlpha_SearchQuietSeePruning);
+ 	const auto entry = fix.probe_tt(/*ply=*/1);
+ 	REQUIRE(entry.has_value());
+-	CHECK(entry->value == kHighAlpha);
++	CHECK(entry->value == kHighAlpha_SearchQuietSeePruning);
+ 	CHECK(entry->depth == 1);
+ 	CHECK(entry->bound == BoundType::UPPER);
+ 	CHECK_FALSE(entry->best_move.is_null());
+@@ -391,7 +391,7 @@ TEST_CASE("Quiet SEE pruning: disabling the depth-2 LMP store preserves the pare
+ 
+ 	REQUIRE(fix.quiet_see_skips() > 0);
+ 	REQUIRE(fix.lmp_skips() > 0);
+-	CHECK(score == kHighAlpha);
++	CHECK(score == kHighAlpha_SearchQuietSeePruning);
+ 	const auto entry = fix.probe_tt(/*ply=*/1);
+ 	REQUIRE(entry.has_value());
+ 	CHECK(entry->value == kPlantedValue);
+diff --git a/StratChessTests/SearchSingularTests.cpp b/StratChessTests/SearchSingularTests.cpp
+index 3f99250e..2467d79e 100644
+--- a/StratChessTests/SearchSingularTests.cpp
++++ b/StratChessTests/SearchSingularTests.cpp
+@@ -14,7 +14,7 @@
+ 
+ namespace {
+ 	// Quiet middlegame position with plenty of legal moves, used as the eligibility baseline.
+-	constexpr const char* kBaselineFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kBaselineFen_SearchSingular = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// The gates below are all depth-independent, so these searches run shallower than the
+ 	// shipped singular_min_depth and arm() lowers the gate to match. Depth is this
+@@ -51,7 +51,7 @@ namespace {
+ 
+ TEST_CASE("Singular: baseline position triggers a verification and extends", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm_baseline(fix);
+ 
+ 	fix.search_node(kDepth, /*ply=*/1);
+@@ -80,12 +80,12 @@ TEST_CASE("Singular: the extension reaches the child search", "[search][singular
+ 	// counts therefore compares two effects at once — it happened to come out the right way, but
+ 	// for a reason that has nothing to do with the extension. The verification's own nodes are
+ 	// counted, so subtracting them leaves only the work the extra ply caused.
+-	AIPerlexTestFixture extended(kBaselineFen);
++	AIPerlexTestFixture extended(kBaselineFen_SearchSingular);
+ 	arm_baseline(extended);
+ 	extended.search_node(kDepth, /*ply=*/1);
+ 	REQUIRE(extended.singular_extensions() == 1); // the extension really was granted
+ 
+-	AIPerlexTestFixture plain(kBaselineFen);
++	AIPerlexTestFixture plain(kBaselineFen_SearchSingular);
+ 	arm_baseline(plain);
+ 	plain.set_singular_margin_factor(10'000);
+ 	plain.search_node(kDepth, /*ply=*/1);
+@@ -102,7 +102,7 @@ TEST_CASE("Singular: the extension reaches the child search", "[search][singular
+ 
+ TEST_CASE("Singular: the runtime flag turns it off", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm_baseline(fix);
+ 	fix.set_singular_enabled(false);
+ 
+@@ -115,7 +115,7 @@ TEST_CASE("Singular: the runtime flag turns it off", "[search][singular]")
+ 
+ TEST_CASE("Singular: not eligible below the depth threshold", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm_baseline(fix);
+ 	fix.set_singular_min_depth(kDepth + 1); // one more than this node has
+ 
+@@ -126,7 +126,7 @@ TEST_CASE("Singular: not eligible below the depth threshold", "[search][singular
+ 
+ TEST_CASE("Singular: not eligible at the root", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm_baseline(fix);
+ 
+ 	fix.search_node(kDepth, /*ply=*/0);
+@@ -136,7 +136,7 @@ TEST_CASE("Singular: not eligible at the root", "[search][singular]")
+ 
+ TEST_CASE("Singular: an UPPER-bound entry is not a candidate", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm(fix);
+ 	// An UPPER bound says the value is at most this — it never claims the move is good.
+ 	fix.store_main_entry_with_move(kTtValue, kTtDepth, /*ply=*/1, BoundType::UPPER, fix.first_sorted_move_uci());
+@@ -149,7 +149,7 @@ TEST_CASE("Singular: an UPPER-bound entry is not a candidate", "[search][singula
+ 
+ TEST_CASE("Singular: an entry with no best move is not a candidate", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm(fix);
+ 	// store_main_entry() plants an empty move — there is nothing to extend.
+ 	//
+@@ -166,7 +166,7 @@ TEST_CASE("Singular: an entry with no best move is not a candidate", "[search][s
+ 
+ TEST_CASE("Singular: a mate-score entry is not a candidate", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm(fix);
+ 	// The margin arithmetic is meaningless against a mate score, and the TT normalises those
+ 	// by ply — subtracting a depth-scaled margin from one produces a bound with no meaning.
+@@ -181,7 +181,7 @@ TEST_CASE("Singular: a mate-score entry is not a candidate", "[search][singular]
+ 
+ TEST_CASE("Singular: a too-shallow entry is not a candidate", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm(fix);
+ 	// The margin is narrowed so the boundary sits on a real entry depth: under the default
+ 	// margin of 3 the deepest entry kDepth still rejects is 0. Accepted from 3 up; this is 2.
+@@ -197,7 +197,7 @@ TEST_CASE("Singular: a too-shallow entry is not a candidate", "[search][singular
+ 
+ TEST_CASE("Singular: no verification nested inside a verification", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm_baseline(fix);
+ 
+ 	// Driven as a verification frame: the exclusion slot is set for this node, so it must not
+@@ -215,7 +215,7 @@ TEST_CASE("Singular: no verification nested inside a verification", "[search][si
+ 
+ TEST_CASE("Singular: a verification search takes no TT cutoff", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.arm_clock();
+ 
+ 	// An entry that WOULD resolve this node instantly: EXACT, deeper than the search, and a
+@@ -240,7 +240,7 @@ TEST_CASE("Singular: a verification search takes no TT cutoff", "[search][singul
+ 
+ TEST_CASE("Singular multi-cut: eligibility boundaries", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.set_singular_multicut(true);
+ 	constexpr int kSingularBeta = 50;
+ 	constexpr int kBeta = 40;
+@@ -271,7 +271,7 @@ TEST_CASE("Singular multi-cut: a non-PV node returns beta and stores nothing", "
+ 	constexpr int kBeta = kLowValue - kDepth; // singular_beta at a margin factor of 1
+ 
+ 	const auto run = [&](bool multicut, int beta) {
+-		auto fix = std::make_unique<AIPerlexTestFixture>(kBaselineFen);
++		auto fix = std::make_unique<AIPerlexTestFixture>(kBaselineFen_SearchSingular);
+ 		arm(*fix);
+ 		// Either would cut first at a null-window node standing this far above beta.
+ 		fix->set_null_move_enabled(false);
+@@ -335,7 +335,7 @@ TEST_CASE("Singular: excluding the only legal move fails low, not mate", "[searc
+ 
+ TEST_CASE("Singular: a verification search stores nothing under the position's key", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.arm_clock();
+ 
+ 	// No entry for this position to begin with.
+@@ -351,7 +351,7 @@ TEST_CASE("Singular: a verification search stores nothing under the position's k
+ 
+ TEST_CASE("Singular: null-move pruning is off inside a verification search", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	// pvs() tests the enable flag before reading the exclusion slot, so the guard only has an
+ 	// effect with the feature on — see search_node_excluding().
+ 	fix.set_singular_enabled(true);
+@@ -372,7 +372,7 @@ TEST_CASE("Singular: null-move pruning is off inside a verification search", "[s
+ 
+ TEST_CASE("Singular: the exclusion slot is restored on every exit", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.arm_clock();
+ 	constexpr int kPly = 1;
+ 
+@@ -388,7 +388,7 @@ TEST_CASE("Singular: the exclusion slot is restored on every exit", "[search][si
+ 
+ TEST_CASE("Singular: the exclusion slot is restored when the search aborts", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	constexpr int kPly = 1;
+ 
+ 	// Latched before the call, so the verification frame returns through pvs()'s early-exit
+@@ -405,7 +405,7 @@ TEST_CASE("Singular: the exclusion slot is restored when the search aborts", "[s
+ 
+ TEST_CASE("Singular: an abort during the verification search keeps no result", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	arm_baseline(fix);
+ 	// The node's own poll is the first; the rest land inside the verification tree.
+ 	fix.arm_abort_after_polls(8);
+@@ -437,7 +437,7 @@ TEST_CASE("Singular: a low min-depth still runs a real verification search", "[s
+ 	// This pins the reachable half: the gate still fires at the lowest depth it can be set to,
+ 	// and the search completes. The clamp ITSELF is not falsifiable from here -- see the note
+ 	// below the tests.
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.set_singular_enabled(true);
+ 	fix.arm_clock();
+ 	fix.set_singular_min_depth(2); // (depth - 1) / 2 == 0 at depth 2 before clamping
+@@ -457,7 +457,7 @@ TEST_CASE("Singular: a verification search does not clear the parent's PV row",
+ 	//
+ 	// It does NOT pin the matching guard on the PV *write*; that one is unfalsifiable here because
+ 	// the only call site passes is_pv_node = false, so the write never executes either way.
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.arm_clock();
+ 	constexpr int kPly = 1;
+ 
+@@ -493,7 +493,7 @@ TEST_CASE("Singular: a verification search does not clear the parent's PV row",
+ 
+ TEST_CASE("Singular: pvs() returns a static evaluation at the ply backstop", "[search][singular]")
+ {
+-	AIPerlexTestFixture fix(kBaselineFen);
++	AIPerlexTestFixture fix(kBaselineFen_SearchSingular);
+ 	fix.arm_clock();
+ 
+ 	// Until extensions existed, depth fell on every recursive call and bounded the recursion
+diff --git a/StratChessTests/SearchTelemetryTests.cpp b/StratChessTests/SearchTelemetryTests.cpp
+index 635de651..62fc70a7 100644
+--- a/StratChessTests/SearchTelemetryTests.cpp
++++ b/StratChessTests/SearchTelemetryTests.cpp
+@@ -781,8 +781,8 @@ TEST_CASE("Search - a main node is a legal move, not a pseudo-legal one DoMove r
+ 	fix.arm_clock();
+ 	REQUIRE(fix.count_legal_moves() == 4);
+ 
+-	constexpr int kHighAlpha = 5000;
+-	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	constexpr int kHighAlpha_SearchTelemetry = 5000;
++	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchTelemetry, kHighAlpha_SearchTelemetry + 1, /*is_pv_node=*/false);
+ 
+ 	REQUIRE(fix.frontier_skips() == 0);
+ 	CHECK(fix.mainnodes() == 4);
+@@ -796,8 +796,8 @@ TEST_CASE("Search - a move frontier futility skips is not a main node", "[search
+ 	fix.set_frontier_futility(true);
+ 	fix.arm_clock();
+ 
+-	constexpr int kHighAlpha = 5000;
+-	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false);
++	constexpr int kHighAlpha_SearchTelemetry = 5000;
++	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha_SearchTelemetry, kHighAlpha_SearchTelemetry + 1, /*is_pv_node=*/false);
+ 
+ 	REQUIRE(fix.frontier_skips() > 0);
+ 	CHECK(fix.mainnodes() == fix.count_legal_moves() - fix.frontier_skips());
+diff --git a/StratChessTests/UCIGoReportingTests.cpp b/StratChessTests/UCIGoReportingTests.cpp
+index 5448142b..36041ef6 100644
+--- a/StratChessTests/UCIGoReportingTests.cpp
++++ b/StratChessTests/UCIGoReportingTests.cpp
+@@ -274,9 +274,9 @@ TEST_CASE("cmd_go: the final info line repeats the accepted iteration's full pv"
+ 
+ TEST_CASE("cmd_go: a stopped search's final info line carries the last iteration's full pv", "[uci]")
+ {
+-	constexpr const char* kKiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kKiwipete_UCIGoReporting = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 	UciHandlerTestFixture fix;
+-	fix.position(std::string("position fen ") + kKiwipete);
++	fix.position(std::string("position fen ") + kKiwipete_UCIGoReporting);
+ 
+ 	fix.dispatch("go infinite");
+ 	const bool deep_enough = fix.wait_for_output("info depth 4 ", std::chrono::seconds(10));
+@@ -290,7 +290,7 @@ TEST_CASE("cmd_go: a stopped search's final info line carries the last iteration
+ 	CHECK(final_line.pv == info_lines[info_lines.size() - 2].pv);
+ 	REQUIRE(final_line.pv.size() > 1);
+ 	REQUIRE(final_line.pv.front() == extract_bestmove(output));
+-	REQUIRE(replay_pv_is_legal(Board(kKiwipete), final_line.pv));
++	REQUIRE(replay_pv_is_legal(Board(kKiwipete_UCIGoReporting), final_line.pv));
+ }
+ 
+ TEST_CASE("cmd_go: a checkmated root reports pv 0000 on the final line", "[uci]")
+diff --git a/StratChessTests/UCIMultiPVTests.cpp b/StratChessTests/UCIMultiPVTests.cpp
+index e57028a6..aa7d6b2e 100644
+--- a/StratChessTests/UCIMultiPVTests.cpp
++++ b/StratChessTests/UCIMultiPVTests.cpp
+@@ -15,7 +15,7 @@
+ 
+ namespace {
+ 	constexpr const char* kStart = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+-	constexpr const char* kKiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kKiwipete_UCIMultiPV = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// A score token pair as one ordered number: any mate for the side to move beats any cp, a shorter
+ 	// mate beats a longer one, and being mated sooner is worst.
+@@ -81,7 +81,7 @@ namespace {
+ 		}
+ 	}
+ 
+-	std::string go(UciHandlerTestFixture& fix, const std::string& command)
++	std::string go_UCIMultiPV(UciHandlerTestFixture& fix, const std::string& command)
+ 	{
+ 		return fix.capture([&] {
+ 			fix.dispatch(command);
+@@ -145,7 +145,7 @@ TEST_CASE("MultiPV lines: N = 1 output carries no multipv field", "[uci][multipv
+ {
+ 	UciHandlerTestFixture fix;
+ 	fix.position("position startpos");
+-	const std::string output = go(fix, "go depth 4");
++	const std::string output = go_UCIMultiPV(fix, "go depth 4");
+ 	REQUIRE(extract_bestmove(output).size() >= 4);
+ 	CHECK(output.find("multipv") == std::string::npos);
+ }
+@@ -156,7 +156,7 @@ TEST_CASE("MultiPV lines: three ranks from the start position form a coherent se
+ 	UciHandlerTestFixture fix;
+ 	fix.setoption("setoption name MultiPV value 3");
+ 	fix.position("position startpos");
+-	const std::string output = go(fix, "go depth " + std::to_string(kDepth));
++	const std::string output = go_UCIMultiPV(fix, "go depth " + std::to_string(kDepth));
+ 
+ 	const auto blocks = ranked_blocks(output);
+ 	REQUIRE(blocks.size() == kDepth + 1); // one per depth, then the final block
+@@ -190,14 +190,14 @@ TEST_CASE("MultiPV lines: three ranks from the start position form a coherent se
+ TEST_CASE("MultiPV lines: a node budget that cuts a set repeats the last complete set", "[uci][multipv]")
+ {
+ 	constexpr int kMaxDepth = 8;
+-	const std::string position = std::string("position fen ") + kKiwipete;
++	const std::string position = std::string("position fen ") + kKiwipete_UCIMultiPV;
+ 
+ 	std::vector<std::vector<ParsedInfoLine>> full;
+ 	{
+ 		UciHandlerTestFixture fix;
+ 		fix.setoption("setoption name MultiPV value 3");
+ 		fix.position(position);
+-		full = ranked_blocks(go(fix, "go depth " + std::to_string(kMaxDepth)));
++		full = ranked_blocks(go_UCIMultiPV(fix, "go depth " + std::to_string(kMaxDepth)));
+ 	}
+ 	REQUIRE(full.size() == kMaxDepth + 1);
+ 	// A budget just short of the last iteration's end stops inside its set, so that depth is rejected
+@@ -210,10 +210,10 @@ TEST_CASE("MultiPV lines: a node budget that cuts a set repeats the last complet
+ 	UciHandlerTestFixture fix;
+ 	fix.setoption("setoption name MultiPV value 3");
+ 	fix.position(position);
+-	const std::string output = go(fix, "go nodes " + std::to_string(limit));
++	const std::string output = go_UCIMultiPV(fix, "go nodes " + std::to_string(limit));
+ 	const auto blocks = ranked_blocks(output);
+ 	REQUIRE(blocks.size() == kMaxDepth); // depths 1..kMaxDepth-1, then the final block
+-	check_block(blocks.back(), 3, kKiwipete);
++	check_block(blocks.back(), 3, kKiwipete_UCIMultiPV);
+ 	CHECK(blocks.back()[0].depth == kMaxDepth - 1);
+ 	check_final_repeats_last(kept, blocks.back());
+ 	check_final_repeats_last(blocks[blocks.size() - 2], blocks.back());
+@@ -227,7 +227,7 @@ TEST_CASE("MultiPV lines: N above the legal move count prints every legal move",
+ 	UciHandlerTestFixture fix;
+ 	fix.setoption("setoption name MultiPV value 5");
+ 	fix.position(std::string("position fen ") + kFen);
+-	const auto blocks = ranked_blocks(go(fix, "go depth 4"));
++	const auto blocks = ranked_blocks(go_UCIMultiPV(fix, "go depth 4"));
+ 	REQUIRE(blocks.size() == 5);
+ 	for (const auto& block : blocks)
+ 		check_block(block, 3, kFen);
+@@ -243,7 +243,7 @@ TEST_CASE("MultiPV lines: a lone rank is still tagged multipv 1", "[uci][multipv
+ 	UciHandlerTestFixture fix;
+ 	fix.setoption("setoption name MultiPV value 3");
+ 	fix.position(std::string("position fen ") + fen);
+-	const std::string output = go(fix, "go depth 4");
++	const std::string output = go_UCIMultiPV(fix, "go depth 4");
+ 
+ 	const auto blocks = ranked_blocks(output);
+ 	REQUIRE(blocks.size() >= 2);
+@@ -264,7 +264,7 @@ TEST_CASE("MultiPV lines: the first-depth fallback prints rank 1 alone", "[uci][
+ 	UciHandlerTestFixture fix;
+ 	fix.setoption("setoption name MultiPV value 218");
+ 	fix.position("position fen 4k3/8/8/8/8/8/8/RN1QKBNR w KQ - 0 1");
+-	const std::string output = go(fix, "go nodes 1");
++	const std::string output = go_UCIMultiPV(fix, "go nodes 1");
+ 
+ 	const auto blocks = ranked_blocks(output);
+ 	REQUIRE(blocks.size() == 2);
+diff --git a/StratChessTests/UCIStrengthLimitTests.cpp b/StratChessTests/UCIStrengthLimitTests.cpp
+index e2e8437d..49451f15 100644
+--- a/StratChessTests/UCIStrengthLimitTests.cpp
++++ b/StratChessTests/UCIStrengthLimitTests.cpp
+@@ -14,13 +14,13 @@
+ #include <vector>
+ 
+ namespace {
+-	constexpr const char* kKiwipete = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
++	constexpr const char* kKiwipete_UCIStrengthLimit = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+ 
+ 	// The calibrated anchor for level 4.0078: the pick depth is 5.
+ 	constexpr int kElo = 1315;
+ 	constexpr int kPickDepth = 5;
+ 
+-	std::string go(UciHandlerTestFixture& fix, const std::string& command)
++	std::string go_UCIStrengthLimit(UciHandlerTestFixture& fix, const std::string& command)
+ 	{
+ 		return fix.capture([&] {
+ 			fix.dispatch(command);
+@@ -76,7 +76,7 @@ namespace {
+ 		UciHandlerTestFixture fix;
+ 		fix.setoption("setoption name MultiPV value 4");
+ 		fix.position(position);
+-		const auto blocks = blocks_by_depth(go(fix, "go depth " + std::to_string(kPickDepth)));
++		const auto blocks = blocks_by_depth(go_UCIStrengthLimit(fix, "go depth " + std::to_string(kPickDepth)));
+ 		REQUIRE(blocks.size() >= 2);
+ 		const std::vector<ParsedInfoLine>& set = blocks.back();
+ 		REQUIRE(set.size() == 4);
+@@ -196,34 +196,34 @@ TEST_CASE("Strength output: the user's N decides the visible ranks", "[uci][stre
+ 	UciHandlerTestFixture fix;
+ 	limit(fix, kElo, 2);
+ 	fix.position("position startpos");
+-	for (const auto& block : blocks_by_depth(go(fix, "go depth 9"))) {
++	for (const auto& block : blocks_by_depth(go_UCIStrengthLimit(fix, "go depth 9"))) {
+ 		REQUIRE(block.size() == 2);
+ 		CHECK(block[0].multipv == 1);
+ 		CHECK(block[1].multipv == 2);
+ 	}
+ 
+ 	fix.setoption("setoption name MultiPV value 1");
+-	const std::string single = go(fix, "go depth 9");
++	const std::string single = go_UCIStrengthLimit(fix, "go depth 9");
+ 	CHECK(single.find("multipv") == std::string::npos);
+ 	CHECK_FALSE(extract_bestmove(single).empty());
+ }
+ 
+ TEST_CASE("Strength output: turning limiting off restores the user's MultiPV output", "[uci][strength]")
+ {
+-	const std::string position = std::string("position fen ") + kKiwipete;
++	const std::string position = std::string("position fen ") + kKiwipete_UCIStrengthLimit;
+ 	UciHandlerTestFixture plain;
+ 	plain.setoption("setoption name MultiPV value 3");
+ 	plain.position(position);
+-	const auto expected = blocks_by_depth(go(plain, "go depth 5"));
++	const auto expected = blocks_by_depth(go_UCIStrengthLimit(plain, "go depth 5"));
+ 
+ 	UciHandlerTestFixture fix;
+ 	limit(fix, kElo, 3);
+ 	fix.position(position);
+-	go(fix, "go depth 3");
++	go_UCIStrengthLimit(fix, "go depth 3");
+ 	fix.setoption("setoption name UCI_LimitStrength value false");
+ 	fix.ucinewgame();
+ 	fix.position(position);
+-	const std::string output = go(fix, "go depth 5");
++	const std::string output = go_UCIStrengthLimit(fix, "go depth 5");
+ 	const auto actual = blocks_by_depth(output);
+ 
+ 	REQUIRE(actual.size() == expected.size());
+@@ -257,7 +257,7 @@ TEST_CASE("Strength depth: a limited search stops at the pick depth", "[uci][str
+ 	UciHandlerTestFixture fix;
+ 	limit(fix, elo, 1);
+ 	fix.position("position startpos");
+-	const std::string output = go(fix, command);
++	const std::string output = go_UCIStrengthLimit(fix, command);
+ 	CHECK(max_depth(output) == depth);
+ 	CHECK_FALSE(extract_bestmove(output).empty());
+ }
+@@ -293,7 +293,7 @@ TEST_CASE("Strength pick: a pick below rank 1 swaps into the final block's multi
+ 		limit(fix, kElo, 3);
+ 		fix.reseed_strength(seed);
+ 		fix.position("position startpos");
+-		const std::string output = go(fix, "go depth 9");
++		const std::string output = go_UCIStrengthLimit(fix, "go depth 9");
+ 		const auto blocks = blocks_by_depth(output);
+ 		REQUIRE(blocks.size() == kPickDepth + 1);
+ 		for (const auto& block : blocks)
+@@ -319,7 +319,7 @@ TEST_CASE("Strength pick: a pick below rank 1 swaps into the final block's multi
+ 		limit(fix, kElo, 1);
+ 		fix.reseed_strength(seed);
+ 		fix.position("position startpos");
+-		const std::string output = go(fix, "go depth 9");
++		const std::string output = go_UCIStrengthLimit(fix, "go depth 9");
+ 		CHECK(output.find("multipv") == std::string::npos);
+ 		const auto lines = parse_info_depth_lines(output);
+ 		REQUIRE(lines.size() == kPickDepth + 1);
+@@ -331,7 +331,7 @@ TEST_CASE("Strength pick: a pick below rank 1 swaps into the final block's multi
+ 
+ TEST_CASE("Strength pick: bestmove is a ranked move and leads the final block", "[uci][strength]")
+ {
+-	const std::string position = std::string("position fen ") + kKiwipete;
++	const std::string position = std::string("position fen ") + kKiwipete_UCIStrengthLimit;
+ 	const std::vector<ParsedInfoLine> set = control_set(position);
+ 	for (uint64_t seed = 0; seed < 12; ++seed) {
+ 		INFO("seed " << seed);
+@@ -339,13 +339,13 @@ TEST_CASE("Strength pick: bestmove is a ranked move and leads the final block",
+ 		limit(fix, kElo, 1);
+ 		fix.reseed_strength(seed);
+ 		fix.position(position);
+-		const std::string output = go(fix, "go depth 9");
++		const std::string output = go_UCIStrengthLimit(fix, "go depth 9");
+ 		const ParsedInfoLine final_line = parse_info_depth_lines(output).back();
+ 		const auto it = std::find_if(set.begin(), set.end(),
+ 		                             [&](const ParsedInfoLine& l) { return l.pv.front() == extract_bestmove(output); });
+ 		REQUIRE(it != set.end());
+ 		check_same_line(final_line, *it);
+-		CHECK(replay_pv_is_legal(Board(kKiwipete), final_line.pv));
++		CHECK(replay_pv_is_legal(Board(kKiwipete_UCIStrengthLimit), final_line.pv));
+ 	}
+ }
+ 
+@@ -364,7 +364,7 @@ TEST_CASE("Strength pick: no alternatives means no pick", "[uci][strength]")
+ 		UciHandlerTestFixture control;
+ 		control.setoption("setoption name MultiPV value " + std::to_string(multipv));
+ 		control.position(std::string("position fen ") + fen);
+-		expected = extract_bestmove(go(control, command));
++		expected = extract_bestmove(go_UCIStrengthLimit(control, command));
+ 	}
+ 	for (uint64_t seed = 0; seed < 8; ++seed) {
+ 		INFO("seed " << seed);
+@@ -372,7 +372,7 @@ TEST_CASE("Strength pick: no alternatives means no pick", "[uci][strength]")
+ 		limit(fix, StrengthLimit::kMinElo, multipv);
+ 		fix.reseed_strength(seed);
+ 		fix.position(std::string("position fen ") + fen);
+-		const std::string output = go(fix, command);
++		const std::string output = go_UCIStrengthLimit(fix, command);
+ 		CHECK(extract_bestmove(output) == expected);
+ 		const auto blocks = blocks_by_depth(output);
+ 		REQUIRE_FALSE(blocks.empty());

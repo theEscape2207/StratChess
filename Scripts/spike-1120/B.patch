@@ -1,0 +1,138 @@
+diff --git a/StratChessTests/ConfigTests.cpp b/StratChessTests/ConfigTests.cpp
+index df8760cc..82b738b2 100644
+--- a/StratChessTests/ConfigTests.cpp
++++ b/StratChessTests/ConfigTests.cpp
+@@ -2,6 +2,7 @@
+ #include <catch2/matchers/catch_matchers_string.hpp>
+ #include "Config.h"
+ #include "Board.h"
++#include <nlohmann/json.hpp>
+ 
+ #include <filesystem>
+ #include <fstream>
+diff --git a/StratChessTests/SearchCorrectionHistoryTests.cpp b/StratChessTests/SearchCorrectionHistoryTests.cpp
+index d43291d9..4f17f073 100644
+--- a/StratChessTests/SearchCorrectionHistoryTests.cpp
++++ b/StratChessTests/SearchCorrectionHistoryTests.cpp
+@@ -8,6 +8,7 @@
+ #include <catch2/catch_test_macros.hpp>
+ #include "CorrectionHistory.h"
+ #include "SearchTestFixture.h"
++#include "SearchTuningSchema.h"
+ 
+ namespace {
+ 	// Two captures, four promotions and plenty of quiet moves (SearchFrontierFutilityTests.cpp).
+diff --git a/StratChessTests/SearchStagedGenerationTests.cpp b/StratChessTests/SearchStagedGenerationTests.cpp
+index 41acfbec..f76ce973 100644
+--- a/StratChessTests/SearchStagedGenerationTests.cpp
++++ b/StratChessTests/SearchStagedGenerationTests.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <catch2/catch_test_macros.hpp>
+ #include "SearchTestFixture.h"
++#include "SearchTuningSchema.h"
+ 
+ namespace {
+ 	// The eight Run-Bench positions, then the move kinds staging has to place: promotions and en
+diff --git a/StratChessTests/SearchTestFixture.h b/StratChessTests/SearchTestFixture.h
+index 0a308cdc..4ae2d8e5 100644
+--- a/StratChessTests/SearchTestFixture.h
++++ b/StratChessTests/SearchTestFixture.h
+@@ -12,7 +12,6 @@
+ #include "MoveFormatter.h"
+ #include "MoveGenerator.h"
+ #include "MoveHelper.h"
+-#include "PlayerFactory.h"
+ #include "SearchPlayer.h"
+ #include "See.h"
+ #include "Sort.h"
+diff --git a/StratChessTests/UCITestFixture.h b/StratChessTests/UCITestFixture.h
+index 6fa26695..dd64c889 100644
+--- a/StratChessTests/UCITestFixture.h
++++ b/StratChessTests/UCITestFixture.h
+@@ -8,6 +8,7 @@
+ #include "UCIHandler.h"
+ #include "AIPerplex.h"
+ #include "SearchTestFixture.h"
++#include "SearchTuningSchema.h"
+ #include "Board.h"
+ #include "MoveFormatter.h"
+ #include "MoveGenerator.h"
+diff --git a/StratEngine/AIPerplex.h b/StratEngine/AIPerplex.h
+index ba6bcc59..83454a80 100644
+--- a/StratEngine/AIPerplex.h
++++ b/StratEngine/AIPerplex.h
+@@ -8,7 +8,7 @@
+ #include "ThreadData.h"
+ #include "SearchResult.h"
+ #include "SearchControl.h"
+-#include "SearchTuningSchema.h"
++#include "SearchTuning.h"
+ #include <algorithm>
+ #include <array>
+ #include <cassert>
+@@ -24,6 +24,10 @@
+ #include <thread>
+ #include <vector>
+ 
++namespace SearchTuningSchema {
++	struct TuningError;
++}
++
+ // Snapshot of one accepted iterative-deepening iteration, handed to the
+ // per-call iteration observer supplied to AIPerplex::Search(). `nodes` is the
+ // CUMULATIVE main-search-thread node count at the end of this accepted
+diff --git a/StratEngine/Config.cpp b/StratEngine/Config.cpp
+index 36e054ca..fdb31f38 100644
+--- a/StratEngine/Config.cpp
++++ b/StratEngine/Config.cpp
+@@ -5,6 +5,7 @@
+ #include "Config.h"
+ #include "Board.h"
+ #include "SearchTuningSchema.h"
++#include <nlohmann/json.hpp>
+ 
+ using json = nlohmann::json;
+ 
+diff --git a/StratEngine/Config.h b/StratEngine/Config.h
+index 01efecd6..af858e29 100644
+--- a/StratEngine/Config.h
++++ b/StratEngine/Config.h
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
+-#include <nlohmann/json.hpp>
++#include <nlohmann/json_fwd.hpp>
++#include <optional>
++#include <string>
+ #include "SearchLimits.h"
+ #include "SearchTuning.h"
+ 
+diff --git a/StratEngine/UCIHandler.cpp b/StratEngine/UCIHandler.cpp
+index 25ee955a..05bbf192 100644
+--- a/StratEngine/UCIHandler.cpp
++++ b/StratEngine/UCIHandler.cpp
+@@ -7,6 +7,7 @@
+ #include "MoveFormatter.h"
+ #include "MoveGenerator.h"
+ #include "StrengthLimit.h"
++#include "SearchTuningSchema.h"
+ #include "Board.h"
+ #include "Tools/Perft.h"
+ #include "Eval.h"
+diff --git a/StratEngine/UCIHandler.h b/StratEngine/UCIHandler.h
+index 354373d3..2c756db6 100644
+--- a/StratEngine/UCIHandler.h
++++ b/StratEngine/UCIHandler.h
+@@ -3,7 +3,10 @@
+ #include <memory>
+ #include <random>
+ #include <string>
+-#include <spdlog/spdlog.h>
++
++namespace spdlog {
++	class logger;
++}
+ #include "GameState.h"
+ #include "Board.h"
+ #include "Eval.h"
