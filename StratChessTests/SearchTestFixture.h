@@ -277,14 +277,15 @@ class AIPerlexTestFixture {
 	{
 		ai->tuning_.correction_history_continuation_weight = weight;
 	}
+	void set_correction_history_minor_weight(int weight) const { ai->tuning_.correction_history_minor_weight = weight; }
 	CorrectionHistory& correction_history() const { return *ai->td_.correction_history; }
 	// The fixture board's pawn slot for its side to move.
 	int correction_entry() const
 	{
 		return correction_history().pawn_entry(board_.GetCurrentColor(), board_.GetBitBoards());
 	}
-	// Moves the fixture board's own slots by `updates` maximal bonuses of `sign` (the non-pawn ones only at a
-	// non-zero weight): 2 reach an entry of 448 (a 56 cp correction at grain 8), 64 its +-kLimit bound.
+	// Moves the fixture board's own slots by `updates` maximal bonuses of `sign` (the non-pawn and minor ones only
+	// at a non-zero weight): 2 reach an entry of 448 (a 56 cp correction at grain 8), 64 its +-kLimit bound.
 	void seed_correction(int sign, int updates) const
 	{
 		for (int i = 0; i < updates; ++i)
@@ -293,7 +294,7 @@ class AIPerlexTestFixture {
 	}
 	void saturate_correction(int sign) const { seed_correction(sign, 64); }
 	// The correction pvs() reads on the fixture's board where no last move is recorded: the pawn slot plus,
-	// at a non-zero weight, the non-pawn ones.
+	// at a non-zero weight, the non-pawn and minor ones.
 	int correction() const
 	{
 		return correction_history().correction(board_.GetCurrentColor(), board_.GetBitBoards(), kNoContinuation,

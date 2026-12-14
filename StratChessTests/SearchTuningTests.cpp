@@ -54,6 +54,7 @@ namespace {
 		int correction_history_grain;
 		int correction_history_non_pawn_weight;
 		int correction_history_continuation_weight;
+		int correction_history_minor_weight;
 		int late_move_pruning_min_index;
 		int late_move_pruning_depth3_min_index;
 		int quiet_see_pruning_min_depth;
@@ -134,6 +135,7 @@ namespace {
 	SAME_MEMBER(correction_history_qsearch)
 	SAME_MEMBER(correction_history_non_pawn_weight)
 	SAME_MEMBER(correction_history_continuation_weight)
+	SAME_MEMBER(correction_history_minor_weight)
 	SAME_MEMBER(late_move_pruning_enabled)
 	SAME_MEMBER(late_move_pruning_depth2_store_upper)
 	SAME_MEMBER(late_move_pruning_min_index)
@@ -500,6 +502,12 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("CorrectionHistoryContinuationWeight", "257") == Code::OutOfRange);
 
 	expected = SearchTuning{};
+	REQUIRE_FALSE(parse_uci("CorrectionHistoryMinorWeight", "256", tuning));
+	expected.correction_history_minor_weight = 256;
+	CHECK(tuning == expected);
+	CHECK(uci_rejection("CorrectionHistoryMinorWeight", "257") == Code::OutOfRange);
+
+	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("LateMovePruning", "false", tuning));
 	expected.late_move_pruning_enabled = false;
 	CHECK(tuning == expected);
@@ -831,6 +839,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name CorrectionHistoryQsearch type check default true",
 	    "option name CorrectionHistoryNonPawnWeight type spin default 256 min 0 max 256",
 	    "option name CorrectionHistoryContinuationWeight type spin default 128 min 0 max 256",
+	    "option name CorrectionHistoryMinorWeight type spin default 128 min 0 max 256",
 	    "option name LateMovePruning type check default true",
 	    "option name LateMovePruningMinIndex type spin default 8 min 1 max 64",
 	    "option name LateMovePruningDepth2StoreUpper type check default true",

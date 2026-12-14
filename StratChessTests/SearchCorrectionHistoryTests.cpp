@@ -58,13 +58,44 @@ namespace {
 	const int kDefaultGrain = SearchTuning{}.correction_history_grain;
 	const int kDefaultMaxCorrection = CorrectionHistory::kLimit / kDefaultGrain;
 
+	using Boards = std::array<BITBOARD, ALL_BITBOARDS>;
+
 	// A board holding only these pawns: the pawn slot's key.
-	std::array<BITBOARD, ALL_BITBOARDS> pawns(BITBOARD white, BITBOARD black)
+	Boards pawns(BITBOARD white, BITBOARD black)
 	{
-		std::array<BITBOARD, ALL_BITBOARDS> boards{};
+		Boards boards{};
 		boards[ePiece::WHITE_PAWN] = white;
 		boards[ePiece::BLACK_PAWN] = black;
 		return boards;
+	}
+
+	// Every piece but a knight or bishop, for both sides.
+	constexpr const char* kNoMinorsFen = "r2qk2r/ppp2ppp/8/8/8/8/PPP2PPP/R2QK2R w KQkq - 0 1";
+
+	Boards boards_of(const Board& board)
+	{
+		Boards boards{};
+		std::ranges::copy(board.GetBitBoards(), boards.begin());
+		return boards;
+	}
+
+	// Only the board's knights and bishops: the minor slot's key.
+	Boards minors_of(const Board& board)
+	{
+		const Boards boards = boards_of(board);
+		Boards minors{};
+		for (const int piece : {WHITE_KNIGHT, BLACK_KNIGHT, WHITE_BISHOP, BLACK_BISHOP})
+			minors[piece] = boards[piece];
+		return minors;
+	}
+
+	// The correction one bonus, residual * depth / 8, leaves at the position that taught it, at grain 4.
+	int one_bonus_step(const char* fen, uint16_t cont_key, int residual, int depth, CorrectionWeights weights)
+	{
+		const Board board(fen);
+		const auto table = std::make_unique<CorrectionHistory>();
+		table->update(WHITE, board.GetBitBoards(), cont_key, residual, depth, weights);
+		return table->correction(WHITE, board.GetBitBoards(), cont_key, 4, weights);
 	}
 
 	constexpr uint16_t kRookOnD5 = continuation_index(BLACK_ROOK, d5);
@@ -249,17 +280,10 @@ TEST_CASE("Correction history: at continuation weight 0 no continuation entry is
 TEST_CASE("Correction history: one bonus moves the correction by the sum of the weights over the grain",
           "[search][correction]")
 {
-	const Board board(kQuietFen);
-	const auto boards = board.GetBitBoards();
 	const CorrectionWeights weights{.non_pawn = 256, .continuation = 128};
 	// A residual of 80 at depth 4 is a bonus of 40; at grain 4 that is 10 cp per unit of weight sum.
-	const auto step = [&](uint16_t cont_key) {
-		const auto table = std::make_unique<CorrectionHistory>();
-		table->update(WHITE, boards, cont_key, 80, 4, weights);
-		return table->correction(WHITE, boards, cont_key, 4, weights);
-	};
-	CHECK(step(kRookOnD5) == 60);
-	CHECK(step(kNoContinuation) == 50);
+	CHECK(one_bonus_step(kQuietFen, kRookOnD5, 80, 4, weights) == 60);
+	CHECK(one_bonus_step(kQuietFen, kNoContinuation, 80, 4, weights) == 50);
 }
 
 TEST_CASE("Correction history: the continuation entry is keyed on the last move alone and clamped with the rest",
@@ -269,11 +293,13 @@ TEST_CASE("Correction history: the continuation entry is keyed on the last move 
 	const Board board(kQuietFen);
 	const auto boards = board.GetBitBoards();
 	const CorrectionWeights max_weights{.non_pawn = CorrectionHistory::kMaxNonPawnWeight,
-	                                    .continuation = CorrectionHistory::kMaxContinuationWeight};
+	                                    .continuation = CorrectionHistory::kMaxContinuationWeight,
+	                                    .minor = CorrectionHistory::kMaxMinorWeight};
 	for (const int sign : {+1, -1}) {
 		for (int i = 0; i < 200; ++i)
 			table->update(WHITE, boards, kRookOnD5, sign * 10'000, MAX_PLY, max_weights);
 		REQUIRE(table->continuation_entry(kRookOnD5) == sign * CorrectionHistory::kLimit);
+		REQUIRE(table->minor_entry(WHITE, boards) == sign * CorrectionHistory::kLimit);
 		CHECK(table->correction(WHITE, boards, kRookOnD5, kDefaultGrain, max_weights) == sign * kDefaultMaxCorrection);
 	}
 	// Another position after the same last move reads the entry; after another last move it does not.
@@ -286,6 +312,116 @@ TEST_CASE("Correction history: the continuation entry is keyed on the last move 
 
 	table->clear();
 	CHECK(table_is_zero(*table));
+}
+
+TEST_CASE("Correction history: the minor key reads both colours' knights and bishops only", "[search][correction]")
+{
+	const auto key_after = [](const char* fen, const char* uci) {
+		Board board(fen);
+		REQUIRE(board.DoMove(move_from(fen, uci)));
+		return CorrectionHistory::minor_key(board.GetBitBoards());
+	};
+	constexpr const char* black_to_move = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 2 3";
+	const Boards start = boards_of(Board(kQuietFen));
+	const uint64_t start_key = CorrectionHistory::minor_key(start);
+	CHECK(key_after(kQuietFen, "f3d4") != start_key);
+	CHECK(key_after(kQuietFen, "f1c4") != start_key);
+	CHECK(key_after(black_to_move, "g8f6") != start_key);
+	CHECK(key_after(black_to_move, "f8c5") != start_key);
+
+	for (const int piece :
+	     {WHITE_PAWN, BLACK_PAWN, WHITE_ROOK, BLACK_ROOK, WHITE_QUEEN, BLACK_QUEEN, WHITE_KING, BLACK_KING}) {
+		Boards changed = start;
+		changed[piece] ^= g_bbMask[d4];
+		CHECK(CorrectionHistory::minor_key(changed) == start_key);
+	}
+}
+
+TEST_CASE("Correction history: the minor key tells the colours apart", "[search][correction]")
+{
+	// A placement whose key a rotation of 32 leaves unchanged when the colours are swapped.
+	Boards boards{};
+	boards[WHITE_KNIGHT] = g_bbMask[a6] | g_bbMask[g5];
+	boards[WHITE_BISHOP] = g_bbMask[f6];
+	boards[BLACK_KNIGHT] = g_bbMask[c5];
+	boards[BLACK_BISHOP] = g_bbMask[a7] | g_bbMask[f7];
+	Boards swapped = boards;
+	std::swap(swapped[WHITE_KNIGHT], swapped[BLACK_KNIGHT]);
+	std::swap(swapped[WHITE_BISHOP], swapped[BLACK_BISHOP]);
+	CHECK(CorrectionHistory::minor_key(swapped) != CorrectionHistory::minor_key(boards));
+}
+
+TEST_CASE("Correction history: at minor weight 0 no minor entry is read or written", "[search][correction]")
+{
+	const auto table = std::make_unique<CorrectionHistory>();
+	const Board board(kQuietFen);
+	const auto boards = board.GetBitBoards();
+	const CorrectionWeights without{.non_pawn = 256, .continuation = 128};
+	table->update(WHITE, boards, kRookOnD5, 80, 4, without);
+	CHECK(table->minor_entry(WHITE, boards) == 0);
+	const int correction = table->correction(WHITE, boards, kRookOnD5, 4, without);
+
+	// A learnt entry, taught on another pawn structure, stays unread at weight 0.
+	table->update(WHITE, minors_of(board), kNoContinuation, 10'000, 8, {.minor = 128});
+	REQUIRE(table->minor_entry(WHITE, boards) != 0);
+	CHECK(table->correction(WHITE, boards, kRookOnD5, 4, without) == correction);
+}
+
+TEST_CASE("Correction history: without a minor piece the minor table is neither read nor taught",
+          "[search][correction]")
+{
+	const CorrectionWeights without{.non_pawn = 256, .continuation = 128};
+	const CorrectionWeights with{.non_pawn = 256, .continuation = 128, .minor = 128};
+	const Board board(kNoMinorsFen);
+	const auto boards = board.GetBitBoards();
+	const auto baseline = std::make_unique<CorrectionHistory>();
+	const auto candidate = std::make_unique<CorrectionHistory>();
+	baseline->update(WHITE, boards, kRookOnD5, 80, 4, without);
+	candidate->update(WHITE, boards, kRookOnD5, 80, 4, with);
+	CHECK(*candidate == *baseline);
+
+	// Fill the slot key 0 selects, through a placement that shares it, so that a read would show.
+	const auto in_slot_zero = [] {
+		for (int n1 = 0; n1 < 64; ++n1)
+			for (int n2 = n1 + 1; n2 < 64; ++n2)
+				for (int b = 0; b < 64; ++b) {
+					Boards minors{};
+					minors[WHITE_KNIGHT] = g_bbMask[n1] | g_bbMask[n2];
+					minors[BLACK_BISHOP] = g_bbMask[b];
+					if (CorrectionHistory::minor_key(minors) >> (64 - CorrectionHistory::kSlotBits) == 0)
+						return minors;
+				}
+		return Boards{};
+	}();
+	REQUIRE(in_slot_zero[WHITE_KNIGHT] != 0);
+	candidate->update(WHITE, in_slot_zero, kNoContinuation, 10'000, 8, {.minor = 128});
+	REQUIRE(candidate->minor_entry(WHITE, boards) != 0);
+	CHECK(candidate->correction(WHITE, boards, kRookOnD5, 4, with) ==
+	      baseline->correction(WHITE, boards, kRookOnD5, 4, without));
+}
+
+TEST_CASE("Correction history: the minor table adds its weight to one bonus's step", "[search][correction]")
+{
+	const CorrectionWeights weights{.non_pawn = 256, .continuation = 128, .minor = 128};
+	// A residual of 64 at depth 1 is a bonus of 8: at grain 4, 2 cp per unit of weight sum.
+	CHECK(one_bonus_step(kQuietFen, kRookOnD5, 64, 1, weights) == 14);
+	CHECK(one_bonus_step(kQuietFen, kNoContinuation, 64, 1, weights) == 12);
+	CHECK(one_bonus_step(kNoMinorsFen, kRookOnD5, 64, 1, weights) == 12);
+	CHECK(one_bonus_step(kNoMinorsFen, kNoContinuation, 64, 1, weights) == 10);
+}
+
+TEST_CASE("Correction history: the search reads the minor table at its tuned weight", "[search][correction]")
+{
+	AIPerlexTestFixture fix(kQuietFen);
+	// Taught on a board with the fixture's minor pieces alone, so no other table the search reads here has an entry.
+	const Boards minors = minors_of(fix.board_);
+	for (int i = 0; i < 64; ++i)
+		fix.correction_history().update(WHITE, minors, kNoContinuation, 10'000, 8, {.minor = 128});
+	fix.set_correction_history_grain(8);
+	fix.set_correction_history_minor_weight(0);
+	CHECK(fix.corrected_static_eval(100) == 100);
+	fix.set_correction_history_minor_weight(128);
+	CHECK(fix.corrected_static_eval(100) == 100 + 128);
 }
 
 TEST_CASE("Correction history: zero after a new game and after a tuning change", "[search][correction]")
@@ -316,9 +452,12 @@ TEST_CASE("Correction history: a tuning change clears every Lazy SMP helper's ta
 	(void)fix.search_to_depth(1); // allocates the helper
 	const auto helpers = fix.helper_correction_tables();
 	REQUIRE_FALSE(helpers.empty());
+	const Board board(kQuietFen);
+	const auto boards = board.GetBitBoards();
 	for (CorrectionHistory* table : helpers)
-		table->update(WHITE, pawns(0, 0), kRookOnD5, 10'000, 8, {.continuation = 128});
+		table->update(WHITE, boards, kRookOnD5, 10'000, 8, {.continuation = 128, .minor = 128});
 	REQUIRE(helpers.front()->continuation_entry(kRookOnD5) != 0);
+	REQUIRE(helpers.front()->minor_entry(WHITE, boards) != 0);
 
 	SearchTuning changed = AIPerlexTestFixture::tuning(*fix.ai);
 	changed.correction_history_enabled = !changed.correction_history_enabled;

@@ -8,6 +8,7 @@
 #include "defines.h"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +21,7 @@
 struct CorrectionWeights {
 	int non_pawn = 0;
 	int continuation = 0;
+	int minor = 0;
 };
 
 // Per-thread correction history: how far completed main searches land from the static evaluation,
@@ -27,12 +29,13 @@ struct CorrectionWeights {
 // correction_history_qsearch to quiescence's stand-pat. Every read and write is behind SearchTuning's
 // correction_history_enabled.
 //
-// Three position-keyed tables, each indexed by [side to move][key]: one keyed on pawn structure, and
-// with a non-zero correction_history_non_pawn_weight one keyed on each colour's non-pawn pieces (king
+// The position-keyed tables are each indexed by [side to move][key]. One is keyed on pawn structure. With
+// a non-zero correction_history_non_pawn_weight two more are keyed on each colour's non-pawn pieces (king
 // included), which can learn error from piece placement that averages out inside a pawn slot. With a
-// non-zero correction_history_continuation_weight a fourth is keyed on the last move (ThreadData's
-// cont_key), for error no position key can see, such as a threat that move made. Its entries add to the
-// pawn one like the non-pawn ones (correction()), and every table takes the same bonus from the same
+// non-zero correction_history_minor_weight another is keyed on both colours' knights and bishops together
+// (minor_key()). With a non-zero correction_history_continuation_weight the last is keyed on the last move
+// (ThreadData's cont_key), for error no position key can see, such as a threat that move made. Every
+// table's entry adds to the pawn one (correction()), and every table takes the same bonus from the same
 // residual (update()).
 //
 // Its samples are search bounds the current pruning produced, not pure eval error, so the tables are
@@ -48,6 +51,7 @@ class CorrectionHistory {
 	static constexpr int32_t kWeightScale    = 128;           // a table at weight 128 counts as much as the pawn table
 	static constexpr int32_t kMaxNonPawnWeight = 256;         // SearchTuning's upper bounds
 	static constexpr int32_t kMaxContinuationWeight = 256;
+	static constexpr int32_t kMaxMinorWeight = 256;
 	// clang-format on
 	// The grain is SearchTuning's correction_history_grain: correction = entry sum / grain, truncated and
 	// clamped to kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it
@@ -57,7 +61,8 @@ class CorrectionHistory {
 	// entry * |bonus| <= 1024 * 256 and kLimit * (the sum of every weight at its maximum) fit int32_t.
 	static constexpr std::size_t kSlots = std::size_t{1} << kSlotBits;
 	static_assert(kLimit <= INT16_MAX && kBonusMax <= kLimit);
-	static_assert(int64_t{kLimit} * (kWeightScale + 2 * kMaxNonPawnWeight + kMaxContinuationWeight) <= INT32_MAX);
+	static_assert(int64_t{kLimit} * (kWeightScale + 2 * kMaxNonPawnWeight + kMaxContinuationWeight + kMaxMinorWeight) <=
+	              INT32_MAX);
 
 	// Centipawns to add to the side-to-move-relative static eval; |result| <= kLimit / grain. cont_key is
 	// the node's ThreadData::cont_key. The other entries add w / kWeightScale each to the pawn entry rather
@@ -72,7 +77,9 @@ class CorrectionHistory {
 		assert(grain >= 1);
 		assert(w.non_pawn >= 0 && w.non_pawn <= kMaxNonPawnWeight);
 		assert(w.continuation >= 0 && w.continuation <= kMaxContinuationWeight);
-		const int32_t sum = position_sum(side, boards, w) + continuation_term(cont_key, w.continuation);
+		assert(w.minor >= 0 && w.minor <= kMaxMinorWeight);
+		const int32_t sum = position_sum(side, boards, w) + minor_term(side, boards, w.minor) +
+		                    continuation_term(cont_key, w.continuation);
 		const int cap = kLimit / grain;
 		return std::clamp(sum / (kWeightScale * grain), -cap, cap);
 	}
@@ -99,6 +106,10 @@ class CorrectionHistory {
 	{
 		return non_pawn_[pieces][side][slot(non_pawn_key(boards, pieces))];
 	}
+	int minor_entry(eColor side, std::span<const BITBOARD> boards) const noexcept
+	{
+		return minor_[side][slot(minor_key(boards))];
+	}
 	int continuation_entry(uint16_t cont_key) const noexcept
 	{
 		assert(cont_key < kPieceSquares);
@@ -123,7 +134,9 @@ class CorrectionHistory {
 	// The price is loop speed: before gravity, one unit of bonus moves the correction of the position that
 	// taught it by S / grain cp, with S the sum of the weights / kWeightScale, the pawn table's 1 and the
 	// non-pawn weight twice included. So turning a table on also speeds the loop, and its Elo measures
-	// both effects. The clamp in correction() still holds the cap.
+	// both effects. A table that has no key at a node leaves S there one weight lower: the continuation
+	// table without a last move, the minor table without a minor piece on the board. The clamp in
+	// correction() still holds the cap.
 	// Forced inline: clang otherwise keeps it out of pvs(), a per-node call.
 	STRAT_FORCEINLINE void update(eColor side, std::span<const BITBOARD> boards, uint16_t cont_key, int residual,
 	                              int depth, CorrectionWeights w) noexcept
@@ -134,6 +147,8 @@ class CorrectionHistory {
 		apply(pawn_[side][slot(pawn_key(boards))], bonus);
 		if (w.non_pawn != 0)
 			update_non_pawn(side, boards, bonus);
+		if (w.minor != 0)
+			update_minor(side, boards, bonus);
 		if (w.continuation != 0 && cont_key != kNoContinuation) {
 			assert(cont_key < kPieceSquares);
 			apply(continuation_[cont_key], bonus);
@@ -148,6 +163,8 @@ class CorrectionHistory {
 			for (auto& side : table)
 				side.fill(0);
 		continuation_.fill(0);
+		for (auto& side : minor_)
+			side.fill(0);
 	}
 
 	bool operator==(const CorrectionHistory&) const = default;
@@ -159,27 +176,61 @@ class CorrectionHistory {
 	static uint64_t non_pawn_key(std::span<const BITBOARD> boards, eColor pieces) noexcept
 	{
 		const std::size_t colour = pieces;
-		const uint64_t mixed = (boards[ePiece::WHITE_KNIGHT + colour] * 0x9E3779B97F4A7C15ULL) ^
-		                       (boards[ePiece::WHITE_BISHOP + colour] * 0xC2B2AE3D27D4EB4FULL) ^
+		const uint64_t mixed = (boards[ePiece::WHITE_KNIGHT + colour] * kKnightFactor) ^
+		                       (boards[ePiece::WHITE_BISHOP + colour] * kBishopFactor) ^
 		                       (boards[ePiece::WHITE_ROOK + colour] * 0x165667B19E3779F9ULL) ^
 		                       (boards[ePiece::WHITE_QUEEN + colour] * 0xFF51AFD7ED558CCDULL) ^
 		                       (boards[ePiece::WHITE_KING + colour] * 0xC4CEB9FE1A85EC53ULL);
-		return mixed * 0xD6E8FEB86659FD93ULL;
+		return mixed * kFinalFactor;
+	}
+
+	// Both colours' knights and bishops in one key, for error from how the two sides' minor pieces stand
+	// against each other, which no per-colour key can see. No kings: each king move would start a cold
+	// slot, and the non-pawn keys already hold them.
+	//
+	// Black's products are rotated so that the key tells the colours apart. The rotation must be odd: at
+	// 32, swapping the colours leaves the key unchanged for some real placements. The factors are
+	// non_pawn_key()'s, so the compiler can reuse its products.
+	static uint64_t minor_key(std::span<const BITBOARD> boards) noexcept
+	{
+		const uint64_t white =
+		    (boards[ePiece::WHITE_KNIGHT] * kKnightFactor) ^ (boards[ePiece::WHITE_BISHOP] * kBishopFactor);
+		const uint64_t black =
+		    (boards[ePiece::BLACK_KNIGHT] * kKnightFactor) ^ (boards[ePiece::BLACK_BISHOP] * kBishopFactor);
+		return (white ^ std::rotl(black, 29)) * kFinalFactor;
 	}
 
   private:
 	using Table = std::array<std::array<int16_t, kSlots>, NUM_COLORS>;
+
+	static constexpr uint64_t kKnightFactor = 0x9E3779B97F4A7C15ULL;
+	static constexpr uint64_t kBishopFactor = 0xC2B2AE3D27D4EB4FULL;
+	static constexpr uint64_t kFinalFactor = 0xD6E8FEB86659FD93ULL;
 
 	int32_t non_pawn_sum(eColor side, std::span<const BITBOARD> boards) const noexcept
 	{
 		return non_pawn_entry(side, WHITE, boards) + non_pawn_entry(side, BLACK, boards);
 	}
 
-	// The position-keyed tables' weighted sum, in kWeightScale units of an entry.
+	// The pawn and non-pawn tables' weighted sum, in kWeightScale units of an entry.
 	int32_t position_sum(eColor side, std::span<const BITBOARD> boards, CorrectionWeights w) const noexcept
 	{
 		const int32_t pawn = kWeightScale * pawn_entry(side, boards);
 		return w.non_pawn == 0 ? pawn : pawn + w.non_pawn * non_pawn_sum(side, boards);
+	}
+
+	// Without a knight or bishop the minor table is neither read nor taught: every such ending has key 0, so
+	// one slot would pool them all. Asked of the boards, not the key, which a position with minors can share.
+	static bool has_minor_piece(std::span<const BITBOARD> boards) noexcept
+	{
+		return (boards[ePiece::WHITE_KNIGHT] | boards[ePiece::BLACK_KNIGHT] | boards[ePiece::WHITE_BISHOP] |
+		        boards[ePiece::BLACK_BISHOP]) != 0;
+	}
+
+	// The minor table's weighted entry, same units; 0 where it is skipped.
+	int32_t minor_term(eColor side, std::span<const BITBOARD> boards, int weight) const noexcept
+	{
+		return weight == 0 || !has_minor_piece(boards) ? 0 : weight * minor_entry(side, boards);
 	}
 
 	// The last move's weighted entry, same units; 0 where no last move is recorded.
@@ -200,6 +251,12 @@ class CorrectionHistory {
 			apply(non_pawn_[pieces][side][slot(non_pawn_key(boards, pieces))], bonus);
 	}
 
+	void update_minor(eColor side, std::span<const BITBOARD> boards, int32_t bonus) noexcept
+	{
+		if (has_minor_piece(boards))
+			apply(minor_[side][slot(minor_key(boards))], bonus);
+	}
+
 	static std::size_t slot(uint64_t key) noexcept { return static_cast<std::size_t>(key >> (64 - kSlotBits)); }
 
 	// The gravity rule ThreadData::apply_history() uses: |value|, |bonus| <= kLimit keep the result in
@@ -216,6 +273,7 @@ class CorrectionHistory {
 	// to the side that just moved. kNoContinuation (the root, a null move's child) has no slot and is
 	// skipped: one slot would pool the root with every null-move child.
 	std::array<int16_t, kPieceSquares> continuation_{};
+	Table minor_{};
 };
 
 // Whether a completed pvs() frame may teach the tables. Sited at pvs()'s end-of-node classification,

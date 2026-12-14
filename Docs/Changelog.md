@@ -24,6 +24,22 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: Correction history keyed on the minor pieces (#1080, slice 2)
+
+### Added
+
+- UCI option `CorrectionHistoryMinorWeight` (0-256, default 128): a correction table keyed on both colours' knights
+  and bishops together, for static-eval error that depends on how the two sides' minor pieces stand against each
+  other. The per-colour non-pawn tables cannot see it. With no knight or bishop on the board the table is neither
+  read nor taught. The risk accepted: an added table also speeds the learning loop, by a sixth here, and faster
+  loops lost Elo at other settings (#1024, #1079). 64 KiB more per thread at any weight.
+
+### Results
+
+- Lab (GCC) +5.91 ±3.53 at the stop (ci-per-change), SPRT H1 at the third wave; a run stopped early reads high.
+- Lab (GCC) +4.17 ±3.05 (ci-per-change), SPRT H1, against a control that gives the existing keys the same faster
+  loop: the gain is not just the loop speed.
+
 ## 2026-12-13: Aspiration window narrowed to ±25 (#409, slice 3)
 
 ### Changed
