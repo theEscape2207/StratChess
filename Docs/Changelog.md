@@ -24,6 +24,29 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-14: Sharded test runs, and gates that start the shipping engine
+
+### Changed
+
+- The fast and extended test tiers run as four parallel shards, locally and in PR CI on both platforms, through
+  `Scripts/Invoke-ShardedTests.ps1`. Catch2 shuffles before it shards, so shards with different seeds skip tests and
+  still pass; the script shares one seed and fails unless the tests that ran are, by name, the listed ones.
+  Accepted risk: timing-sensitive tests now compete for cores. `run-tests` with a tag still runs in one process.
+- Pre-PR self-play plays a whole depth-10 game in a temporary directory, not the first 60 s of a depth-15 one in
+  `StratChessEvolved/`.
+- The tactical stability check runs at 4 threads as well as 1, pre-PR and in Nightly. At 1 thread it could not see a
+  Lazy SMP fault. Pre-PR drops from 10 single-threaded runs to 3; Nightly keeps its 100.
+
+### Added
+
+- PR CI's Windows Release leg starts the shipping engine: a UCI session from an empty directory, the DLL import
+  check, and the tactical suite at 4 threads.
+
+### Fixed
+
+- Pre-PR self-play passed when the engine crashed or hung after two moves. The game must now end by itself and
+  exit 0.
+
 ## 2026-12-14: Nightly runs the Python fixture suite on 3.14
 
 ### Changed

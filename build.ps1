@@ -101,6 +101,7 @@ if ($Publish) {
 
 $BuildDir = Join-Path $RepoRoot "build\$Preset"
 $TestExe  = Join-Path $BuildDir 'StratChessTests.exe'
+$ShardedTests = Join-Path $RepoRoot 'Scripts\Invoke-ShardedTests.ps1'
 
 # Test-ArtifactFreshness and Get-BuildRelevantSources: shared with
 # Get-BuildArtifact.ps1, which needs the same verdict at read time.
@@ -722,10 +723,14 @@ switch ($Verb) {
         Assert-ArtifactFresh -ArtifactPath $TestExe -Sources (Get-BuildRelevantSources -Root $RepoRoot -Artifact Tests) -Fatal
         Assert-ArtifactFresh -ArtifactPath $MainExe -Sources (Get-BuildRelevantSources -Root $RepoRoot -Artifact Main) -Consumers $engineConsumers
         Write-Host ""
-        # Default: exclude [slow] tests; pass an explicit tag to override.
-        $effectiveTag = $Tag ? $Tag : '~[slow]'
-        Write-Host "==> Running tests ($effectiveTag)" -ForegroundColor Cyan
-        & $TestExe $effectiveTag
+        # An explicit tag runs in one process, so its Catch2 output streams as usual.
+        if ($Tag) {
+            Write-Host "==> Running tests ($Tag)" -ForegroundColor Cyan
+            & $TestExe $Tag
+            exit $LASTEXITCODE
+        }
+        Write-Host '==> Running tests (~[slow])' -ForegroundColor Cyan
+        & $ShardedTests -Exe $TestExe
         exit $LASTEXITCODE
     }
     'extended-tests' {
@@ -737,7 +742,7 @@ switch ($Verb) {
             Write-Warning "extended-tests ignores the Tag parameter ('$Tag'). Use run-tests to filter by tag."
         }
         Write-Host "==> Running all tests including [slow]" -ForegroundColor Cyan
-        & $TestExe
+        & $ShardedTests -Exe $TestExe -Filter ''
         exit $LASTEXITCODE
     }
 }

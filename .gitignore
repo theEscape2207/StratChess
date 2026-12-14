@@ -395,7 +395,6 @@ Directory.Build.user.props
 /corpus.fen
 
 # Self-play transcript written by Scripts/Validate-PrePR.ps1 (working-dir artifact)
-/StratChessEvolved/pre_pr_selfplay_out.txt
 
 # CMake build trees, Linux and the Windows clang-cl presets alike
 build/

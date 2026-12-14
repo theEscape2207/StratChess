@@ -213,7 +213,10 @@ jobs:
       # cover the same cases. The fast tier is self-contained -- no Catch2 test
       # reads Tests/*.json -- so the working directory does not matter here.
       - name: Run fast tests
-        run: ./build/StratChessTests '~[slow]'
+        shell: pwsh
+        run: |
+          ./Scripts/Invoke-ShardedTests.ps1 -Exe build/StratChessTests
+          exit $LASTEXITCODE
 
       # The Catch2 tier hard-codes seven cases (startpos d1-4, Kiwipete d1-3).
       # This is the 131-position suite behind Tests/perft_test_cases.json, 655
@@ -351,9 +354,8 @@ jobs:
     #              optimizer runs, and the only one that builds what ships.
     #
     # The legs run on separate runners in parallel, so this costs runner minutes
-    # but effectively no wall-clock on PR feedback. Debug test *execution* is
-    # ~3x slower than Release but that is ~4s vs ~1s on the fast tier -- the cost
-    # here is the second build, not the second test run.
+    # but effectively no wall-clock on PR feedback. Debug test
+    # *execution* is what makes Debug the slower leg, so the fast tier runs sharded.
     strategy:
       # Both legs must report independently: a Debug-only assertion failure must
       # not cancel the Release leg (or vice versa) and leave the actual /WX or
@@ -451,7 +453,26 @@ jobs:
       - name: Run fast tests
         run: |
           $exe = .\Scripts\Get-BuildArtifact.ps1 -Target StratChessTests -Config ${{ matrix.config }}
-          & $exe '~[slow]'
+          .\Scripts\Invoke-ShardedTests.ps1 -Exe $exe
+          exit $LASTEXITCODE
+
+      # The tests above link their own copy of the engine, so without these two steps
+      # nothing here starts the binary that ships. The first checks its DLL imports and a
+      # UCI session; the second that a threaded search still finds the tactics. Tests/ as
+      # working directory: the runner resolves tactical_test_cases.json relative to it.
+      - name: Shipping engine over UCI
+        if: matrix.config == 'Release'
+        run: |
+          $exe = .\Scripts\Get-BuildArtifact.ps1 -Config Release
+          .\Scripts\Test-StandaloneExe.ps1 -Exe $exe
+          exit $LASTEXITCODE
+
+      - name: Shipping engine tactical suite, 4 threads
+        if: matrix.config == 'Release'
+        working-directory: Tests
+        run: |
+          $exe = ..\Scripts\Get-BuildArtifact.ps1 -Config Release
+          & $exe tactical stability 3 tactical_test_cases.json 4
           exit $LASTEXITCODE
 
   # Required formatting and fast clang-tidy Gate checks over changed C++ sources.
