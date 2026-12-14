@@ -3,16 +3,13 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <spdlog/fwd.h>
 #include "GameState.h"
 #include "Board.h"
 #include "Eval.h"
 #include "SearchLimits.h"
 #include "StrengthLimit.h"
 #include "UciWriter.h"
-
-namespace spdlog {
-	class logger;
-}
 
 class AIPerplex;
 struct AIPerplexConfig;

@@ -5,7 +5,7 @@
 // its default, domain and bindings are declared in SearchTuning.def; validation and parsing live
 // in SearchTuningSchema.h, so this header stays free of JSON.
 struct SearchTuning {
-	// Defined in SearchTuning.cpp, the only place the defaults are expanded: a changed default then leaves
+	// Defined in SearchTuning.cpp so that no header expands the defaults: a changed default then leaves
 	// every includer's preprocessed text alone, and ccache serves those objects instead of recompiling.
 	SearchTuning();
 

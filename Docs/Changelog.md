@@ -28,12 +28,15 @@ entry, such as filling its lab result, re-dates it.
 
 ### Changed
 
-- `SearchTuning`'s defaults are expanded only in `SearchTuning.cpp`. After a changed default, ccache serves 57 of
-  the 59 dependent objects instead of recompiling them. On the slowest CI leg that Build step drops from 138 s to 24 s. Adding, removing or retyping a field still recompiles them all. Trade-off: `SearchTuning` is no
-  longer an aggregate or usable in `constexpr`, so set fields on a default-constructed value.
-- `Config.h`, `AIPerplex.h`, `UCIHandler.h` and the search test fixture no longer pull in the full `nlohmann/json.hpp`,
-  `spdlog.h` or `PlayerFactory.h`. An `AIPerplex.h` edit builds in 90 s instead of 116 s on the same leg. A file that uses
-  those now includes them itself.
+- No header expands `SearchTuning`'s defaults any more; its constructor in `SearchTuning.cpp` sets them. After a changed
+  default, ccache serves 57 of the 59 dependent objects instead of recompiling them. Adding, removing or retyping a
+  field still recompiles them all. Trade-off: `SearchTuning` is no longer an aggregate or usable in `constexpr`, so set
+  fields on a default-constructed value.
+- `Config.h` and `UCIHandler.h` only forward-declare JSON and spdlog types, and the search test fixture no longer
+  includes `PlayerFactory.h`, so search tests stop parsing the full `nlohmann/json.hpp`. `AIPerplex.h` no longer includes
+  `SearchTuningSchema.h`: a caller of `SetTuning()` includes it itself.
+
+CI Build step on the slowest leg, changed default: 138 s to 24 s (spike result on #1120).
 
 ## 2026-12-14: Sharded test runs, and gates that start the shipping engine
 
