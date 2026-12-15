@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-15 | 44536f5a, `HistoryPruningMaxDepth=64`: history pruning at every depth instead of depth 1-2 (#1070; option-only run on the branch of PR #1124, closed unmerged, run `49418743663`, cancelled early, 0 of 20 shards favour it) | 44536f5a (same commit, max depth 2) | 15998 | 10+0.1 | **-20.83 +/- 3.95** (at stop) | regression (fixed Max batch cancelled at 15998 of 36000 games, interval below 0); the option's maximum stays 3 on main |
 | 2026-12-15 | 742cf3a2, `TempoBonus=20`: a tapered side-to-move term, 20 cp at full phase down to 0 at phase 0 (#1025; option-only run on the branch of PR #1125, closed unmerged, run `49416388313`, 13 of 20 shards favour it) | 742cf3a2 (same commit, bonus 0) | 36000 | 10+0.1 | **+0.85 +/- 2.59** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, the term and option never reached main |
 | 2026-12-14 | 8ab6edb3, `AspirationWidenFactor=3`: the aspiration half-width triples after each miss instead of doubling (#1112; option-only run on the branch of PR #1113, closed unmerged, run `49180194727`) | 8ab6edb3 (same commit, factor 2) | 36000 | 10+0.1 | **+0.17 +/- 2.55** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, factor stays 2 and the option never reached main |
 | 2026-12-14 | ef745769, `CorrectionHistoryMinorWeight=128`: arm K, the table keyed on both colours' knights and bishops against the same extra loop speed on the existing keys (#1080; PR #1108, run `49143501583`, 15 of 18 shards favour it) | 305092b5 (not a merge base: ef745769 plus the loop-speed control, same option; never merged) | 26568 | 10+0.1 | **+4.17 +/- 3.05** | gain (SPRT H1 [0, 3], LLR +3.31 at the fourth wave); attribution only, the default was already 128 |
@@ -163,6 +164,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-15 -- 44536f5a, history pruning at every depth (#1070) (15998 games)
+
+Ptnml [741, 2106, 2998, 1678, 476], pooled locally from each shard's last log line, because the cancelled run has no aggregate. **Stopped early because after ~16k games the average sat around -20 Elo:** passing would have needed the remaining ~20k games to average about +19. Stop a run early only when the result is far from the bar like this; a run at -5 with 80% of its games played can still turn around, or a small change to the algorithm could reverse it.
 
 ### 2026-12-15 -- 742cf3a2, tempo term 20 cp (#1025) (36000 games)
 
