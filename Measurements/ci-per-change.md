@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-15 | 742cf3a2, `TempoBonus=20`: a tapered side-to-move term, 20 cp at full phase down to 0 at phase 0 (#1025; option-only run on the branch of PR #1125, closed unmerged, run `49416388313`, 13 of 20 shards favour it) | 742cf3a2 (same commit, bonus 0) | 36000 | 10+0.1 | **+0.85 +/- 2.59** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, the term and option never reached main |
 | 2026-12-14 | 8ab6edb3, `AspirationWidenFactor=3`: the aspiration half-width triples after each miss instead of doubling (#1112; option-only run on the branch of PR #1113, closed unmerged, run `49180194727`) | 8ab6edb3 (same commit, factor 2) | 36000 | 10+0.1 | **+0.17 +/- 2.55** | inconclusive (fixed Max batch, interval spans 0); fails Elo − err > 0, factor stays 2 and the option never reached main |
 | 2026-12-14 | ef745769, `CorrectionHistoryMinorWeight=128`: arm K, the table keyed on both colours' knights and bishops against the same extra loop speed on the existing keys (#1080; PR #1108, run `49143501583`, 15 of 18 shards favour it) | 305092b5 (not a merge base: ef745769 plus the loop-speed control, same option; never merged) | 26568 | 10+0.1 | **+4.17 +/- 3.05** | gain (SPRT H1 [0, 3], LLR +3.31 at the fourth wave); attribution only, the default was already 128 |
 | 2026-12-13 | ef745769, `CorrectionHistoryMinorWeight=128`: arm A, a correction table keyed on both colours' knights and bishops added at the pawn table's weight (#1080; PR #1108, run `49116253883`, 13 of 18 shards favour it) | 6b725ed3 (main, no such table) | 19944 | 10+0.1 | **+5.91 +/- 3.53** (at stop) | gain (SPRT H1 [0, 3], LLR +4.07 at the third wave); default set to 128 |
@@ -162,6 +163,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-15 -- 742cf3a2, tempo term 20 cp (#1025) (36000 games)
+
+Ptnml [1271, 4230, 6958, 4222, 1319], interval [-1.75, +3.44]. At 20 the tree grew 14% in nodes (200 positions, depth 12) without more aspiration failures; the prior was 0 to +3 Elo, since correction history already learns most of the offset.
 
 ### 2026-12-14 -- 8ab6edb3, aspiration widening factor 3 (#1112) (36000 games)
 
