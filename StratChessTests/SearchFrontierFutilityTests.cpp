@@ -113,7 +113,6 @@ TEST_CASE("Frontier futility: baseline node is eligible", "[search][futility]")
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 
 	CHECK(eligible(fix));
 }
@@ -122,7 +121,6 @@ TEST_CASE("Frontier futility: PV nodes are never pruned", "[search][futility]")
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 
 	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/true));
 }
@@ -131,7 +129,6 @@ TEST_CASE("Frontier futility: a node in check is never pruned", "[search][futili
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 
 	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/true));
 }
@@ -140,7 +137,6 @@ TEST_CASE("Frontier futility: an exclusion frame is never pruned", "[search][fut
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 
 	CHECK_FALSE(eligible(fix, 1, 0, /*is_pv_node=*/false, /*in_check=*/false, /*is_exclusion_frame=*/true));
 }
@@ -149,7 +145,6 @@ TEST_CASE("Frontier futility: max depth 1 prunes only depth 1", "[search][futili
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 	fix.set_frontier_futility_max_depth(1);
 
 	CHECK(eligible(fix, /*depth=*/1));
@@ -171,7 +166,6 @@ TEST_CASE("Frontier futility: a mate-range alpha is never pruned", "[search][fut
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 
 	CHECK_FALSE(eligible(fix, 1, /*alpha=*/GameValues::Mate_Threshold));
 	CHECK_FALSE(eligible(fix, 1, /*alpha=*/-GameValues::Mate_Threshold));
@@ -183,7 +177,6 @@ TEST_CASE("Frontier futility: a deep-mate alpha is never pruned", "[search][futi
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	fix.set_frontier_futility(true);
-	fix.set_razoring(false);
 
 	for (const int sign : {1, -1}) {
 		CHECK_FALSE(eligible(fix, 1, /*alpha=*/sign * 29850));
@@ -306,6 +299,7 @@ TEST_CASE("Frontier futility: the flag off skips nothing", "[search][futility]")
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(false);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	search_depth1(fix, kHighAlpha);

@@ -83,7 +83,7 @@ namespace {
 		return PieceHelper::IsPawn(board.GetPiece(move.from())) && ((UNIT << move.to()) & seventh) != 0;
 	}
 
-	// Razoring's band ends where reverse futility's does. The lab passed d1-3 over d2-3 (#1014).
+	// Razoring's depth band is 1 to 3: shallow enough that one quiescence search stands in for the subtree.
 	constexpr int kRazoringMaxDepth = 3;
 
 	// Whether the side to move has a pawn one quiet push from pawn_push_to_seventh()'s square.
