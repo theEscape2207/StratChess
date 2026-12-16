@@ -1,4 +1,4 @@
-// SearchRazoringTests.cpp — razoring (#1014).
+// SearchRazoringTests.cpp — razoring.
 //
 // The eligibility tests move one guard at a time off a baseline known to pass, so removing any single
 // guard from razoring_eligible() fails exactly one of them. The node tests then drive a whole pvs() frame:
