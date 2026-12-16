@@ -336,7 +336,7 @@ info string razor tried D1/D2/D3 cuts D1/D2/D3
 - `rfp` counts reverse-futility cutoffs by the node's depth; the last bin is open. `floorbinds`
   counts frontier fail-low floors that raised a node's best value. A node without two non-pawn
   pieces is frontier-pruned but never reverse-futility pruned, so the line prints on either field.
-- `roots` counts main-search leaves handed to quiescence; `delta` and `see` count pseudo-legal moves
+- `roots` counts main-search leaves handed to quiescence, razoring's verifications included; `delta` and `see` count pseudo-legal moves
   each pruner skipped. `maxdepth` is the deepest quiescence frame entered; above the budget plus one
   only through checks. It combines across threads by max, not sum.
 - `correction` prints only with `CorrectionHistory=true`, one line per consumer that read a corrected eval:

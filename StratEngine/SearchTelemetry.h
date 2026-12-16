@@ -625,7 +625,7 @@ struct QSearchStats {
 	}
 };
 
-// Razoring (#1014), by depth 1 to 3: frames that passed the margin and ran the verification, and those
+// Razoring, by depth 1 to 3: frames that passed the margin and ran the verification, and those
 // whose verification failed low and returned alpha. Silent while nothing was tried, so a transcript with
 // Razoring off is unchanged.
 struct RazorStats {

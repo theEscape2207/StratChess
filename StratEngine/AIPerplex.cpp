@@ -548,12 +548,12 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 	}
 
-	// Declared before the null-move search so the unwind guards below it, null move's and ProbCut's,
+	// Declared before razoring so the unwind guards below it, razoring's, null move's and ProbCut's,
 	// have the same value to return as the guard in the move loop: the best score over the children that
 	// actually completed, still the -Search_Init sentinel when none did.
 	int best_value = -GameValues::Search_Init;
 
-	// Razoring (#1014): reverse futility's mirror. A shallow node whose eval stands a margin below alpha
+	// Razoring: reverse futility's mirror. A shallow node whose eval stands a margin below alpha
 	// verifies with the quiescence search the horizon would run, and returns without a search when that
 	// fails low too. After reverse futility, which wins when both could fire, and before null move, which
 	// such a node would fail.
@@ -563,8 +563,10 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// that the verification's own QSEARCH entry already answers. Nothing else persistent is written here.
 	if (razoring_eligible(td.board, depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame) &&
 	    pruning_eval() + tuning_.razoring_margin * depth < alpha) {
-		if constexpr (kSearchProfileCompiled)
+		if constexpr (kSearchProfileCompiled) {
 			td.telemetry.razor.record_try(depth);
+			td.telemetry.qsearch.roots++;
+		}
 		const int value = quiescence(td, alpha, beta, QSEARCH_BUDGET, ply, tt);
 		if (control_.IsAborted())
 			return best_value;
