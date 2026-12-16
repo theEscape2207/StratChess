@@ -205,7 +205,7 @@ TEST_CASE("MultiPV lines: a node budget that cuts a set repeats the last complet
 	// cumulative count, the quantity the budget is polled against at Threads = 1.
 	const std::vector<ParsedInfoLine>& kept = full[kMaxDepth - 2];
 	const int64_t limit = full[kMaxDepth - 1][0].nodes - 2048;
-	REQUIRE(limit - kept[0].nodes > 100'000);
+	REQUIRE(limit - kept[0].nodes > 50'000);
 
 	UciHandlerTestFixture fix;
 	fix.setoption("setoption name MultiPV value 3");

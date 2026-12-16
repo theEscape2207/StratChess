@@ -54,8 +54,8 @@ namespace {
 		                                    zugzwang_safe);
 	}
 
-	// Every other pruner that could skip a quiet at depth 1 or 2 is off, and reverse futility could return
-	// before the loop. Band 1 keeps a depth-1 node's skips its own: its children are quiescence.
+	// Every other pruner that could skip a quiet at depth 1 or 2 is off, and reverse futility and razoring
+	// could return before the loop. Band 1 keeps a depth-1 node's skips its own: its children are quiescence.
 	AIPerlexTestFixture isolated_fixture(const char* fen, int max_depth = 1, int threshold = 0)
 	{
 		AIPerlexTestFixture fix(fen);
@@ -65,6 +65,7 @@ namespace {
 		fix.set_quiet_see_pruning(false);
 		fix.set_capture_see_pruning(false);
 		fix.set_reverse_futility(false);
+		fix.set_razoring(false);
 		fix.arm_clock();
 		return fix;
 	}

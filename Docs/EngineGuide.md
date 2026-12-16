@@ -167,9 +167,8 @@ An UPPER or EXACT main-search TT entry at least that deep and valued below the b
 `ProbCutTtSkipProvenOnly` (check, default true) at false lets a LOWER one skip it too (#1087).
 `ProbCut=false` removes ProbCut and nothing else.
 
-`Razoring` (check, default false), `RazoringMargin` (spin, default 250, 0..1000), `RazoringMinDepth` and
-`RazoringMaxDepth` (spin, defaults 1 and 3, 1..3) gate razoring (#1014). At a non-PV null-window frame in
-the depth band, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is
+`Razoring` (check, default true) and `RazoringMargin` (spin, default 250, 0..1000) gate razoring
+(#1014). At a non-PV null-window frame at depth 1–3, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is
 below alpha, one quiescence search verifies; when it also fails low the frame returns alpha and stores
 nothing. From depth 2 a frame whose side to move has a pawn on its relative 6th rank is exempt.
 `Razoring=false` searches the same tree as a build without it.

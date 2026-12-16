@@ -83,6 +83,9 @@ namespace {
 		return PieceHelper::IsPawn(board.GetPiece(move.from())) && ((UNIT << move.to()) & seventh) != 0;
 	}
 
+	// Razoring's band ends where reverse futility's does. The lab passed d1-3 over d2-3 (#1014).
+	constexpr int kRazoringMaxDepth = 3;
+
 	// Whether the side to move has a pawn one quiet push from pawn_push_to_seventh()'s square.
 	bool side_to_move_has_pawn_on_sixth(const Board& board) noexcept
 	{
@@ -1966,7 +1969,7 @@ bool AIPerplex::razoring_eligible(const Board& board, int depth, int alpha, int 
 	// The fail-hard alpha assumes no score lies strictly inside the window, as LMP's guard does.
 	if (beta != alpha + 1 || std::abs(alpha) >= GameValues::Mate_Threshold)
 		return false;
-	if (depth < tuning_.razoring_min_depth || depth > tuning_.razoring_max_depth)
+	if (depth > kRazoringMaxDepth)
 		return false;
 	// Frontier futility keeps a quiet push to the 7th from depth 2, because its subtree reaches the
 	// promotion; this node's quiescence does not generate that push, so razoring would drop it. At depth 1

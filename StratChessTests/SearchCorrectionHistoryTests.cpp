@@ -559,6 +559,7 @@ TEST_CASE("Correction history: the frontier floor reads the corrected eval; the 
 	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
 	fix.set_frontier_futility(true);
 	fix.set_correction_history(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	fix.seed_correction(+1, 2);
 	const int seeded = fix.correction_entry();
@@ -592,6 +593,7 @@ TEST_CASE("Correction history: frontier's skip test reads the corrected eval", "
 	AIPerlexTestFixture fix(kFiftyMoveEdgeFen);
 	fix.set_frontier_futility(true);
 	fix.set_correction_history(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	fix.seed_correction(+1, 2);
 	const int raw = fix.static_eval();

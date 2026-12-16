@@ -24,14 +24,15 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
-## 2026-12-16: Razoring behind a default-off option (#1014)
+## 2026-12-16: Razoring (#1014)
 
 ### Added
 - Razoring in `pvs()`, after reverse futility and before null move: a non-PV null-window frame at depth
-  `RazoringMinDepth`..`RazoringMaxDepth` whose corrected eval plus `RazoringMargin` × depth is below alpha
-  runs one quiescence search and returns alpha, with no TT store, when that fails low too. Exempt: PV,
-  in-check and exclusion frames, a mate-range alpha, and from depth 2 a side to move with a pawn on its
-  relative 6th rank, whose quiet push quiescence would miss. Off by default: node-identical to before.
+  1–3 whose corrected eval plus `RazoringMargin` (250) × depth is below alpha runs one quiescence search
+  and returns alpha, with no TT store, when that fails low too. Exempt: PV, in-check and exclusion frames,
+  a mate-range alpha, and from depth 2 a side to move with a pawn on its relative 6th rank, whose quiet
+  push quiescence would miss. `Razoring` defaults to true: strength lab +14.72 ± 6.06 (SPRT H1 [0, 3]) for
+  depth 1–3; depth 2–3 at margin 150 passed too, at +5.59 ± 3.47.
 - Search-profile `razor` line (tried and cut frames by depth), read by `Compare-SearchProfile.ps1`.
 
 ## 2026-12-14: UCI scripts decode engine output the same on every Python (#1118)

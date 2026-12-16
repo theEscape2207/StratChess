@@ -26,19 +26,19 @@ namespace {
 // Eligibility
 // ============================================================================
 
-TEST_CASE("Razoring: the shipped configuration never razors", "[search][razoring]")
+TEST_CASE("Razoring: the shipped configuration razors the baseline node", "[search][razoring]")
 {
 	AIPerlexTestFixture fix(kBaselineFen);
-
-	CHECK_FALSE(eligible(fix));
-}
-
-TEST_CASE("Razoring: baseline node is eligible", "[search][razoring]")
-{
-	AIPerlexTestFixture fix(kBaselineFen);
-	fix.set_razoring(true);
 
 	CHECK(eligible(fix));
+}
+
+TEST_CASE("Razoring: the flag off never razors", "[search][razoring]")
+{
+	AIPerlexTestFixture fix(kBaselineFen);
+	fix.set_razoring(false);
+
+	CHECK_FALSE(eligible(fix));
 }
 
 TEST_CASE("Razoring: PV nodes, nodes in check and exclusion frames are never razored", "[search][razoring]")
@@ -72,12 +72,12 @@ TEST_CASE("Razoring: a mate-range alpha is never razored", "[search][razoring]")
 	CHECK(eligible(fix, 2, kMate - 1, kMate));
 }
 
-TEST_CASE("Razoring: the depth band is a closed interval", "[search][razoring]")
+TEST_CASE("Razoring: the depth band is 1 to 3", "[search][razoring]")
 {
 	AIPerlexTestFixture fix(kBaselineFen);
-	fix.set_razoring(true, SearchTuning{}.razoring_margin, /*min_depth=*/2, /*max_depth=*/3);
+	fix.set_razoring(true);
 
-	CHECK_FALSE(eligible(fix, /*depth=*/1));
+	CHECK(eligible(fix, /*depth=*/1));
 	CHECK(eligible(fix, /*depth=*/2));
 	CHECK(eligible(fix, /*depth=*/3));
 	CHECK_FALSE(eligible(fix, /*depth=*/4));
