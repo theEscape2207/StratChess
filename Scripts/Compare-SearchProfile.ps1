@@ -41,7 +41,7 @@
       - A malformed line: every present line must match its exact field list and histogram
         lengths. Output definitions: Docs/EngineGuide.md; compatibility: Docs/EngineContracts.md.
       - A search that did not reach -Depth or print bestmove.
-    The optional lines aspiration, lmr, nullmove, pruning, frontier, lmp and quietsee skips print only
+    The optional lines aspiration, lmr, nullmove, pruning, frontier, lmp, quietsee and razor print only
     when their first field is non-zero ('pruning' on either field), so their absence reads as zero.
     'lmrhistory' and 'lmrcut' print whenever 'lmr' does, so an absent one means a build older than
     it: its rows then show '-' and their deltas n/a, never a zero reach.
@@ -147,6 +147,7 @@ $ProfileSchema = [ordered]@{
     nodetypes  = @{ Required = $true;  Fields = [ordered]@{ pv = 3; cut = 3; all = 3; cutfaillow = 3 } }
     nullmove   = @{ Required = $false; Fields = [ordered]@{ tried = 1; cutoffs = 1; failed = 1; failnodes = 1 } }
     pruning    = @{ Required = $false; Fields = [ordered]@{ rfp = 6; floorbinds = 1 } }
+    razor      = @{ Required = $false; Fields = [ordered]@{ tried = 3; cuts = 3 } }
     qsearch    = @{ Required = $true;  Fields = [ordered]@{ roots = 1; delta = 1; see = 1; maxdepth = 1 } }
 }
 
@@ -373,6 +374,11 @@ function Get-ScopeRows {
     Add-Row 'frontier skips' 'count' $sum.frontier.skips
     Add-Row 'lmp skips' 'count' $sum.lmp.skips
     Add-Row 'quietsee skips' 'count' $sum.quietsee.skips
+    $rz = $sum.razor
+    for ($i = 0; $i -lt 3; $i++) {
+        Add-Row "razor tried depth $($i + 1)" 'count' $rz.tried[$i]
+        Add-Row "razor cuts depth $($i + 1), % of tried" 'rate' (Pct $rz.cuts[$i] $rz.tried[$i])
+    }
 
     Add-Row 'qs roots' 'count' $q.roots
     Add-Row 'qs nodes per root' 'abs' $(if ($q.roots -gt 0) { $t.qs / $q.roots } else { $null })
@@ -794,6 +800,7 @@ if ($SelfTest) {
         'info string nodetypes pv 28/25/3 cut 41779/4324/47 all 3653/951/0 cutfaillow 179/11/0'
         'info string nullmove tried 3729 cutoffs 1169 failed 2560 failnodes 36257'
         'info string pruning rfp 33663/2017/1250/0/0/0 floorbinds 0'
+        'info string razor tried 500/300/100 cuts 450/240/60'
         'info string qsearch roots 36849 delta 38697 see 33414 maxdepth 17'
         'bestmove d5e6'
     ) -join "`n"
@@ -827,9 +834,11 @@ if ($SelfTest) {
 
     # Optional lines: absent reads as zero.
     Assert-Case 'quietsee skips are parsed' ((Row (Get-ScopeRows @(Parse $kiwi)) 'quietsee skips') -eq 777)
-    $silent = $kiwi -replace "info string (nullmove|pruning|lmr|aspiration|frontier|lmp|quietsee) [^\n]*\n", ''
+    $rows = Get-ScopeRows @($r)
+    Assert-Case 'razor bins parse, cuts as a rate over tried' ((Row $rows 'razor tried depth 2') -eq 300 -and [math]::Abs((Row $rows 'razor cuts depth 2, % of tried') - 80.0) -lt 1e-9)
+    $silent = $kiwi -replace "info string (nullmove|pruning|lmr|aspiration|frontier|lmp|quietsee|razor) [^\n]*\n", ''
     $rows = Get-ScopeRows @(Parse $silent)
-    Assert-Case 'absent optional lines read as zeros' ((Row $rows 'null move tried') -eq 0 -and (Row $rows 'lmr reduced') -eq 0 -and (Row $rows 'lmp skips') -eq 0 -and (Row $rows 'quietsee skips') -eq 0 -and $null -eq (Row $rows 'null cutoffs, % of tried'))
+    Assert-Case 'absent optional lines read as zeros' ((Row $rows 'null move tried') -eq 0 -and (Row $rows 'lmr reduced') -eq 0 -and (Row $rows 'lmp skips') -eq 0 -and (Row $rows 'quietsee skips') -eq 0 -and (Row $rows 'razor tried depth 1') -eq 0 -and $null -eq (Row $rows 'null cutoffs, % of tried'))
 
     # lmrhistory: rates over reduced; absent is unknown, not zero, and poisons a pooled scope.
     $rows = Get-ScopeRows @($r)

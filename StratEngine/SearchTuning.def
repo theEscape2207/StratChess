@@ -112,6 +112,15 @@ TUNING_FIELD(int,     reverse_futility_margin,    100,  0,     1000,    true, "R
 // probe found but could not cut on, trusting an entry of any stored depth.
 TUNING_FLAG(reverse_futility_tt_refine_enabled, true, false, true, true, "ReverseFutilityTtRefine", true)
 
+// Razoring (#1014), reverse futility's mirror below alpha: a non-PV null-window node at depth
+// RazoringMinDepth..RazoringMaxDepth whose corrected eval plus margin * depth is still below alpha runs one
+// quiescence search, and returns alpha when that fails low too. The margin is centipawns per ply. Default
+// off until the lab reads it; on H1 the screened arm becomes the default, on H0 all four are deleted.
+TUNING_FLAG(razoring_enabled,   false, false, true, true, "Razoring",         true)
+TUNING_FIELD(int,     razoring_margin,    250,   0,     1000, true, "RazoringMargin",   true)
+TUNING_FIELD(int,     razoring_min_depth, 1,     1,     3,    true, "RazoringMinDepth", true)
+TUNING_FIELD(int,     razoring_max_depth, 3,     1,     3,    true, "RazoringMaxDepth", true)
+
 // Frontier futility pruning at depths 1 and 2. The margin is centipawns one quiet move may gain
 // positionally, the room delta_pruning_margin also trusts.
 TUNING_FLAG(frontier_futility_enabled, true, false, true, true, "FrontierFutility",       true)

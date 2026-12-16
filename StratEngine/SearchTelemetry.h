@@ -625,6 +625,34 @@ struct QSearchStats {
 	}
 };
 
+// Razoring (#1014), by depth 1 to 3: frames that passed the margin and ran the verification, and those
+// whose verification failed low and returned alpha. Silent while nothing was tried, so a transcript with
+// Razoring off is unchanged.
+struct RazorStats {
+	static constexpr bool compiled = kSearchProfileCompiled;
+
+	std::array<int64_t, 3> tried{};
+	std::array<int64_t, 3> cuts{};
+
+	void record_try(int depth) noexcept { tried[bin(depth)]++; }
+	void record_cut(int depth) noexcept { cuts[bin(depth)]++; }
+
+	void add(const RazorStats& other) noexcept
+	{
+		add_bins(tried, other.tried);
+		add_bins(cuts, other.cuts);
+	}
+
+	template <class Sink> void append_info(Sink&& sink) const
+	{
+		if (tried != std::array<int64_t, 3>{})
+			sink("razor tried " + join_bins(tried) + " cuts " + join_bins(cuts));
+	}
+
+  private:
+	static size_t bin(int depth) noexcept { return static_cast<size_t>(std::clamp(depth, 1, 3) - 1); }
+};
+
 struct SearchTelemetry {
 	// Member order is a layout requirement: new members go last, so the offsets of the counters
 	// the search writes on every node stay where they are.
@@ -644,6 +672,7 @@ struct SearchTelemetry {
 	CorrectionStats correction{};
 	HistoryPruningStats history_pruning{};
 	ProbCutStats probcut{};
+	RazorStats razor{};
 
 	void reset() noexcept
 	{
@@ -679,6 +708,8 @@ struct SearchTelemetry {
 			correction = CorrectionStats{};
 		if constexpr (ProbCutStats::compiled)
 			probcut = ProbCutStats{};
+		if constexpr (RazorStats::compiled)
+			razor = RazorStats{};
 	}
 
 	void add(const SearchTelemetry& other) noexcept
@@ -715,6 +746,8 @@ struct SearchTelemetry {
 			correction.add(other.correction);
 		if constexpr (ProbCutStats::compiled)
 			probcut.add(other.probcut);
+		if constexpr (RazorStats::compiled)
+			razor.add(other.razor);
 	}
 
 	// Calls sink(std::string) once per payload, in the order UCI reports them.
@@ -752,5 +785,7 @@ struct SearchTelemetry {
 			correction.append_info(sink);
 		if constexpr (ProbCutStats::compiled)
 			probcut.append_info(sink);
+		if constexpr (RazorStats::compiled)
+			razor.append_info(sink);
 	}
 };

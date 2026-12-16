@@ -163,6 +163,14 @@ repeats the aborted-frame tripwire; change both together.
   `beta`, and a later visit may repeat the probe. The cutting frame writes no killer, history, PV or
   correction entry, since its return sits above them; completed descendants of the probe keep theirs.
   An exclusion frame never tries ProbCut: its captures include the excluded move.
+- **A razored frame (`Razoring`, default off) returns `alpha` on quiescence evidence and stores nothing
+  itself.** The null-window parent then sees exactly its `beta` and cuts, writing a LOWER at its full
+  depth plus killer and history credit; a null-move parent stores LOWER at its depth. The verification's
+  own QSEARCH entry at this key is what a revisit finds. A MAIN UPPER store here would answer later
+  `pvs()` probes at this depth and quiescence probes at any positive depth on that same evidence.
+  `razoring_eligible()` reads no eval while the flag is off, and an eligible frame caches
+  `pruning_eval()`, so `Razoring=true` also changes correction learning and TT `static_eval` stores
+  on frames it does not razor.
 - **TT clearing is a lifecycle operation.** `TranspositionTable::clear()` takes a table-wide mutex
   to serialize clears. Probes and stores are lock-free and do not take that mutex; callers must
   exclude concurrent stores. See [TranspositionTable.h](../StratEngine/TranspositionTable.h).

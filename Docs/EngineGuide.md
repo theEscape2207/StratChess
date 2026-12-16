@@ -167,6 +167,13 @@ An UPPER or EXACT main-search TT entry at least that deep and valued below the b
 `ProbCutTtSkipProvenOnly` (check, default true) at false lets a LOWER one skip it too (#1087).
 `ProbCut=false` removes ProbCut and nothing else.
 
+`Razoring` (check, default false), `RazoringMargin` (spin, default 250, 0..1000), `RazoringMinDepth` and
+`RazoringMaxDepth` (spin, defaults 1 and 3, 1..3) gate razoring (#1014). At a non-PV null-window frame in
+the depth band, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is
+below alpha, one quiescence search verifies; when it also fails low the frame returns alpha and stores
+nothing. From depth 2 a frame whose side to move has a pawn on its relative 6th rank is exempt.
+`Razoring=false` searches the same tree as a build without it.
+
 ## Use the search service from C++
 
 Inside a target that compiles the engine sources, include `AIPerplex.h` and supply a root position
@@ -294,6 +301,7 @@ info string pruning rfp D1/D2/D3/D4/D5/D6plus floorbinds N
 info string qsearch roots N delta N see N maxdepth N
 info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6plus sum D1/../D6plus sumsq D1/../D6plus
 info string probcut eligible N ttskips N tried N qsearches N later N probes N cutoffs N failnodes N
+info string razor tried D1/D2/D3 cuts D1/D2/D3
 ```
 
 - `cuts` are `pvs()` fail-highs below the root, singular verification frames excluded. `index` bins the cutting move's legal index.
@@ -351,6 +359,9 @@ info string probcut eligible N ttskips N tried N qsearches N later N probes N cu
   pre-test, `cutoffs` were cut. Captures: `qsearches` were pre-tested, `later` of them not a frame's first,
   `probes` passed and started a depth − 4 search. `failnodes` counts the nodes of tried frames that did
   not cut, a nested failure once. An aborted frame is in `tried` only.
+- `razor` prints only while razoring tried a frame, so never with `Razoring=false`. By the node's depth:
+  `tried` passed every guard and the margin and ran the quiescence verification, `cuts` of those failed
+  low and returned alpha. An aborted verification is in `tried` only.
 
 The counting code is compiled out of the default build. With the tie-break seed unset or zero,
 profiling preserves the search tree. See [telemetry contracts](EngineContracts.md#telemetry-and-output)
