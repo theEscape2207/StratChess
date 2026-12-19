@@ -52,6 +52,11 @@ Work through every item that the change could reach, and name the ones it cannot
 - **Strength economics.** Tree-size effect against the per-node cost; whether the change's gain
   shows at lab time controls or only at fixed depth. Screens and node counts have mispredicted
   wall-clock Elo here before — say which way this one could mislead.
+- **Limited strength.** `UCI_LimitStrength` searches to a fixed depth `1 + level`, and the `UCI_Elo`
+  labels are calibrated on the tree as it stood (`Measurements/uci-elo-calibration.md`). A change that
+  trades shallow accuracy for plies, as razoring does, keeps its misses there and gains no plies. Say
+  whether fixed-depth play changes and in which direction; for a loss, name the remedy: join
+  `UciHandler::apply_strength_tuning()`'s override, or recalibrate.
 
 ## Tripwires that fail silently
 

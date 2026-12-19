@@ -96,7 +96,8 @@ at least four moves (`MultiPV` raised to 4, the user's N still deciding what pri
 pick depth `1 + int(level)`, and plays a move drawn from that set with Stockfish's weakened pick, so
 low levels answer almost instantly. `go infinite` is analysis and is not capped at the pick depth; it
 picks from whatever set it ends on, which a `stop` or a mate can leave shallower than the pick depth.
-A mate the search proved is always played, never traded for a slower one.
+A mate the search proved is always played, never traded for a slower one. Razoring is off while
+limiting, whatever `Razoring` says; the user's value applies again once limiting stops.
 
 The Elo scale is measured against Stockfish 19 at its own `UCI_LimitStrength`, both engines at
 60+0.6, `Threads=1`, the default `MultiPV`, 300 games a level on the dev machine

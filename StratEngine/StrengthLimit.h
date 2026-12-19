@@ -4,7 +4,8 @@
 // Pure functions, wired in by UciHandler rather than the search service: the search runs unchanged at
 // the MultiPV and depth limit the handler gives it, and the pick reads the ranked SearchResult. So the
 // search-equivalence gate rests on no new search branch, and game/tactical modes, which never limit
-// strength, carry nothing.
+// strength, carry nothing. The handler only turns razoring off while limiting
+// (UciHandler::apply_strength_tuning()): a fixed pick depth gets its misses without its plies.
 //
 // The pick takes a seed rather than a generator. UciHandler draws one seed per search on the
 // controlling thread and captures it by value in the completion handler, so no mutable state

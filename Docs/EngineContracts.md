@@ -271,6 +271,10 @@ Usage, working-directory requirements and JSON examples live in
   first-depth fallback, an emergency move, a terminal root) means no pick. The seed, level and user
   N are captured by value in `cmd_go`, because a previous search's completion can still run after
   `IsSearching()` clears. Tests: `UCIStrengthLimitTests.cpp`, `StrengthLimitTests.cpp`.
+- **While `UCI_LimitStrength` is on, razoring is off** (`UciHandler::apply_strength_tuning()`). A
+  limited search runs to a fixed pick depth, where a prune that trades shallow accuracy for plies only
+  loses, and the `UCI_Elo` calibration predates it. The user's `Razoring` is kept and applies again
+  once limiting stops. A later feature of that kind joins the same override.
 - **UCI stdout is the protocol channel.** General console logging stays disabled in UCI mode;
   command tracing uses the dedicated file-only logger, not the default spdlog logger. See
   [Logger.h](../StratEngine/Utils/Logger.h) and the [logging guide](EngineGuide.md#logging-and-runtime-files).

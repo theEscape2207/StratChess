@@ -24,7 +24,7 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
-## 2026-12-16: Razoring (#1014)
+## 2026-12-19: Razoring (#1014)
 
 ### Added
 - Razoring in `pvs()`, after reverse futility and before null move: a non-PV null-window frame at depth
@@ -34,6 +34,14 @@ entry, such as filling its lab result, re-dates it.
   push quiescence would miss. `Razoring` defaults to true: strength lab +14.72 ± 6.06 (SPRT H1 [0, 3]) for
   depth 1–3; depth 2–3 at margin 150 passed too, at +5.59 ± 3.47.
 - Search-profile `razor` line (tried and cut frames by depth), read by `Compare-SearchProfile.ps1`.
+
+### Changed
+- `UCI_LimitStrength` turns razoring off: limited levels search to a fixed depth, where razoring misses
+  quiet follow-ups to a sacrifice and saves no plies, and the `UCI_Elo` calibration predates it.
+- Tactical suite: 14 WAC positions searched 1–4 plies deeper, the shallowest depth each passes with
+  razoring on (3 runs at 1 thread, 10 at 4, repeated).
+- `search-reviewer` and the design-doc template ask for a change's effect on fixed-depth
+  (`UCI_LimitStrength`) play.
 
 ## 2026-12-14: UCI scripts decode engine output the same on every Python (#1118)
 
