@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-20: ProbCut off under UCI_LimitStrength (#1132)
+
+### Changed
+- `UCI_LimitStrength` turns ProbCut off, as it does razoring. A limited search stops at a fixed pick
+  depth, so ProbCut's node saving buys no plies; a fixed-depth WAC screen showed it costing 7–11 of 300
+  solves at depths 7–10 (about `UCI_Elo` 1450–1700) and nothing below. The calibration predates it.
+  Accepted: the clock-bound top levels (14, 19) lose ProbCut's wall-clock gain too; per-level gating
+  was rejected as a threshold to tune and recalibrate.
+- `UciHandler` keeps the user's whole `SearchTuning` and derives the search's from it, replacing the
+  razoring-only `user_razoring_`. Unlimited play is unchanged.
+
 ## 2026-12-19: Razoring (#1014)
 
 ### Added

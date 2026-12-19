@@ -96,8 +96,9 @@ at least four moves (`MultiPV` raised to 4, the user's N still deciding what pri
 pick depth `1 + int(level)`, and plays a move drawn from that set with Stockfish's weakened pick, so
 low levels answer almost instantly. `go infinite` is analysis and is not capped at the pick depth; it
 picks from whatever set it ends on, which a `stop` or a mate can leave shallower than the pick depth.
-A mate the search proved is always played, never traded for a slower one. Razoring is off while
-limiting, whatever `Razoring` says; the user's value applies again once limiting stops.
+A mate the search proved is always played, never traded for a slower one. Razoring and ProbCut are
+off while limiting, whatever `Razoring` and `ProbCut` say; the user's values apply again once limiting
+stops.
 
 The Elo scale is measured against Stockfish 19 at its own `UCI_LimitStrength`, both engines at
 60+0.6, `Threads=1`, the default `MultiPV`, 300 games a level on the dev machine
@@ -166,7 +167,7 @@ clear `beta + margin` from the corrected eval gets a quiescence search, and on a
 against that bar. The first to clear it cuts the frame: it stores LOWER at depth − 3 and returns `beta`.
 An UPPER or EXACT main-search TT entry at least that deep and valued below the bar skips the attempt;
 `ProbCutTtSkipProvenOnly` (check, default true) at false lets a LOWER one skip it too (#1087).
-`ProbCut=false` removes ProbCut and nothing else.
+`ProbCut=false` removes ProbCut and nothing else. `UCI_LimitStrength` turns it off too.
 
 `Razoring` (check, default true) and `RazoringMargin` (spin, default 250, 0..1000) gate razoring
 (#1014). At a non-PV null-window frame at depth 1–3, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is
