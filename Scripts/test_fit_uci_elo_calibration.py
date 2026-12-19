@@ -276,6 +276,30 @@ class GateTest(unittest.TestCase):
         without = run_eval(self.POINTS, sds, clamped=clamped)
         self.assertEqual(sum(f.startswith("G1") for f in without.failures), 3, without.failures)
 
+    KEPT = [(1400, 0.0), (1500, PLAYED[1]), (1600, PLAYED[2]), (1700, PLAYED[3])]
+
+    def run_splice(self, points: list[float], kept: list[tuple[int, float]]) -> fit.Fit:
+        return fit.evaluate(TARGETS[4:], PLAYED[4:], points, normal_samples(points, [20.0] * 3), 0.5, 19.0, None, False, kept)
+
+    def test_splice_emits_kept_then_fitted(self) -> None:
+        result = self.run_splice([1900.0, 2100.0, 2400.0], self.KEPT)
+        self.assertEqual(result.failures, [])
+        self.assertEqual(result.table[:4], self.KEPT)
+        self.assertEqual(result.table[4:], result.anchors)
+        self.assertEqual(result.table[-1], (2400, 19.0))
+
+    def test_splice_below_kept_anchor_fails_g4(self) -> None:
+        result = self.run_splice([1690.0, 2100.0, 2400.0], self.KEPT)
+        self.assertTrue(any(f.startswith("G4 anchors not strictly") for f in result.failures), result.failures)
+
+    def test_splice_without_level0_fails_g4(self) -> None:
+        result = self.run_splice([1900.0, 2100.0, 2400.0], self.KEPT[1:])
+        self.assertTrue(any(f.startswith("G4 front/back") for f in result.failures), result.failures)
+
+    def test_partial_run_without_keep_fails_g4(self) -> None:
+        result = self.run_splice([1900.0, 2100.0, 2400.0], [])
+        self.assertTrue(any(f.startswith("G4 front/back") for f in result.failures), result.failures)
+
     def test_wide_interval_fails_g1(self) -> None:
         sds = self.SDS[:3] + [40.0] + self.SDS[4:]
         self.assertTrue(any(f.startswith("G1 level 7") for f in run_eval(self.POINTS, sds).failures))

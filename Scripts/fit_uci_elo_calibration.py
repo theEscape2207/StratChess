@@ -26,14 +26,16 @@ The fit:
      plan's last two levels, 14 and 19) may pool;
   4. the integer table: (round(R), level played) per unpooled level; a pooled or rounded-equal top
      suffix with pooled Elo E becomes (round(E) - 1, level 14 played) and (round(E), 19.0);
-  5. kMinElo = level 0's anchor, kMaxElo = level 19's.
+  5. kMinElo = level 0's anchor, kMaxElo = level 19's. --keep <elo:level,...> splices anchors from an
+     earlier run in front of the fitted ones (a partial re-run, --levels naming only the upper levels);
+     the gates below read the spliced table.
 Gates, any failure prints the report but no initializer:
   G1 each interval endpoint within 50 Elo of its point estimate;
   G2 no pooling or rounded collision outside the top suffix (S2), and no adjacent difference whose
      interval lies wholly below zero (top suffix included: a significant reversal wants a human);
   G3 the emitted table, read back at each level played, gives a label inside that level's interval;
   G4 emitted keys strictly increase, front() is level 0.0, back() the table's top level;
-  S1 level 0 below Stockfish's floor (1320) ships only while it scores at least 10% there.
+  S1 (when level 0 is fitted) level 0 below Stockfish's floor (1320) ships only while it scores at least 10% there.
 --accept-floor (an owner's decision to ship an extrapolated floor) prints S1, and G1 on a level whose stage-2 opponent was
 clamped at Stockfish's floor, as NOTE instead of FAIL; G2-G4 and G1 on every other level still bind.
 
@@ -433,10 +435,11 @@ class Fit:
     intervals: list[tuple[float, float]]
     diffs: list[tuple[float, float]]
     blocks: list[list[int]]
-    anchors: list[tuple[int, float]]
+    anchors: list[tuple[int, float]]  # one per fitted level
     plateau: bool
     failures: list[str]
     notes: list[str]
+    table: list[tuple[int, float]] = field(default_factory=list)  # --keep anchors, then anchors
 
 
 def weighted_mean(values: list[float], weights: list[float]) -> float:
@@ -452,6 +455,7 @@ def evaluate(
     top_level: float,
     clamped: list[bool] | None = None,
     accept_floor: bool = False,
+    kept: list[tuple[int, float]] | None = None,
 ) -> Fit:
     """Fit steps 3-5 and the gates, from point estimates and joint bootstrap samples."""
     n = len(targets)
@@ -514,14 +518,17 @@ def evaluate(
             failures.append(f"G3 level {targets[k]}: table label {label} is outside [{lo:.0f}, {hi:.0f}]")
 
     # G4
-    for (e0, l0), (e1, l1) in zip(anchors, anchors[1:]):
+    table = (kept or []) + anchors
+    if kept:
+        notes.append(f"spliced: {len(kept)} kept anchor(s) {kept} in front of {len(anchors)} fitted")
+    for (e0, l0), (e1, l1) in zip(table, table[1:]):
         if e1 <= e0 or l1 <= l0:
             failures.append(f"G4 anchors not strictly increasing: ({e0}, {l0:g}) then ({e1}, {l1:g})")
-    if anchors[0][1] != 0.0 or anchors[-1][1] != top_level:
-        failures.append(f"G4 front/back levels are {anchors[0][1]:g}/{anchors[-1][1]:g}, need 0/{top_level:g}")
+    if table[0][1] != 0.0 or table[-1][1] != top_level:
+        failures.append(f"G4 front/back levels are {table[0][1]:g}/{table[-1][1]:g}, need 0/{top_level:g}")
 
     # S1
-    if points[0] < SF_MIN:
+    if targets[0] == 0 and points[0] < SF_MIN:
         notes.append(f"level 0 ({points[0]:.0f}) sits below Stockfish's floor {SF_MIN}: an extrapolation")
         if level0_score < S1_MIN_SCORE:
             miss = f"S1 level 0 scores {level0_score:.1%} (< {S1_MIN_SCORE:.0%})"
@@ -530,7 +537,7 @@ def evaluate(
             else:
                 failures.append(f"{miss}: the floor is the owner's decision")
 
-    return Fit(points, intervals, diffs, blocks, anchors, plateau, failures, notes)
+    return Fit(points, intervals, diffs, blocks, anchors, plateau, failures, notes, table)
 
 
 # --- Reports -------------------------------------------------------------------------------------
@@ -672,11 +679,11 @@ def fit_report(levels: list[Level], fit: Fit, top_level: float, accept_floor: bo
         return 1
     waived = "; S1 and floor-clamped G1 waived by --accept-floor" if accept_floor else ""
     print(f"All gates pass (G1-G4, S1{waived}).\n")
-    print(f"inline constexpr int kMinElo = {fit.anchors[0][0]};")
-    print(f"inline constexpr int kMaxElo = {fit.anchors[-1][0]};")
+    print(f"inline constexpr int kMinElo = {fit.table[0][0]};")
+    print(f"inline constexpr int kMaxElo = {fit.table[-1][0]};")
     body = []
-    for k, (elo, level) in enumerate(fit.anchors):
-        e = "kMinElo" if k == 0 else "kMaxElo" if k == len(fit.anchors) - 1 else str(elo)
+    for k, (elo, level) in enumerate(fit.table):
+        e = "kMinElo" if k == 0 else "kMaxElo" if k == len(fit.table) - 1 else str(elo)
         body.append(f"Anchor{{{e}, {fmt_level(level, top_level)}}}")
     print("constexpr std::array kAnchors{" + ", ".join(body) + "};")
     return 0
@@ -691,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--accept-floor", action="store_true", help="owner waiver: S1 and G1 on floor-clamped levels print as NOTE")
     ap.add_argument("--table", default=DEFAULT_TABLE, help="elo:level table the games ran under (default: the shipped one)")
     ap.add_argument("--levels", default=DEFAULT_LEVELS)
+    ap.add_argument("--keep", default="", help="elo:level anchors kept from an earlier run, spliced below the fitted levels")
     ap.add_argument("--stage1-openings", default=DEFAULT_STAGE1)
     ap.add_argument("--stage2-openings", default=DEFAULT_STAGE2)
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
@@ -698,6 +706,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         table = parse_table(args.table)
+        kept = [(round_half_up(e), lv) for e, lv in parse_table(args.keep)] if args.keep else []
         if args.smoke_check:
             if len(args.attempts) != 1:
                 raise InputError("--smoke-check reads exactly one attempt")
@@ -719,7 +728,7 @@ def main(argv: list[str] | None = None) -> int:
     clamped = [any(g.stage == 2 and g.sf_elo == SF_MIN for g in lv.games) for lv in levels]
     fit = evaluate(
         [lv.target for lv in levels], [lv.played for lv in levels], points, samples, score(level0.games), table[-1][1],
-        clamped, args.accept_floor,
+        clamped, args.accept_floor, kept,
     )
     print(f"Fit: {len(levels)} levels, {sum(len(lv.games) for lv in levels)} games, {args.resamples} opening-pair resamples (seed {args.seed}), TC {attempts[0].run['tc']}, concurrency {attempts[0].run['concurrency']}, machine {attempts[0].run['machine']}")
     print(f"candidate {attempts[0].run['candidate']['commit']} sha256 {attempts[0].run['candidate']['sha256'][:12]}")
