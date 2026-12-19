@@ -1201,6 +1201,8 @@ TEST_CASE("cmd_setoption: the next search reads the tuning on every thread", "[u
 	CAPTURE(threads);
 	UciHandlerTestFixture fix;
 	fix.setoption("setoption name Threads value " + std::to_string(threads));
+	// Razoring returns before the move loop at frames frontier futility would prune, and can take them all.
+	fix.setoption("setoption name Razoring value false");
 	fix.ucinewgame();
 
 	const SearchResult pruned = fix.run_search_directly(6);

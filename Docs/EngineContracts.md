@@ -239,7 +239,7 @@ Usage, working-directory requirements and JSON examples live in
   `AIPerplex::SetTuning`, which validates the whole tuning and **clears the TT when the tuning
   changes** — stored scores came from the old pruning. It is idle-only like `SetHash`, so UCI refuses
   it mid-search. An applied value is echoed as `info string <Name> <value>`, so a match's protocol
-  log shows what each engine ran; an invalid value prints an `info string` and changes nothing, TT
+  log shows what each engine ran (except `Razoring` while `UCI_LimitStrength` is on, below); an invalid value prints an `info string` and changes nothing, TT
   included; an unknown name stays silent. `ucinewgame` keeps the tuning. Any field without a UCI name
   is still reachable only through `game_settings.json` in `game` mode, or by rebuilding with a new
   default — and `Run-Bench.ps1`, `Compare-SearchEquivalence.ps1` and every match harness drive UCI.
