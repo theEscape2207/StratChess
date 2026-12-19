@@ -12,6 +12,7 @@
 #include "UciWriter.h"
 
 class AIPerplex;
+struct SearchTuning;
 struct AIPerplexConfig;
 class UciHandler {
   public:
@@ -68,6 +69,8 @@ class UciHandler {
 	void cmd_setoption(std::string_view line);
 	void set_tuning_option(std::string_view name, std::string_view value);
 	void set_limit_strength(std::string_view value);
+	void apply_strength_tuning();
+	void override_for_strength(SearchTuning& tuning) const;
 	// The search's MultiPV: the user's, raised to StrengthLimit::kMinMultiPV while limiting.
 	void apply_multipv();
 
@@ -101,6 +104,10 @@ class UciHandler {
 	bool limit_strength_ = false;
 	int uci_elo_ = StrengthLimit::kMinElo;
 	unsigned user_multipv_ = 1;
+	// Razoring as the user set it. While limiting it is off whatever this says: the limited search
+	// runs at a fixed pick depth, where razoring saves no plies and only misses quiet follow-ups to a
+	// sacrifice, and the UCI_Elo calibration was measured without it.
+	bool user_razoring_;
 	// One seed per limited search is drawn from this, on the controlling thread (StrengthLimit.h).
 	std::mt19937_64 strength_rng_{std::random_device{}()};
 

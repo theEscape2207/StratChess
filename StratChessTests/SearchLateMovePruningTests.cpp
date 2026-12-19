@@ -85,6 +85,8 @@ namespace {
 		fix.set_frontier_futility_max_depth(1);
 		fix.set_late_move_pruning(true);
 		fix.set_late_move_pruning_min_index(kFixtureIndex);
+		// A node far below alpha would be razored before the move loop.
+		fix.set_razoring(false);
 		fix.arm_clock();
 		return fix;
 	}
@@ -312,6 +314,7 @@ TEST_CASE("Late move pruning: a move that repeats the position is never skipped"
 	fix.set_frontier_futility_max_depth(1);
 	fix.set_late_move_pruning(true);
 	fix.set_late_move_pruning_min_index(kFixtureIndex);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	const std::initializer_list<const char*> line = {"g1f3", "g8f6", "f3g1"};
 

@@ -73,6 +73,8 @@ namespace {
 		fix.set_quiet_see_pruning(true, depth, depth, margin);
 		fix.set_frontier_futility(false);
 		fix.set_late_move_pruning(false);
+		// The node sits far below alpha, so razoring would return before the move loop.
+		fix.set_razoring(false);
 		fix.arm_clock();
 		return fix;
 	}

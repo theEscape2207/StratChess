@@ -163,6 +163,14 @@ repeats the aborted-frame tripwire; change both together.
   `beta`, and a later visit may repeat the probe. The cutting frame writes no killer, history, PV or
   correction entry, since its return sits above them; completed descendants of the probe keep theirs.
   An exclusion frame never tries ProbCut: its captures include the excluded move.
+- **A razored frame (`Razoring`) returns `alpha` on quiescence evidence and stores nothing
+  itself.** The null-window parent then sees exactly its `beta` and cuts, writing a LOWER at its full
+  depth plus killer and history credit; a null-move parent stores LOWER at its depth. The verification's
+  own QSEARCH entry at this key is what a revisit finds. A MAIN UPPER store here would answer later
+  `pvs()` probes at this depth and quiescence probes at any positive depth on that same evidence.
+  `razoring_eligible()` reads no eval while the flag is off, and an eligible frame caches
+  `pruning_eval()`, so `Razoring=true` also changes correction learning and TT `static_eval` stores
+  on frames it does not razor.
 - **TT clearing is a lifecycle operation.** `TranspositionTable::clear()` takes a table-wide mutex
   to serialize clears. Probes and stores are lock-free and do not take that mutex; callers must
   exclude concurrent stores. See [TranspositionTable.h](../StratEngine/TranspositionTable.h).
@@ -231,7 +239,7 @@ Usage, working-directory requirements and JSON examples live in
   `AIPerplex::SetTuning`, which validates the whole tuning and **clears the TT when the tuning
   changes** — stored scores came from the old pruning. It is idle-only like `SetHash`, so UCI refuses
   it mid-search. An applied value is echoed as `info string <Name> <value>`, so a match's protocol
-  log shows what each engine ran; an invalid value prints an `info string` and changes nothing, TT
+  log shows what each engine ran (except `Razoring` while `UCI_LimitStrength` is on, below); an invalid value prints an `info string` and changes nothing, TT
   included; an unknown name stays silent. `ucinewgame` keeps the tuning. Any field without a UCI name
   is still reachable only through `game_settings.json` in `game` mode, or by rebuilding with a new
   default — and `Run-Bench.ps1`, `Compare-SearchEquivalence.ps1` and every match harness drive UCI.
@@ -263,6 +271,10 @@ Usage, working-directory requirements and JSON examples live in
   first-depth fallback, an emergency move, a terminal root) means no pick. The seed, level and user
   N are captured by value in `cmd_go`, because a previous search's completion can still run after
   `IsSearching()` clears. Tests: `UCIStrengthLimitTests.cpp`, `StrengthLimitTests.cpp`.
+- **While `UCI_LimitStrength` is on, razoring is off** (`UciHandler::apply_strength_tuning()`). A
+  limited search runs to a fixed pick depth, where a prune that trades shallow accuracy for plies only
+  loses, and the `UCI_Elo` calibration predates it. The user's `Razoring` is kept and applies again
+  once limiting stops. A later feature of that kind joins the same override.
 - **UCI stdout is the protocol channel.** General console logging stays disabled in UCI mode;
   command tracing uses the dedicated file-only logger, not the default spdlog logger. See
   [Logger.h](../StratEngine/Utils/Logger.h) and the [logging guide](EngineGuide.md#logging-and-runtime-files).

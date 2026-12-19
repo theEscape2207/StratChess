@@ -96,7 +96,8 @@ at least four moves (`MultiPV` raised to 4, the user's N still deciding what pri
 pick depth `1 + int(level)`, and plays a move drawn from that set with Stockfish's weakened pick, so
 low levels answer almost instantly. `go infinite` is analysis and is not capped at the pick depth; it
 picks from whatever set it ends on, which a `stop` or a mate can leave shallower than the pick depth.
-A mate the search proved is always played, never traded for a slower one.
+A mate the search proved is always played, never traded for a slower one. Razoring is off while
+limiting, whatever `Razoring` says; the user's value applies again once limiting stops.
 
 The Elo scale is measured against Stockfish 19 at its own `UCI_LimitStrength`, both engines at
 60+0.6, `Threads=1`, the default `MultiPV`, 300 games a level on the dev machine
@@ -166,6 +167,12 @@ against that bar. The first to clear it cuts the frame: it stores LOWER at depth
 An UPPER or EXACT main-search TT entry at least that deep and valued below the bar skips the attempt;
 `ProbCutTtSkipProvenOnly` (check, default true) at false lets a LOWER one skip it too (#1087).
 `ProbCut=false` removes ProbCut and nothing else.
+
+`Razoring` (check, default true) and `RazoringMargin` (spin, default 250, 0..1000) gate razoring
+(#1014). At a non-PV null-window frame at depth 1–3, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is
+below alpha, one quiescence search verifies; when it also fails low the frame returns alpha and stores
+nothing. From depth 2 a frame whose side to move has a pawn on its relative 6th rank is exempt.
+`Razoring=false` searches the same tree as a build without it.
 
 ## Use the search service from C++
 
@@ -294,6 +301,7 @@ info string pruning rfp D1/D2/D3/D4/D5/D6plus floorbinds N
 info string qsearch roots N delta N see N maxdepth N
 info string correction rfp|frontier|qsearch reads D1/../D6plus nonzero D1/../D6plus sum D1/../D6plus sumsq D1/../D6plus
 info string probcut eligible N ttskips N tried N qsearches N later N probes N cutoffs N failnodes N
+info string razor tried D1/D2/D3 cuts D1/D2/D3
 ```
 
 - `cuts` are `pvs()` fail-highs below the root, singular verification frames excluded. `index` bins the cutting move's legal index.
@@ -328,7 +336,7 @@ info string probcut eligible N ttskips N tried N qsearches N later N probes N cu
 - `rfp` counts reverse-futility cutoffs by the node's depth; the last bin is open. `floorbinds`
   counts frontier fail-low floors that raised a node's best value. A node without two non-pawn
   pieces is frontier-pruned but never reverse-futility pruned, so the line prints on either field.
-- `roots` counts main-search leaves handed to quiescence; `delta` and `see` count pseudo-legal moves
+- `roots` counts main-search leaves handed to quiescence, razoring's verifications included; `delta` and `see` count pseudo-legal moves
   each pruner skipped. `maxdepth` is the deepest quiescence frame entered; above the budget plus one
   only through checks. It combines across threads by max, not sum.
 - `correction` prints only with `CorrectionHistory=true`, one line per consumer that read a corrected eval:
@@ -351,6 +359,9 @@ info string probcut eligible N ttskips N tried N qsearches N later N probes N cu
   pre-test, `cutoffs` were cut. Captures: `qsearches` were pre-tested, `later` of them not a frame's first,
   `probes` passed and started a depth − 4 search. `failnodes` counts the nodes of tried frames that did
   not cut, a nested failure once. An aborted frame is in `tried` only.
+- `razor` prints only while razoring tried a frame, so never with `Razoring=false`. By the node's depth:
+  `tried` passed every guard and the margin and ran the quiescence verification, `cuts` of those failed
+  low and returned alpha. An aborted verification is in `tried` only.
 
 The counting code is compiled out of the default build. With the tie-break seed unset or zero,
 profiling preserves the search tree. See [telemetry contracts](EngineContracts.md#telemetry-and-output)

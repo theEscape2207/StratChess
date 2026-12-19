@@ -64,6 +64,9 @@ namespace {
 		return fix.search_node(/*depth=*/1, /*ply=*/1, alpha, alpha + 1, /*is_pv_node=*/false);
 	}
 
+	// Every case below turns razoring off: its nodes sit far below alpha, where razoring would return before
+	// the move loop frontier futility runs in.
+
 	// One depth-2 null-window node at ply 1.
 	int search_depth2(const AIPerlexTestFixture& fix, int alpha)
 	{
@@ -71,13 +74,14 @@ namespace {
 	}
 
 	// Depth-2 frontier futility on, with the pruners that share its candidates off unless a case
-	// turns one back on, so every skip counted is frontier's.
+	// turns one back on, so every skip counted is frontier's. Razoring would return before the loop.
 	void enable_depth2_alone(const AIPerlexTestFixture& fix)
 	{
 		fix.set_frontier_futility(true);
 		fix.set_frontier_futility_max_depth(2);
 		fix.set_late_move_pruning(false);
 		fix.set_quiet_see_pruning(false);
+		fix.set_razoring(false);
 		fix.arm_clock();
 	}
 
@@ -193,6 +197,7 @@ TEST_CASE("Frontier futility: a node in check skips nothing", "[search][futility
 {
 	AIPerlexTestFixture fix(kInCheckFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	search_depth1(fix, kHighAlpha);
@@ -204,6 +209,7 @@ TEST_CASE("Frontier futility: a PV node skips nothing", "[search][futility]")
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	fix.search_node(/*depth=*/1, /*ply=*/1, kHighAlpha, kHighAlpha + 100, /*is_pv_node=*/true);
@@ -215,6 +221,7 @@ TEST_CASE("Frontier futility: a depth-2 node skips nothing at max depth 1", "[se
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.set_frontier_futility_max_depth(1);
 	fix.arm_clock();
 
@@ -229,6 +236,7 @@ TEST_CASE("Frontier futility: an exclusion frame skips nothing", "[search][futil
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 
 	fix.search_node_excluding(/*depth=*/1, /*ply=*/1, "c3d5", kHighAlpha, kHighAlpha + 1);
 
@@ -239,6 +247,7 @@ TEST_CASE("Frontier futility: a mate-range alpha skips nothing", "[search][futil
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	search_depth1(fix, GameValues::Mate_Threshold);
@@ -254,6 +263,7 @@ TEST_CASE("Frontier futility: skips exactly the quiet, non-checking later moves"
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	// A capture or promotion sorts first, so the tally is the 21 plain quiet moves. Skipping a
@@ -270,6 +280,7 @@ TEST_CASE("Frontier futility: neither live killer is skipped", "[search][futilit
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	// Two quiet, non-checking moves, one in each killer slot.
@@ -288,6 +299,7 @@ TEST_CASE("Frontier futility: the flag off skips nothing", "[search][futility]")
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(false);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	search_depth1(fix, kHighAlpha);
@@ -302,6 +314,7 @@ TEST_CASE("Frontier futility: the margin is measured from the parent's evaluatio
 	// after DoMove() would skip at the first window too.
 	AIPerlexTestFixture inside(kRookUpFen);
 	inside.set_frontier_futility(true);
+	inside.set_razoring(false);
 	inside.arm_clock();
 	const int threshold = inside.static_eval() + inside.frontier_futility_margin();
 
@@ -310,6 +323,7 @@ TEST_CASE("Frontier futility: the margin is measured from the parent's evaluatio
 
 	AIPerlexTestFixture at(kRookUpFen);
 	at.set_frontier_futility(true);
+	at.set_razoring(false);
 	at.arm_clock();
 	const int expected = at.count_frontier_candidates(/*ply=*/1);
 	REQUIRE(expected > 0);
@@ -322,6 +336,7 @@ TEST_CASE("Frontier futility: the first legal move is always searched", "[search
 {
 	AIPerlexTestFixture fix(kOneMoveFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	REQUIRE(fix.count_legal_moves() == 1);
 
@@ -339,6 +354,7 @@ TEST_CASE("Frontier futility: a move that draws on the spot is never skipped", "
 	// alpha where the node really holds a draw.
 	AIPerlexTestFixture fix(kDrawingMovesFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	constexpr int kAlpha = -100;
 	REQUIRE(fix.static_eval() + fix.frontier_futility_margin() <= kAlpha);
@@ -353,6 +369,7 @@ TEST_CASE("Frontier futility: the board is restored after every skip", "[search]
 {
 	AIPerlexTestFixture fix(kMixedFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	search_depth1(fix, kHighAlpha);
@@ -374,6 +391,7 @@ TEST_CASE("Frontier futility: a fail-low is floored at eval + margin and stored 
 	// claim the skipped pushes were never searched to support.
 	AIPerlexTestFixture on(kFiftyMoveEdgeFen);
 	on.set_frontier_futility(true);
+	on.set_razoring(false);
 	on.arm_clock();
 	const int floor = on.static_eval() + on.frontier_futility_margin();
 	const int alpha = floor + 100;
@@ -403,6 +421,7 @@ TEST_CASE("Frontier futility: the floor only ever raises the value", "[search][f
 	// this node's value is already alpha, above the floor. The floor must leave it there.
 	AIPerlexTestFixture fix(kRookUpFen);
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	const int floor = fix.static_eval() + fix.frontier_futility_margin();
 	const int alpha = floor + 100;

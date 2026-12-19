@@ -75,7 +75,8 @@ non-obvious contracts, the source comments.
 Which tier applies and why; what evidence closes each risk. Name the measurement, not the intention:
 "identical node counts and best moves at `Threads=1`" rather than "verify no regression".
 
-State explicitly if no Elo match is needed, and why.
+State explicitly if no Elo match is needed, and why. A search change that alters fixed-depth play
+also states its effect on `UCI_LimitStrength` levels, which search to a fixed depth (`Docs/EngineContracts.md`).
 
 ## Cost
 

@@ -168,6 +168,20 @@ class AIPerlexTestFixture {
 		return ai->reverse_futility_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe());
 	}
 
+	// --- Razoring pokes ---
+	// Ships enabled; each test still sets the flag, so it names the configuration it asserts about.
+	void set_razoring(bool enabled, int margin = SearchTuning{}.razoring_margin) const
+	{
+		ai->tuning_.razoring_enabled = enabled;
+		ai->tuning_.razoring_margin = margin;
+	}
+	// Every guard except the eval margin, read on the fixture's position.
+	bool razoring_eligible(int depth, int alpha, int beta, bool is_pv_node, bool in_check,
+	                       bool is_exclusion_frame) const
+	{
+		return ai->razoring_eligible(board_, depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame);
+	}
+
 	// --- Frontier futility pokes ---
 	// Ships enabled; each test still sets the flag, so it names the configuration it asserts about.
 	void set_frontier_futility(bool enabled) const { ai->tuning_.frontier_futility_enabled = enabled; }

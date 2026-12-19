@@ -83,6 +83,17 @@ namespace {
 		return PieceHelper::IsPawn(board.GetPiece(move.from())) && ((UNIT << move.to()) & seventh) != 0;
 	}
 
+	// Razoring's depth band is 1 to 3: shallow enough that one quiescence search stands in for the subtree.
+	constexpr int kRazoringMaxDepth = 3;
+
+	// Whether the side to move has a pawn one quiet push from pawn_push_to_seventh()'s square.
+	bool side_to_move_has_pawn_on_sixth(const Board& board) noexcept
+	{
+		const auto boards = board.GetBitBoards();
+		return board.GetCurrentColor() == eColor::WHITE ? (boards[ePiece::WHITE_PAWN] & MASK_RANK_6) != 0
+		                                                : (boards[ePiece::BLACK_PAWN] & MASK_RANK_3) != 0;
+	}
+
 } // namespace
 
 bool AIPerplex::poll_search_limits(ThreadData& td)
@@ -540,10 +551,34 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 	}
 
-	// Declared before the null-move search so the unwind guards below it, null move's and ProbCut's,
+	// Declared before razoring so the unwind guards below it, razoring's, null move's and ProbCut's,
 	// have the same value to return as the guard in the move loop: the best score over the children that
 	// actually completed, still the -Search_Init sentinel when none did.
 	int best_value = -GameValues::Search_Init;
+
+	// Razoring: reverse futility's mirror. A shallow node whose eval stands a margin below alpha
+	// verifies with the quiescence search the horizon would run, and returns without a search when that
+	// fails low too. After reverse futility, which wins when both could fire, and before null move, which
+	// such a node would fail.
+	//
+	// Fail-hard alpha, and no TT store. The null-window parent sees exactly its beta and cuts on quiescence
+	// evidence, as it does after LMP's depth-2 fail-low; a MAIN UPPER at this depth would answer later probes
+	// that the verification's own QSEARCH entry already answers. Nothing else persistent is written here.
+	if (razoring_eligible(td.board, depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame) &&
+	    pruning_eval() + tuning_.razoring_margin * depth < alpha) {
+		if constexpr (kSearchProfileCompiled) {
+			td.telemetry.razor.record_try(depth);
+			td.telemetry.qsearch.roots++;
+		}
+		const int value = quiescence(td, alpha, beta, QSEARCH_BUDGET, ply, tt);
+		if (control_.IsAborted())
+			return best_value;
+		if (value <= alpha) {
+			if constexpr (kSearchProfileCompiled)
+				td.telemetry.razor.record_cut(depth);
+			return alpha;
+		}
+	}
 
 	// Null-move pruning: cheap cutoff attempt before move generation.
 	// should_try_null_move() centralises every guard (enabled flag, exclusion frame, PV/in-check,
@@ -1919,4 +1954,25 @@ bool AIPerplex::reverse_futility_eligible(int depth, int beta, bool is_pv_node, 
 	// Same zugzwang floor as null move, for the same reason: "this side is already doing well
 	// enough" is exactly what a side in zugzwang cannot rely on.
 	return zugzwang_safe;
+}
+
+// No zugzwang guard: being far below alpha and obliged to move only makes the fail-low truer. No material
+// guard either: the verification is a real quiescence search, endgame scale included.
+bool AIPerplex::razoring_eligible(const Board& board, int depth, int alpha, int beta, bool is_pv_node, bool in_check,
+                                  bool is_exclusion_frame) const
+{
+	if (!tuning_.razoring_enabled)
+		return false;
+	// Quiescence carries no exclusion state, so the verification would search the excluded move.
+	if (is_exclusion_frame || is_pv_node || in_check)
+		return false;
+	// The fail-hard alpha assumes no score lies strictly inside the window, as LMP's guard does.
+	if (beta != alpha + 1 || std::abs(alpha) >= GameValues::Mate_Threshold)
+		return false;
+	if (depth > kRazoringMaxDepth)
+		return false;
+	// Frontier futility keeps a quiet push to the 7th from depth 2, because its subtree reaches the
+	// promotion; this node's quiescence does not generate that push, so razoring would drop it. At depth 1
+	// frontier skips the push too.
+	return depth < 2 || !side_to_move_has_pawn_on_sixth(board);
 }

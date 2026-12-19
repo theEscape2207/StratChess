@@ -770,14 +770,15 @@ TEST_CASE("Search - node counters reset between searches", "[search][nodes]")
 
 // A depth-1 node's children are quiescence roots, which add no main node of their own, and a
 // window no move can fail high against searches every move. So its main count is its edge count.
-// Both cases assume nothing returns before the move loop at such a node; a depth-1 node-level
-// pruning step would break that assumption, not the counter.
+// Both cases assume nothing returns before the move loop at such a node, so razoring, which would at this
+// window, is off.
 TEST_CASE("Search - a main node is a legal move, not a pseudo-legal one DoMove rejects", "[search][nodes]")
 {
 	// The e7 rook pins the e2 knight: six knight moves the generator emits and DoMove rejects,
 	// four legal king moves. Verified against python-chess.
 	AIPerlexTestFixture fix("7k/4r3/8/8/8/8/4N3/4K3 w - - 0 1");
 	fix.set_frontier_futility(false);
+	fix.set_razoring(false);
 	fix.arm_clock();
 	REQUIRE(fix.count_legal_moves() == 4);
 
@@ -794,6 +795,7 @@ TEST_CASE("Search - a move frontier futility skips is not a main node", "[search
 	// the 21 at this window.
 	AIPerlexTestFixture fix("7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1");
 	fix.set_frontier_futility(true);
+	fix.set_razoring(false);
 	fix.arm_clock();
 
 	constexpr int kHighAlpha = 5000;

@@ -59,10 +59,10 @@
     {
       "id": "WAC-001",
       "category": "mate_in_2",
-      "description": "WAC.001 Qg6: queen sac decoy, Nxg6# follows. Depth 7 -- reverse futility pruning costs one ply here and the null-move depth term (NullMoveDepthDivisor=4) another",
+      "description": "WAC.001 Qg6: queen sac decoy, Nxg6# follows. Depth 10 -- reverse futility pruning costs one ply here, the null-move depth term (NullMoveDepthDivisor=4) another, and razoring three more",
       "fen": "2rr3k/pp3pp1/1nnqbN1p/3pN3/2pP4/2P3Q1/PPB4P/R4RK1 w - - 0 1",
       "best_moves": ["g3g6"],
-      "depth": 7
+      "depth": 10
     },
     {
       "id": "WAC-004",
@@ -78,7 +78,7 @@
       "description": "WAC.005 Qc4+ (Black): deflection, bxc4# follows",
       "fen": "5k2/6pp/p1qN4/1p1p4/3P4/2PKP2Q/PP3r2/3R4 b - - 0 1",
       "best_moves": ["c6c4"],
-      "depth": 5
+      "depth": 7
     },
     {
       "id": "WAC-012",
@@ -94,7 +94,7 @@
       "description": "WAC.027 Qf8+: deflect the knight, back-rank mate",
       "fen": "7k/pp4np/2p3p1/3pN1q1/3P4/Q7/1r3rPP/2R2RK1 w - - 0 1",
       "best_moves": ["a3f8"],
-      "depth": 5
+      "depth": 7
     },
     {
       "id": "WAC-054",
@@ -102,7 +102,7 @@
       "description": "WAC.054 Qh1+ (Black): corner check, mate on h-file",
       "fen": "r3kr2/1pp4p/1p1p4/7q/4P1n1/2PP2Q1/PP4P1/R1BB2K1 b q - 0 1",
       "best_moves": ["h5h1"],
-      "depth": 5
+      "depth": 7
     },
     {
       "id": "WAC-099",
@@ -118,7 +118,7 @@
       "description": "WAC.246 Qh5+: king hunt on the h-file",
       "fen": "6R1/4qp1p/ppr1n1pk/8/1P2P1QP/6N1/P4PP1/6K1 w - - 0 1",
       "best_moves": ["g4h5"],
-      "depth": 5
+      "depth": 7
     },
     {
       "id": "WAC-050",
@@ -126,7 +126,7 @@
       "description": "WAC.050 Rxb6+: rook sac rips the king shelter",
       "fen": "k4r2/1R4pb/1pQp1n1p/3P4/5p1P/3P2P1/r1q1R2K/8 w - - 0 1",
       "best_moves": ["b7b6"],
-      "depth": 6
+      "depth": 7
     },
     {
       "id": "WAC-057",
@@ -150,7 +150,7 @@
       "description": "WAC.079 Qxh2+ (Black): queen sac on h2, king hunt",
       "fen": "r3k2r/pbp2pp1/3b1n2/1p6/3P3p/1B2N1Pq/PP1PQP1P/R1B2RK1 b kq - 0 1",
       "best_moves": ["h3h2"],
-      "depth": 6
+      "depth": 7
     },
     {
       "id": "WAC-097",
@@ -158,7 +158,7 @@
       "description": "WAC.097 Qa8+: long-diagonal switchback mate",
       "fen": "6k1/5p2/p5np/4B3/3P4/1PP1q3/P3r1QP/6RK w - - 0 1",
       "best_moves": ["g2a8"],
-      "depth": 6
+      "depth": 9
     },
     {
       "id": "WAC-136",
@@ -166,7 +166,7 @@
       "description": "WAC.136 Rc8+: back-rank breakthrough",
       "fen": "6kr/1q2r1p1/1p2N1Q1/5p2/1P1p4/6R1/7P/2R3K1 w - - 0 1",
       "best_moves": ["c1c8"],
-      "depth": 6
+      "depth": 9
     },
     {
       "id": "WAC-173",
@@ -190,7 +190,7 @@
       "description": "WAC.161 Qxd8+: rook grab with forced mate behind it",
       "fen": "3r3k/3r1P1p/pp1Nn3/2pp4/7Q/6R1/Pq4PP/5RK1 w - - 0 1",
       "best_moves": ["h4d8"],
-      "depth": 8
+      "depth": 11
     },
     {
       "id": "WAC-043",
@@ -206,7 +206,7 @@
       "description": "WAC.148 Rxg7: rook sac destroys king cover (ce +2296)",
       "fen": "2r1k3/6pr/p1nBP3/1p3p1p/2q5/2P5/P1R4P/K2Q2R1 w - - 0 1",
       "best_moves": ["g1g7"],
-      "depth": 7
+      "depth": 9
     },
     {
       "id": "WAC-065",
@@ -222,7 +222,7 @@
       "description": "WAC.085 Na6: quiet knight move, mating net + material (ce +1774)",
       "fen": "kr2R3/p4r2/2pq4/2N2p1p/3P2p1/Q5P1/5P1P/5BK1 w - - 0 1",
       "best_moves": ["c5a6"],
-      "depth": 6
+      "depth": 10
     },
     {
       "id": "WAC-045",
@@ -254,7 +254,7 @@
       "description": "WAC.007 Ne3 (Black): knight fork wins material",
       "fen": "rnbqkb1r/pppp1ppp/8/4P3/6n1/7P/PPPNPPP1/R1BQKBNR b KQkq - 0 1",
       "best_moves": ["g4e3"],
-      "depth": 6
+      "depth": 8
     },
     {
       "id": "WAC-008",
@@ -286,7 +286,7 @@
       "description": "WAC.014 Qxh7+: queen sacrifice cracks the king position",
       "fen": "r2rb1k1/pp1q1p1p/2n1p1p1/2bp4/5P2/PP1BPR1Q/1BPN2PP/R5K1 w - - 0 1",
       "best_moves": ["h3h7"],
-      "depth": 6
+      "depth": 9
     }
   ]
 }

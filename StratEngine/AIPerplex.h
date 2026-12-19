@@ -353,6 +353,9 @@ class AIPerplex final {
 	// that evaluation on a node a cutoff could actually apply to.
 	bool reverse_futility_eligible(int depth, int beta, bool is_pv_node, bool in_check, bool is_exclusion_frame,
 	                               bool zugzwang_safe) const;
+	// Every razoring guard except the eval margin, flag first, so pvs() reads no eval while it is off.
+	bool razoring_eligible(const Board& board, int depth, int alpha, int beta, bool is_pv_node, bool in_check,
+	                       bool is_exclusion_frame) const;
 	// Singular multi-cut: the verification failed high, so an alternative also reaches singular_beta,
 	// and singular_beta >= beta makes that two moves at the cutoff. It can only fire where the TT
 	// entry itself could not cut: one that deep would have returned at the probe, so a cut always
