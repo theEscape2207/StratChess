@@ -70,7 +70,6 @@ class UciHandler {
 	void set_tuning_option(std::string_view name, std::string_view value);
 	void set_limit_strength(std::string_view value);
 	void apply_strength_tuning();
-	// The tuning the search runs: the user's, with the strength override applied while limiting.
 	SearchTuning effective_tuning(SearchTuning tuning) const;
 	// The search's MultiPV: the user's, raised to StrengthLimit::kMinMultiPV while limiting.
 	void apply_multipv();
