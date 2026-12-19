@@ -239,7 +239,7 @@ Usage, working-directory requirements and JSON examples live in
   `AIPerplex::SetTuning`, which validates the whole tuning and **clears the TT when the tuning
   changes** — stored scores came from the old pruning. It is idle-only like `SetHash`, so UCI refuses
   it mid-search. An applied value is echoed as `info string <Name> <value>`, so a match's protocol
-  log shows what each engine ran (except `Razoring` while `UCI_LimitStrength` is on, below); an invalid value prints an `info string` and changes nothing, TT
+  log shows what each engine ran (except `Razoring` and `ProbCut` while `UCI_LimitStrength` is on, below); an invalid value prints an `info string` and changes nothing, TT
   included; an unknown name stays silent. `ucinewgame` keeps the tuning. Any field without a UCI name
   is still reachable only through `game_settings.json` in `game` mode, or by rebuilding with a new
   default — and `Run-Bench.ps1`, `Compare-SearchEquivalence.ps1` and every match harness drive UCI.
@@ -271,10 +271,11 @@ Usage, working-directory requirements and JSON examples live in
   first-depth fallback, an emergency move, a terminal root) means no pick. The seed, level and user
   N are captured by value in `cmd_go`, because a previous search's completion can still run after
   `IsSearching()` clears. Tests: `UCIStrengthLimitTests.cpp`, `StrengthLimitTests.cpp`.
-- **While `UCI_LimitStrength` is on, razoring is off** (`UciHandler::apply_strength_tuning()`). A
-  limited search runs to a fixed pick depth, where a prune that trades shallow accuracy for plies only
-  loses, and the `UCI_Elo` calibration predates it. The user's `Razoring` is kept and applies again
-  once limiting stops. A later feature of that kind joins the same override.
+- **While `UCI_LimitStrength` is on, razoring and ProbCut are off**
+  (`UciHandler::effective_tuning()`). A limited search runs to a fixed pick depth, where a prune that
+  trades shallow accuracy for plies only loses, and the `UCI_Elo` calibration predates both. The
+  handler keeps the user's whole `SearchTuning` and derives the search's from it, so the user's
+  values apply again once limiting stops. A later feature of that kind joins the same override.
 - **UCI stdout is the protocol channel.** General console logging stays disabled in UCI mode;
   command tracing uses the dedicated file-only logger, not the default spdlog logger. See
   [Logger.h](../StratEngine/Utils/Logger.h) and the [logging guide](EngineGuide.md#logging-and-runtime-files).

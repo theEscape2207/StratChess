@@ -75,8 +75,9 @@ namespace {
 	{
 		UciHandlerTestFixture fix;
 		fix.setoption("setoption name MultiPV value 4");
-		// A limited search runs with razoring off.
+		// A limited search runs with razoring and ProbCut off.
 		fix.setoption("setoption name Razoring value false");
+		fix.setoption("setoption name ProbCut value false");
 		fix.position(position);
 		const auto blocks = blocks_by_depth(go(fix, "go depth " + std::to_string(kPickDepth)));
 		REQUIRE(blocks.size() >= 2);
@@ -223,6 +224,39 @@ TEST_CASE("Strength options: Razoring set while limiting applies once limiting s
 	CHECK_FALSE(fix.ai_tuning().razoring_enabled);
 	fix.setoption("setoption name UCI_LimitStrength value false");
 	CHECK(fix.ai_tuning().razoring_enabled);
+}
+
+TEST_CASE("Strength options: limiting turns ProbCut off and restores the user's value", "[uci][strength]")
+{
+	UciHandlerTestFixture fix;
+	REQUIRE(fix.ai_tuning().probcut_enabled);
+
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	CHECK_FALSE(fix.ai_tuning().probcut_enabled);
+	// Another option set while limiting keeps the override.
+	fix.setoption("setoption name ProbCutMargin value 100");
+	CHECK_FALSE(fix.ai_tuning().probcut_enabled);
+	CHECK(fix.ai_tuning().probcut_margin == 100);
+
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().probcut_enabled);
+	CHECK(fix.ai_tuning().probcut_margin == 100);
+}
+
+TEST_CASE("Strength options: ProbCut set while limiting applies once limiting stops", "[uci][strength]")
+{
+	UciHandlerTestFixture fix;
+	fix.setoption("setoption name UCI_LimitStrength value true");
+
+	fix.setoption("setoption name ProbCut value false");
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK_FALSE(fix.ai_tuning().probcut_enabled);
+
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	fix.setoption("setoption name ProbCut value true");
+	CHECK_FALSE(fix.ai_tuning().probcut_enabled);
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().probcut_enabled);
 }
 
 TEST_CASE("Strength output: the user's N decides the visible ranks", "[uci][strength]")

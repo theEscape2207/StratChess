@@ -190,7 +190,7 @@ UciHandler::UciHandler() : UciHandler(DefaultSearchConfig()) {}
 
 UciHandler::UciHandler(const AIPerplexConfig& config, std::shared_ptr<UciWriter> writer)
     : ai_(std::make_unique<AIPerplex>(config)), writer_(writer ? std::move(writer) : std::make_shared<UciWriter>()),
-      user_razoring_(config.tuning.razoring_enabled)
+      user_tuning_(config.tuning)
 {
 	[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
 	assert(ok && "STARTING_FEN failed to parse");
@@ -720,19 +720,23 @@ void UciHandler::set_limit_strength(std::string_view value)
 	apply_strength_tuning();
 }
 
-// The one place the strength limit overrides the user's tuning: razoring is off while limiting.
-void UciHandler::override_for_strength(SearchTuning& tuning) const
+// The one place the strength limit overrides the user's tuning: razoring and ProbCut are off while
+// limiting.
+SearchTuning UciHandler::effective_tuning(SearchTuning tuning) const
 {
-	tuning.razoring_enabled = user_razoring_ && !limit_strength_;
+	if (limit_strength_) {
+		tuning.razoring_enabled = false;
+		tuning.probcut_enabled = false;
+	}
+	return tuning;
 }
 
 // Run when UCI_LimitStrength changes; set_tuning_option() applies the same override to every option.
 // Both are idle-only. A change clears the TT, as any SetTuning() does; the toggle is rare.
 void UciHandler::apply_strength_tuning()
 {
-	SearchTuning tuning = ai_->Tuning();
-	override_for_strength(tuning);
-	if (tuning.razoring_enabled == ai_->Tuning().razoring_enabled)
+	const SearchTuning tuning = effective_tuning(user_tuning_);
+	if (tuning == ai_->Tuning())
 		return;
 	[[maybe_unused]] const auto error = ai_->SetTuning(tuning);
 	assert(!error);
@@ -748,19 +752,14 @@ void UciHandler::apply_multipv()
 // A recognised tuning option reports whether it was applied; any other name stays silent.
 void UciHandler::set_tuning_option(std::string_view name, std::string_view value)
 {
-	// Parsed against the user's own Razoring, then the strength override applied: a Razoring set while
-	// limiting is kept for when limiting stops.
-	SearchTuning candidate = ai_->Tuning();
-	candidate.razoring_enabled = user_razoring_;
+	// Parsed against the user's own tuning, then the strength override applied: an overridden option
+	// set while limiting is kept for when limiting stops.
+	SearchTuning candidate = user_tuning_;
 	auto error = SearchTuningSchema::ParseUci(name, value, candidate);
-	const bool previous_user_razoring = user_razoring_;
-	user_razoring_ = candidate.razoring_enabled;
-	override_for_strength(candidate);
 	if (!error)
-		error = ai_->SetTuning(candidate);
-	if (error)
-		user_razoring_ = previous_user_razoring;
+		error = ai_->SetTuning(effective_tuning(candidate));
 	if (!error) {
+		user_tuning_ = candidate;
 		send("info string " + std::string(name) + " " + std::string(value));
 		return;
 	}

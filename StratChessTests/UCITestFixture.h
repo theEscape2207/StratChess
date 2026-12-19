@@ -158,21 +158,21 @@ class UciHandlerTestFixture {
 	// Fixes the seeds cmd_go draws for limited searches: the next one is std::mt19937_64(seed)().
 	void reseed_strength(uint64_t seed) { handler.strength_rng_.seed(seed); }
 
-	void set_quiet_see_pruning(bool enabled) const
+	void set_quiet_see_pruning(bool enabled)
 	{
 		auto tuning = ai_tuning();
 		tuning.quiet_see_pruning_enabled = enabled;
 		REQUIRE_FALSE(set_tuning(tuning).has_value());
 	}
 
-	void set_capture_see_pruning(bool enabled) const
+	void set_capture_see_pruning(bool enabled)
 	{
 		auto tuning = ai_tuning();
 		tuning.capture_see_pruning_enabled = enabled;
 		REQUIRE_FALSE(set_tuning(tuning).has_value());
 	}
 
-	void set_late_move_pruning(bool enabled) const
+	void set_late_move_pruning(bool enabled)
 	{
 		auto tuning = ai_tuning();
 		tuning.late_move_pruning_enabled = enabled;
@@ -180,9 +180,13 @@ class UciHandlerTestFixture {
 	}
 
 	const SearchTuning& ai_tuning() const { return handler.ai_->Tuning(); }
-	std::optional<SearchTuningSchema::TuningError> set_tuning(const SearchTuning& tuning) const
+	// Sets the user's copy too, so a later setoption keeps the tweak rather than undoing it.
+	std::optional<SearchTuningSchema::TuningError> set_tuning(const SearchTuning& tuning)
 	{
-		return handler.ai_->SetTuning(tuning);
+		auto error = handler.ai_->SetTuning(tuning);
+		if (!error)
+			handler.user_tuning_ = tuning;
+		return error;
 	}
 
 	// Identity of the live ai_ instance, for proving cmd_ucinewgame() does not rebuild it.
