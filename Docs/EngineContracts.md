@@ -171,6 +171,16 @@ repeats the aborted-frame tripwire; change both together.
   `razoring_eligible()` reads no eval while the flag is off, and an eligible frame caches
   `pruning_eval()`, so `Razoring=true` also changes correction learning and TT `static_eval` stores
   on frames it does not razor.
+- **A quiescence fail-low that delta-pruned a move claims no less than that move's `delta_bound + 1`**
+  (`delta_bound` = stand-pat + `DeltaGain` + `DeltaPruningMargin`), in both the returned value and the
+  stored UPPER. A pruned move is known only to stay below the alpha it was pruned under, and the floor
+  makes a later UPPER cutoff fire exactly when that visit would prune the move itself; at `delta_bound`
+  it would also cut a visit at `alpha == delta_bound`, which searches the move (#1138: a checking capture's
+  child cannot stand pat). This is reuse agreeing with recomputation, not a bound on the true score.
+  It holds at equal stand-pat only: quiescence correction is per thread and path-keyed, up to 512 cp
+  apart between two visits, and a revisit with a higher stand-pat can still cut inside that drift, as
+  the stand-pat cutoff store can. SEE-pruned moves take no floor: `see_ge()` is window-independent, so
+  every quiescence visit to a key prunes the same ones.
 - **TT clearing is a lifecycle operation.** `TranspositionTable::clear()` takes a table-wide mutex
   to serialize clears. Probes and stores are lock-free and do not take that mutex; callers must
   exclude concurrent stores. See [TranspositionTable.h](../StratEngine/TranspositionTable.h).

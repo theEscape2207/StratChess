@@ -24,6 +24,24 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-20: Quiescence delta-prune fail-low bound (#1138)
+
+### Fixed
+- A quiescence node that delta-pruned a capture and then failed low returned and stored its stand-pat
+  as an UPPER bound, though pruning proves only that the move stays below the alpha it was pruned
+  under. A later visit at a lower alpha, one that would search the move, cut on that entry instead.
+  With 4 threads this hid WAC-004's hxg6#: a helper's narrow-window visit stored the post-Kxh7
+  stand-pat, and main's lower-alpha visit and razoring's verification cut on it. The fail-low now
+  floors at the pruned move's stand-pat + `DeltaGain` + `DeltaPruningMargin` + 1, in the return and
+  the store, so a revisit cuts only where it would prune the move itself. SEE-pruned moves are
+  unchanged, since SEE does not depend on the window. Accepted residue: a revisit whose corrected
+  stand-pat is higher can still cut, as with the stand-pat cutoff store.
+- Tactical suite: WAC-004 is back at depth 5, from the 7 that #1137 set.
+
+### Results
+- Lab (GCC) -0.69 ±3.05, does not pass at the cap (ci-per-change); shipped as a correctness fix under the
+  predeclared harm veto (Elo + err < 0, not met), so strength is unresolved.
+
 ## 2026-12-20: Nightly fallout from razoring (#1014)
 
 ### Fixed

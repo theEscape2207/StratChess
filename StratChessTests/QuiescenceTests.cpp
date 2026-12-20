@@ -292,6 +292,72 @@ TEST_CASE("MoveHelper - DeltaGain bounds the material a move can win", "[search]
 }
 
 // ============================================================================
+// Delta pruning fail-low bound
+// ============================================================================
+// A delta-pruned move is known only to stay below the alpha it was pruned under, so a node that
+// pruned one and failed low may claim no less than that move's optimistic bound plus one. A claim
+// down at the stand-pat is taken as a cutoff by a later visit at a lower alpha, one that would
+// search the move: here, the mate hxg6#.
+
+namespace {
+	// WAC-004 after Qxh7+ Kxh7. White's only captures are hxg6# and Bxg6+, both taking a pawn, so
+	// one delta bound covers both.
+	constexpr const char* kWac004AfterKxh7 = "r1bq2r1/pp3pbk/2p1p1p1/7P/3P4/2PB1N2/PP3PPR/2KR4 w - - 0 2";
+
+	// The optimistic bound delta pruning compares with alpha for a pawn capture. Valid only with
+	// quiescence correction off, so that the stand-pat the search reads is evaluate().
+	int pawn_capture_delta_bound(const AIPerlexTestFixture& fix)
+	{
+		return fix.evaluate() + g_iPieceValues[ePiece::WHITE_PAWN >> 1] + fix.delta_pruning_margin();
+	}
+} // namespace
+
+TEST_CASE("Qsearch - a delta-pruned fail-low claims one above the pruned move's bound", "[search][qsearch][tt]")
+{
+	AIPerlexTestFixture fix(kWac004AfterKxh7);
+	REQUIRE_FALSE(fix.board_.InCheck());
+	fix.set_correction_history_qsearch(false);
+
+	const int bound = pawn_capture_delta_bound(fix);
+	const int alpha = bound + 300; // far enough above the bound to prune both captures
+	const int64_t qnodes_before = fix.qnodes();
+	const int score = fix.quiesce_node(alpha, alpha + 1, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
+
+	INFO("stand_pat = " << fix.evaluate() << ", bound = " << bound << ", qsearch = " << score);
+	REQUIRE(fix.qnodes() == qnodes_before); // premise: both captures were pruned, none searched
+	CHECK(score == bound + 1);
+	CHECK(score <= alpha); // still a fail low
+
+	// Checked apart from the return, so a fix that floors one but not the other fails here.
+	const auto entry = fix.probe_tt(/*ply=*/0);
+	REQUIRE(entry.has_value());
+	CHECK(entry->phase == SearchPhase::QUIESCENCE);
+	CHECK(entry->bound == BoundType::UPPER);
+	CHECK(entry->depth == AIPerlexTestFixture::QSEARCH_BUDGET);
+	CHECK(entry->value == bound + 1);
+}
+
+TEST_CASE("Qsearch - a lower-alpha revisit searches a move the first visit delta-pruned", "[search][qsearch][tt]")
+{
+	// Cross-window reuse, in one thread. At alpha == bound the delta test no longer
+	// prunes hxg6#, so the revisit must search it rather than cut on the first visit's UPPER. A
+	// floor at the bound itself, without the + 1, would still cut here.
+	AIPerlexTestFixture fix(kWac004AfterKxh7);
+	REQUIRE_FALSE(fix.board_.InCheck());
+	fix.set_correction_history_qsearch(false);
+
+	const int bound = pawn_capture_delta_bound(fix);
+	fix.quiesce_node(bound + 300, bound + 301, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
+	const int64_t qnodes_after_first = fix.qnodes();
+
+	const int score = fix.quiesce_node(bound, bound + 1, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
+
+	INFO("stand_pat = " << fix.evaluate() << ", bound = " << bound << ", qsearch = " << score);
+	CHECK(fix.qnodes() > qnodes_after_first);
+	CHECK(score == bound + 1); // beta: hxg6# fails high, and qsearch fails hard
+}
+
+// ============================================================================
 // Legal quiescence while in check
 // ============================================================================
 // A side to move in check may not decline to move, so quiescence cannot settle
