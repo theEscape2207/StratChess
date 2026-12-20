@@ -126,6 +126,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'BenchPositions.ps1')
 . (Join-Path $PSScriptRoot 'QuietWindow.ps1')
 . (Join-Path $PSScriptRoot 'WslBuild.ps1')
+. (Join-Path $PSScriptRoot 'LlvmToolchain.ps1')
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $EngineProcess = 'StratChessEvolved'
@@ -427,7 +428,7 @@ if ($SelfTest) {
 # ---------------------------------------------------------------------------
 
 function Import-VsDevEnvironment {
-    <# vcvars64 into this process, so cmake, ninja and clang-cl resolve; returns the VS root. #>
+    <# vcvars64 into this process, so cmake and ninja resolve, and the pinned LLVM first on PATH; returns the VS root. #>
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path -LiteralPath $vswhere)) { throw "vswhere.exe not found at $vswhere. Is Visual Studio installed?" }
     $vsRoot = (& $vswhere -latest -property installationPath) | Select-Object -First 1
@@ -443,15 +444,15 @@ function Import-VsDevEnvironment {
         if ($env:VSCMD_ARG_TGT_ARCH -ine 'x64') { throw "PROCESSOR_ARCHITECTURE is missing and vcvars64 reported target '$env:VSCMD_ARG_TGT_ARCH'." }
         $env:PROCESSOR_ARCHITECTURE = 'AMD64'
     }
-    # vcvars64 appends VS's LLVM after the machine PATH, where a standalone LLVM would win;
-    # build.ps1 puts VS's copy first for the same reason.
-    $vsLlvmBin = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin'
-    $env:PATH = "$vsLlvmBin;$env:PATH"
+    # The pinned LLVM, exactly as build.ps1 sets it up: installed on first use, version
+    # checked, first on PATH with every other LLVM directory dropped.
+    $pin = Get-LlvmPin
+    $script:LlvmBin = Install-LlvmToolchain -RepoRoot $RepoRoot -Pin $pin
+    Assert-LlvmCompilerVersion -Bin $script:LlvmBin -Pin $pin | Out-Null
+    $env:PATH = Get-PinnedToolchainPath -PathValue $env:PATH -Bin $script:LlvmBin
     foreach ($tool in 'cmake', 'ninja') {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool not on PATH after vcvars64." }
     }
-    $clangCl = Get-Command clang-cl -ErrorAction SilentlyContinue
-    if (-not $clangCl -or (Split-Path $clangCl.Source -Parent) -ine $vsLlvmBin) { throw "clang-cl not found in $vsLlvmBin." }
     return $vsRoot
 }
 
@@ -496,8 +497,11 @@ function Build-ProfileVariant {
         # cmake --preset resolves CMakePresets.json against the current directory.
         Push-Location -LiteralPath $source
         try {
+            # A kept tree from before the pin, or from another pin, is configured afresh.
+            Reset-ForeignToolchainTree -BuildDir $buildDir -Bin $script:LlvmBin | Out-Null
             if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'CMakeCache.txt'))) {
-                $configure = @('--preset', 'windows-clang-cl', '-B', $buildDir, '--log-level=WARNING',
+                $configure = @('--preset', 'windows-clang-cl', '-B', $buildDir, '--log-level=WARNING') +
+                    @(Get-LlvmConfigureArgs -Bin $script:LlvmBin) + @(
                     # CMake's default clang-cl flags plus /Z7; the linker then writes a full PDB.
                     '-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /GR /EHsc /Z7',
                     '-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/DEBUG /OPT:REF /OPT:ICF')
@@ -505,6 +509,7 @@ function Build-ProfileVariant {
                 & cmake @configure *>> $log
                 if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $log -Tail 20 | Out-Host; throw "Configure failed; full log: $log" }
             }
+            Assert-PinnedToolchainTree -BuildDir $buildDir -Bin $script:LlvmBin
             & cmake --build $buildDir --target StratChessEvolved *>> $log
             if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $log -Tail 20 | Out-Host; throw "Build failed; full log: $log" }
         }

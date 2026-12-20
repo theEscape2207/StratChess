@@ -305,3 +305,109 @@ function Get-LlvmConfigureArgs {
         "-DCMAKE_RC_COMPILER=$cmakeBin/llvm-rc.exe"
     )
 }
+
+
+# A path as CMake and PowerShell may each spell it, reduced for comparison: forward
+# slashes, no trailing slash, lower case. Windows paths are case-insensitive.
+function ConvertTo-ComparableToolPath {
+    param([AllowEmptyString()][string]$Path)
+    return (($Path.Trim().Trim('"') -replace '\\', '/') -replace '/+$', '').ToLowerInvariant()
+}
+
+# What an already-configured build tree needs before it builds with the pin: 'none' when it
+# was configured with exactly the pinned clang-cl, 'reset' for anything else -- the bare
+# 'clang-cl' older presets recorded, VS's copy, another pin. CMake cannot switch compilers
+# in place, so a reset deletes the cache and configures afresh.
+function Get-ToolchainTreeAction {
+    param(
+        [AllowEmptyString()][string]$CachedCompiler,
+        [Parameter(Mandatory)][string]$PinnedCompiler
+    )
+    if ($CachedCompiler -and
+        (ConvertTo-ComparableToolPath $CachedCompiler) -eq (ConvertTo-ComparableToolPath $PinnedCompiler)) {
+        return 'none'
+    }
+    return 'reset'
+}
+
+# Every cache entry naming a clang*, lld* or llvm-* executable outside the pinned bin, as
+# 'ENTRY=value'. A bare tool name counts as outside: PATH, not the pin, would resolve it.
+# The leaf must be a plain tool name, so a flag value such as '/clang:-Wall' is not read
+# as a path.
+function Find-ForeignLlvmTool {
+    param(
+        [AllowEmptyCollection()][AllowEmptyString()][string[]]$CacheLines,
+        [Parameter(Mandatory)][string]$PinnedBin
+    )
+    $pinned = ConvertTo-ComparableToolPath $PinnedBin
+    $foreign = @()
+    foreach ($line in $CacheLines) {
+        if ($line -notmatch '^([A-Za-z_][\w.+-]*):(FILEPATH|STRING|UNINITIALIZED)=(.+)$') { continue }
+        $entry = $Matches[1]
+        $value = $Matches[3].Trim()
+        $path = ConvertTo-ComparableToolPath $value
+        $slash = $path.LastIndexOf('/')
+        $leaf = $path.Substring($slash + 1)
+        if ($leaf -notmatch '^(clang|lld|ld\.lld|llvm-)[a-z0-9+_.-]*$') { continue }
+        $dir = if ($slash -ge 0) { $path.Substring(0, $slash) } else { '' }
+        if ($dir -ne $pinned) { $foreign += "$entry=$value" }
+    }
+    return $foreign
+}
+
+# Deletes a build tree's CMake cache when Get-ToolchainTreeAction says 'reset', and says so.
+# Returns $true when it did. A tree with no cache is left to the caller's fresh configure.
+function Reset-ForeignToolchainTree {
+    param(
+        [Parameter(Mandatory)][string]$BuildDir,
+        [Parameter(Mandatory)][string]$Bin
+    )
+    $cachePath = Join-Path $BuildDir 'CMakeCache.txt'
+    if (-not (Test-Path -LiteralPath $cachePath)) { return $false }
+    $match = Select-String -LiteralPath $cachePath -Pattern '^CMAKE_CXX_COMPILER:\w+=(.*)$' | Select-Object -First 1
+    $cached = if ($match) { $match.Matches[0].Groups[1].Value.Trim() } else { '' }
+    if ((Get-ToolchainTreeAction -CachedCompiler $cached -PinnedCompiler (Join-Path $Bin 'clang-cl.exe')) -eq 'none') {
+        return $false
+    }
+    Write-Host "LLVM toolchain: $BuildDir was configured with '$cached', not the pinned clang-cl; configuring it afresh (one full rebuild)." -ForegroundColor Cyan
+    Remove-Item -LiteralPath $cachePath -Force
+    $cmakeFiles = Join-Path $BuildDir 'CMakeFiles'
+    if (Test-Path -LiteralPath $cmakeFiles) { Remove-Item -LiteralPath $cmakeFiles -Recurse -Force }
+    return $true
+}
+
+# Throws, naming each entry, when a configured tree records an LLVM tool from anywhere but
+# the pin. One file read; run after every configure.
+function Assert-PinnedToolchainTree {
+    param(
+        [Parameter(Mandatory)][string]$BuildDir,
+        [Parameter(Mandatory)][string]$Bin
+    )
+    $cachePath = Join-Path $BuildDir 'CMakeCache.txt'
+    $foreign = @(Find-ForeignLlvmTool -CacheLines @(Get-Content -LiteralPath $cachePath) -PinnedBin $Bin)
+    if ($foreign.Count -gt 0) {
+        throw "LLVM toolchain: $cachePath names LLVM tools outside the pin ($Bin): $($foreign -join '; '). Delete the build tree and build again."
+    }
+}
+
+# $PathValue with the pinned bin first and every other directory holding clang-cl, clang or
+# lld-link dropped: VS's VC\Tools\Llvm\x64\bin, which vcvars64 appends, and the runner
+# image's C:\Program Files\LLVM\bin. CMake searches PATH for optional tools the pin does
+# not carry (clang-scan-deps, llvm-ranlib); with no other LLVM to find they stay NOTFOUND
+# instead of mixing a second LLVM into the tree.
+function Get-PinnedToolchainPath {
+    param(
+        [AllowEmptyString()][string]$PathValue,
+        [Parameter(Mandatory)][string]$Bin
+    )
+    $kept = @($Bin)
+    foreach ($dir in ($PathValue -split ';')) {
+        if (-not $dir) { continue }
+        $isLlvmDir = $false
+        foreach ($tool in 'clang-cl.exe', 'clang.exe', 'lld-link.exe') {
+            if (Test-Path -LiteralPath (Join-Path $dir $tool) -PathType Leaf) { $isLlvmDir = $true; break }
+        }
+        if (-not $isLlvmDir) { $kept += $dir }
+    }
+    return ($kept -join ';')
+}

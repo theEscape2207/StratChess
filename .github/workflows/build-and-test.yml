@@ -394,6 +394,12 @@ jobs:
       # to the other. Debug became cacheable once CMakeLists.txt switched it to /Z7:
       # ccache cannot cache /Zi.
       #
+      # Before ccache, which hashes the clang-cl this installs into compiler_check.
+      # Fails the job on any error: there is no fallback compiler.
+      - name: Set up pinned LLVM
+        id: llvm
+        uses: ./.github/actions/setup-llvm
+
       # One key per configuration, never shared, for the reason the composite action
       # records: hit rate and eviction, not correctness.
       - name: Set up ccache
@@ -401,6 +407,7 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           key: ccache-windows-clang-cl-${{ matrix.config == 'Release' && 'release' || 'debug' }}
+          compiler: ${{ steps.llvm.outputs['clang-cl'] }}
 
       - name: Zero ccache stats
         if: steps.ccache.outputs.available == 'true'
@@ -410,9 +417,9 @@ jobs:
       # StratChessEvolved target alone, so a tests-only build never performs the
       # ThinLTO link that ships.
       #
-      # build.ps1 imports the VS developer environment itself, so no separate
-      # setup step is needed here. If a runner image ever lacks the VS Clang
-      # component, build.ps1 names the component to install.
+      # build.ps1 imports the VS developer environment itself (SDK, STL, CMake,
+      # Ninja) and builds with the pinned LLVM the step above installed; it logs
+      # the compiler's version and path, and refuses any other LLVM tool.
       #
       # The launcher reaches CMake as an environment variable rather than a -D,
       # because build.ps1 drives a preset and takes no pass-through for cache
