@@ -374,6 +374,9 @@ format in D5.
 
 ## Open questions for the owner
 
+Both answered by the owner on 2026-12-20: `zstd.exe` is approved, and the quiet-window go for slice 3
+is given.
+
 1. **Approve `zstd.exe` (`facebook/zstd` 1.6.0, SHA-256 pinned) as a downloaded build tool** (D3),
    under CLAUDE.md → Dependencies. The fallback without it is the 901 MB `.tar.xz`, which needs no
    extra tool but extracts more slowly (unmeasured).

@@ -156,7 +156,9 @@ linker map the build just emitted and requires `pvs` and `quiescence` at `%64 ==
 file read. It runs here as well as in `Validate-PrePR.ps1` because the failure it guards needs no
 diff: `-falign-functions=64` works only while clang-cl keeps translating the spelling and link-time
 codegen keeps honouring `align 64`, and a toolchain upgrade that ended either would leave a green
-build with layout variance quietly back to what #555 measured.
+build with layout variance quietly back to what #555 measured. The same read fails on any code symbol
+containing `_Atomic_storage`: clang 23 calls the MSVC STL's atomics out of line unless `-mcx16` takes
+effect (#1143, −2.7% nps), and a toolchain change that undoes it is just as silent.
 
 **Windows runs on every Build- and Engine-tier change**, same trigger as Linux. It is the only job
 that builds what ships — the clang-cl branch of `strat_configure_target`, the eight

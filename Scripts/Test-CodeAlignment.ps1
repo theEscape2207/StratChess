@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-    Fail when the shipping engine's hot functions are not on a 64-byte boundary.
+    Fail when the shipping engine's hot functions are not on a 64-byte boundary, or when
+    an MSVC STL atomic operation has become an out-of-line call.
 
 .DESCRIPTION
     `-falign-functions=64` starts every function on a cache line, which is the smaller
@@ -29,6 +30,13 @@
                        and warned on, never failed on. It moves with the code: 92.7%
                        with the flag against 22.9% without, so it is a corroborating
                        number rather than a threshold worth defending.
+
+    The same map carries a second silent codegen property. Clang 23 inlines the MSVC
+    STL's std::atomic operations only with -mcx16 (#1143, #1145); without it every
+    load and store becomes a call to an _Atomic_storage member. The engine stays correct
+    and green, and slows by ~2.7% nps. Evidence from linker maps: 23.1.7 without -mcx16
+    has 11 such code symbols, 23.1.7 with it 0, VS's bundled 22.1.3 0. So any code
+    symbol containing `_Atomic_storage` fails the run, named, whatever the toolchain.
 
     Reading a map rather than relinking with /MAP on demand is deliberate. A map
     produced by a differently-configured build proves nothing about the shipping one,
@@ -77,6 +85,10 @@ $ErrorActionPreference = 'Stop'
 # closer to "flag gone" than to ordinary drift.
 $script:ShareWarnBelow = 0.60
 
+# Present in every out-of-line MSVC STL atomic member (load, store, notify_all, ...), as
+# '?load@?$_Atomic_storage@_K$07@std@@...'. Zero such code symbols when they inline.
+$script:AtomicStorageMarker = '_Atomic_storage'
+
 function Test-MapAlignment {
     <#
       .SYNOPSIS
@@ -101,18 +113,22 @@ function Test-MapAlignment {
     }
 
     $hot64 = @($hotResults)
+    $atomicSymbols = @($symbols | Where-Object { $_.Name.Contains($script:AtomicStorageMarker, [System.StringComparison]::Ordinal) })
     $alignedCount = @($symbols | Where-Object { ($_.Address % 64) -eq 0 }).Count
     $share = if ($symbols.Count -gt 0) { $alignedCount / $symbols.Count } else { 0.0 }
 
     # An empty map is a failure, not a vacuous pass: it is what a renamed artifact, a
     # truncated file or a parser that stopped matching all look like.
-    $ok = ($symbols.Count -gt 0) -and -not ($hot64 | Where-Object { -not $_.Ok })
+    $hotOk = ($symbols.Count -gt 0) -and -not ($hot64 | Where-Object { -not $_.Ok })
+    $ok = $hotOk -and ($atomicSymbols.Count -eq 0)
 
     return [pscustomobject]@{
         SymbolCount  = $symbols.Count
         AlignedCount = $alignedCount
         Share        = $share
         HotFunction  = $hot64
+        HotOk        = [bool]$hotOk
+        AtomicSymbol = $atomicSymbols
         Ok           = [bool]$ok
     }
 }
@@ -154,6 +170,8 @@ function Invoke-SelfTest {
     $pvs        = '?pvs@AIPerplex@@AEAAHAEAUThreadData@@HHHH_NAEAVTranspositionTable@@@Z'
     $quiescence = '?quiescence@AIPerplex@@AEAAHAEAUThreadData@@HHHHAEAVTranspositionTable@@@Z'
     $pvsFunclet = '?dtor$254@?0??pvs@AIPerplex@@AEAAHAEAUThreadData@@HHHH_NAEAVTranspositionTable@@@Z@4HA'
+    # Taken from the 23.1.7 map built without -mcx16.
+    $atomicLoad = '?load@?$_Atomic_storage@_K$07@std@@QEBA_KW4memory_order@2@@Z'
 
     $script:selfTestFailures = 0
     Write-Host '==> Self-test' -ForegroundColor Cyan
@@ -214,6 +232,15 @@ function Invoke-SelfTest {
         New-FixtureMap -SymbolRow @(
             (New-SymbolRow -Name $pvsFunclet -Address 0x14000ae40)
             (New-SymbolRow -Name $quiescence -Address 0x14000c200)
+        ))
+
+    # The toolchain that stops inlining STL atomics leaves the hot functions aligned, so
+    # this case fails on the atomics half alone.
+    Assert-Case -Name 'FALSIFY: an out-of-line _Atomic_storage symbol fails' -ExpectOk $false -ExpectSymbolCount 3 -Line (
+        New-FixtureMap -SymbolRow @(
+            (New-SymbolRow -Name $pvs -Address 0x14000a700)
+            (New-SymbolRow -Name $quiescence -Address 0x14000c200)
+            (New-SymbolRow -Name $atomicLoad -Address 0x140006b80)
         ))
 
     Assert-Case -Name 'FALSIFY: an empty map fails' -ExpectOk $false -ExpectSymbolCount 0 -Line (New-FixtureMap -SymbolRow @())
@@ -302,19 +329,35 @@ foreach ($hot in $verdict.HotFunction) {
     }
 }
 
+if ($verdict.AtomicSymbol.Count -eq 0) {
+    Write-Host '  PASS  no out-of-line _Atomic_storage code symbols' -ForegroundColor Green
+}
+else {
+    Write-Host "  FAIL  $($verdict.AtomicSymbol.Count) out-of-line _Atomic_storage code symbol(s):" -ForegroundColor Red
+    foreach ($atomic in $verdict.AtomicSymbol) {
+        Write-Host "          $($atomic.Name)  ($($atomic.Object))" -ForegroundColor Red
+    }
+}
+
 # Invariant culture: this line is read side by side in local and CI logs, and a
 # decimal comma on one of them makes two identical results look different.
 $sharePercent = ($verdict.Share * 100).ToString('N1', [cultureinfo]::InvariantCulture) + '%'
 Write-Host "  $($verdict.AlignedCount) of $($verdict.SymbolCount) code symbols >=64-byte aligned ($sharePercent)" -ForegroundColor DarkGray
 
-if (-not $verdict.Ok) {
+if (-not $verdict.HotOk) {
     Write-Host ''
     Write-Host 'Hot-code alignment is NOT in effect in the shipping image.' -ForegroundColor Red
     Write-Host 'Check that /clang:-falign-functions=64 is still on the clang-cl branch of' -ForegroundColor Yellow
     Write-Host 'strat_configure_target, and that the toolchain still honours `align 64` through' -ForegroundColor Yellow
     Write-Host 'link-time codegen. Both failures are silent; this check is the tripwire (#513).' -ForegroundColor Yellow
-    exit 1
 }
+if ($verdict.AtomicSymbol.Count -gt 0) {
+    Write-Host ''
+    Write-Host 'MSVC STL atomics are NOT inlined in the shipping image.' -ForegroundColor Red
+    Write-Host 'Check that -mcx16 is still on the clang-cl branch of strat_configure_target' -ForegroundColor Yellow
+    Write-Host 'and still takes effect: clang 23 calls _Atomic_storage members without it (#1143).' -ForegroundColor Yellow
+}
+if (-not $verdict.Ok) { exit 1 }
 
 if ($verdict.Share -lt $script:ShareWarnBelow) {
     Write-Host ''
@@ -323,5 +366,5 @@ if ($verdict.Share -lt $script:ShareWarnBelow) {
     Write-Host 'dropped flag with two lucky addresses looks exactly like this.' -ForegroundColor Yellow
 }
 
-Write-Host "PASS: hot-code alignment in effect ($sharePercent of code symbols aligned)." -ForegroundColor Green
+Write-Host "PASS: hot-code alignment in effect ($sharePercent of code symbols aligned), STL atomics inlined." -ForegroundColor Green
 exit 0
