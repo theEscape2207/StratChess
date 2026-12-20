@@ -37,6 +37,7 @@
         -SfElo 1320,1320,1320,1535,1760,2144,2380 -Games 60 -OpeningStart 1
     pwsh ... Run-UciEloCalibration.ps1 -Stage 2 -UciElo <same> -SfElo <stage-1 report> -Games 240 -OpeningStart 31
     Then: python Scripts\fit_uci_elo_calibration.py <attempt dirs> [--table <same>] [--stage1-report | --smoke-check]
+    A partial re-run of the upper levels adds --levels <those levels> --keep <the lower anchors, elo:level,...>.
 
 .NOTES
     Must be invoked with -File, not dot-sourced.

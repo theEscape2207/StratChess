@@ -724,10 +724,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     points = [mle(group(level.games)) for level in levels]
     samples = bootstrap(levels, args.resamples, args.seed)
-    level0 = levels[0]
     clamped = [any(g.stage == 2 and g.sf_elo == SF_MIN for g in lv.games) for lv in levels]
     fit = evaluate(
-        [lv.target for lv in levels], [lv.played for lv in levels], points, samples, score(level0.games), table[-1][1],
+        [lv.target for lv in levels], [lv.played for lv in levels], points, samples, score(levels[0].games), table[-1][1],
         clamped, args.accept_floor, kept,
     )
     print(f"Fit: {len(levels)} levels, {sum(len(lv.games) for lv in levels)} games, {args.resamples} opening-pair resamples (seed {args.seed}), TC {attempts[0].run['tc']}, concurrency {attempts[0].run['concurrency']}, machine {attempts[0].run['machine']}")

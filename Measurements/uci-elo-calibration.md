@@ -24,7 +24,8 @@ are match sampling only and do not cover that drift.
 Why: main gained a lot of search since 3af9bbe2 (#1018's checkpoint, +185 in self-play at 10+0.1),
 and #1132 turned ProbCut off under `UCI_LimitStrength`. The clock-bound levels were expected to sit
 well above their labels. They don't: all three estimates fall inside the 2026-11-22 intervals
-(-7, +17, +25). Level 14's median depth rose from 12 to 13, and level 19's stayed at 13.
+(-7, +17, +25). That means no detectable shift, not no shift: the 95% interval on each shift is
+about ±55, so a rise of around +50 at level 19 is not ruled out. Level 14's median depth rose from 12 to 13, and level 19's stayed at 13.
 
 Conditions as on 2026-11-22: 60+0.6, `Threads=1`, `Hash=64`, default `MultiPV`, concurrency 8 on
 POMELO24, `openings-large.pgn`, Stockfish `sf_19`. Candidate
@@ -38,7 +39,9 @@ clean. No attempt had a time loss, illegal move, disconnect or stall.
 
 Splice: levels 0, 2, 4 and 7 keep their 2026-11-22 anchors. They play to a fixed depth, so the clock
 can't move them, eval is unchanged since 3af9bbe2, and #1132's fixed-depth screen found today's
-limited search within noise of the calibration-time one. The fit gates (G1-G4) pass on the spliced
+limited search within noise of the calibration-time one. The direct check is level 10 in this run:
+it also plays to a fixed depth (100% of moves reached pick depth 11), and it moved -7, inside its
+old interval. The fit gates (G1-G4) pass on the spliced
 table. Reproduce with `fit_uci_elo_calibration.py <the 6 attempt dirs> --levels 10,14,19 --keep
 907:0,1103:2.00390625,1315:4.0078125,1535:7.00625 --table 907:0,1103:2.00390625,1315:4.0078125,1535:7.00625,1767:10.0046875,2127:14.0125,2355:19`.
 

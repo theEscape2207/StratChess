@@ -300,6 +300,12 @@ class GateTest(unittest.TestCase):
         result = self.run_splice([1900.0, 2100.0, 2400.0], [])
         self.assertTrue(any(f.startswith("G4 front/back") for f in result.failures), result.failures)
 
+    def test_s1_skips_a_run_without_level0(self) -> None:
+        # a partial run's first level is not level 0, so its score never meets the floor rule
+        points = [1100.0, 2100.0, 2400.0]
+        result = fit.evaluate(TARGETS[4:], PLAYED[4:], points, normal_samples(points, [20.0] * 3), 0.05, 19.0, None, False, self.KEPT)
+        self.assertFalse(any(f.startswith("S1") for f in result.failures), result.failures)
+
     def test_wide_interval_fails_g1(self) -> None:
         sds = self.SDS[:3] + [40.0] + self.SDS[4:]
         self.assertTrue(any(f.startswith("G1 level 7") for f in run_eval(self.POINTS, sds).failures))
