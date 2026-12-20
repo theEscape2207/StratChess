@@ -42,6 +42,15 @@ entry, such as filling its lab result, re-dates it.
 - Lab (GCC) -0.69 ±3.05, does not pass at the cap (ci-per-change); shipped as a correctness fix under the
   predeclared harm veto (Elo + err < 0, not met), so strength is unresolved.
 
+## 2026-12-20: -mcx16 for clang-cl, ahead of clang 23 (#1143)
+
+### Changed
+- The clang-cl targets compile with `-mcx16`. Under clang, MSVC STL's `<atomic>` marks every
+  function `target("cx16")`. Clang 23 refuses to inline such a callee into a caller without cx16,
+  so every `std::atomic` load and store, and `TranspositionTable::probe` with them, became an
+  out-of-line call: −2.7% nps on a pinned 23.1.7, search identical. With the flag, 23 matches 22's
+  nps. VS's clang 22 inlines them already, so the shipping build is unaffected.
+
 ## 2026-12-20: Nightly fallout from razoring (#1014)
 
 ### Fixed

@@ -187,6 +187,10 @@ file(GLOB TEST_SOURCES CONFIGURE_DEPENDS
 # Shared compile settings
 #
 # -mavx2 -mbmi2: Magic.h's _pext_u64 needs BMI2.
+# -mcx16, clang-cl only: under clang, MSVC STL's <atomic> marks every function
+# target("cx16"), and clang 23 will not inline a callee that needs a feature its
+# caller lacks. Without it, every std::atomic load and store, and TT::probe with
+# them, becomes a call: -2.7% nps (#1143). Every AVX2 CPU has CMPXCHG16B.
 # ---------------------------------------------------------------------------
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)   # std::jthread — Lazy SMP helpers in AIPerplex::GetMove
@@ -309,7 +313,7 @@ function(strat_configure_target tgt)
         # loop-alignment spelling leaves no IR trace, so it would be inert here and
         # live only on the non-LTO targets.
         target_compile_options(${tgt} PRIVATE
-            -mavx2 -mbmi2
+            -mavx2 -mbmi2 -mcx16
             /clang:-Wall /clang:-Wextra /WX /utf-8
             /clang:-fconstexpr-steps=100000000
             /clang:-falign-functions=64
