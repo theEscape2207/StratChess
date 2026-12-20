@@ -214,13 +214,15 @@ the threat model, and the stamp and version check catch a half-finished or swapp
 
 ### D9: Guard that the atomics stay inlined
 
-`Scripts/Test-CodeAlignment.ps1` also fails when any code symbol in the linker map contains
-`_Atomic_storage`, naming the symbols it found. **Evidence** from existing maps: 23.1.7 without
-`-mcx16` (`llvm23-gate-1143`) has **11**; 23.1.7 with `-mcx16` has **0**; VS 22.1.3 has **0**. It
+`Scripts/Test-CodeAlignment.ps1` also fails when any code symbol in the linker map names an MSVC STL
+atomic template (`?$_Atomic_`: `_Atomic_storage` for load/store, `_Atomic_integral` and
+`_Atomic_integral_facade` for the fetch-ops), naming the symbols it found. **Evidence** from existing
+maps: 23.1.7 without `-mcx16` (`llvm23-gate-1143`) has **14** (11 `_Atomic_storage`, 3 fetch-ops);
+23.1.7 with `-mcx16` has **0**; VS 22.1.3 has **0**. It
 runs wherever alignment runs: the CI Release leg on every trigger, `release.yml` and
 `Validate-PrePR.ps1`. A toolchain upgrade that drops `-mcx16`'s effect therefore goes red with no
 diff behind it, which is exactly what the alignment check exists for (#513). The self-test gains a
-**FALSIFY** fixture: a map with one `_Atomic_storage` symbol fails. It lands first (slice 1), on
+**FALSIFY** fixture: a map with one `_Atomic_storage` and one `_Atomic_integral` symbol fails, naming both. It lands first (slice 1), on
 VS 22, where it passes. That also defuses VS's own future clang 23.
 
 **Rejected:** relying on `Compare-SearchEquivalence`'s INLINING list, which runs only when someone
@@ -311,7 +313,7 @@ It is a Build-tier PR with a Changelog entry. The procedure goes in `Docs/Depend
 2. A missing, partial or mismatched install fails the build, naming the step. Nothing falls back.
 3. Search is unchanged against the VS-22 build at the merge-base.
 4. Speed: no nps slowdown beyond the paired A/A spread.
-5. The MSVC STL atomics stay inlined: 0 `_Atomic_storage` code symbols in the shipping map.
+5. The MSVC STL atomics stay inlined: 0 `?$_Atomic_` code symbols in the shipping map.
 6. Release stays reproducible, uncached and through ccache.
 7. ccache never serves a 22 object to a 23 compile, in CI or locally.
 8. Lint still runs on major 22.
