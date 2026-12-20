@@ -39,7 +39,8 @@ entry, such as filling its lab result, re-dates it.
 - Tactical suite: WAC-004 is back at depth 5, from the 7 that #1137 set.
 
 ### Results
-- Lab: not run yet.
+- Lab (GCC) -0.69 ±3.05, does not pass at the cap (ci-per-change); shipped as a correctness fix under the
+  predeclared harm veto (Elo + err < 0, not met), so strength is unresolved.
 
 ## 2026-12-20: Nightly fallout from razoring (#1014)
 
