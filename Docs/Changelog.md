@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-20: Nightly fallout from razoring (#1014)
+
+### Fixed
+- Tactical suite: WAC-004 searched at depth 7, not 5. With razoring on, the GCC build misses Qxh7+
+  at depths 5-6 (clang-cl still finds it), so the Nightly tactical-stability job failed every run.
+- `Compare-SearchEquivalence.ps1` lists `razor` among its optional profile keys; its self-test
+  failed once the razoring profile line landed.
+
 ## 2026-12-20: UCI_Elo recalibrated for levels 10-19 (#1133)
 
 ### Changed
