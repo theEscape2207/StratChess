@@ -23,7 +23,7 @@
       - 'treenodes', the node split. A build predating it emits none,
         the normal case for an old baseline.
       - 'ordering', 'lmr', 'lmrhistory', 'lmrcut', 'nodetypes', 'nullmove', 'pruning',
-        'qsearch' and 'correction', the STRAT_SEARCH_PROFILE lines. A profile build then
+        'qsearch', 'correction', 'probcut' and 'razor', the STRAT_SEARCH_PROFILE lines. A profile build then
         compares against a default build of the same commit, which proves node
         identity only; the tests pin those lines' wording.
 
