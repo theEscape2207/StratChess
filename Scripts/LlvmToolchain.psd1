@@ -1,8 +1,6 @@
-# The pinned LLVM toolchain that builds StratChessEvolved on Windows (#1143).
-#
-# The single place that names the compiler: Scripts/LlvmToolchain.ps1 reads this file
-# for build.ps1, the measurement scripts and CI alike. A data file, so reading it runs
-# nothing. Bump deliberately, in one PR, through the gates in Docs/Dependencies.md.
+# The pinned LLVM toolchain for Windows builds, read through Get-LlvmPin in
+# Scripts/LlvmToolchain.ps1. A data file, so reading it runs nothing. Bump it
+# deliberately, in its own PR.
 @{
     Version       = '23.1.7'
     Archive       = 'clang+llvm-23.1.7-x86_64-pc-windows-msvc.tar.zst'
@@ -14,7 +12,7 @@
     # as --long. Windows tar.exe's own libzstd cannot be told, which is why zstd decodes.
     ZstdWindowLog = 30
 
-    # Paths below the archive's top-level directory; nothing else is extracted (~285 MB).
+    # Paths below the archive's top-level directory; nothing else is extracted (~271 MB).
     Members       = @(
         # The compiler, linker and resource compiler build every target.
         'bin/clang-cl.exe'
@@ -34,8 +32,8 @@
         'lib/clang/23/include'
         'lib/clang/23/lib/windows/clang_rt.profile-x86_64.lib'
         'lib/clang/23/lib/windows/clang_rt.builtins-x86_64.lib'
-        # clang-format and clang-tidy are left out on purpose: lint stays on major 22,
-        # and Run-Lint.ps1 resolves tools PATH-first, where this bin directory comes first.
+        # clang-format and clang-tidy are left out on purpose: lint stays on major 22, and
+        # Run-Lint.ps1 resolves tools PATH-first, so a 23 copy here could shadow it.
     )
 
     # The decoder for Archive, installed beside it and pinned the same way.

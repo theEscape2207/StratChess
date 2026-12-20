@@ -4,8 +4,7 @@
     support folder, unless a valid install is already there, and verify clang-cl's version.
 
 .DESCRIPTION
-    The CI entry point (#1143); build.ps1 calls the same library on its own. The install
-    lands in <repos>\StratChessSupport\Toolchains\llvm-<Version>, beside the main
+    The command-line entry point to Scripts/LlvmToolchain.ps1. The install lands in <repos>\StratChessSupport\Toolchains\llvm-<Version>, beside the main
     checkout, shared by every worktree. A failed download, digest, extraction or version
     check exits 1 and names the step: there is no fallback compiler.
 
@@ -113,22 +112,22 @@ function Invoke-SelfTest {
     )
 
     foreach ($case in $cases) {
-        $dir = Join-Path $scratch ([guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $dir | Out-Null
+        $caseDir = Join-Path $scratch ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $caseDir | Out-Null
         $problems = @()
-        $bin = $null
+        $returnedBin = $null
         try {
-            if ($case.ContainsKey('Setup')) { & $case.Setup $dir }
+            if ($case.ContainsKey('Setup')) { & $case.Setup $caseDir }
             try {
-                $bin = Install-LlvmToolchain -ToolchainsDir $dir -Pin $fixturePin -Downloader $case.Downloader -Extractor $case.Extractor
+                $returnedBin = Install-LlvmToolchain -ToolchainsDir $caseDir -Pin $fixturePin -Downloader $case.Downloader -Extractor $case.Extractor
                 if ($case.ExpectThrow) { $problems += "expected a throw containing '$($case.ExpectThrow)'" }
             }
             catch {
                 if (-not $case.ExpectThrow) { $problems += "threw: $_" }
                 elseif ("$_" -notlike "*$($case.ExpectThrow)*") { $problems += "threw the wrong error: $_" }
             }
-            $problems += @(& $case.Check $dir $bin)
-            if (Get-ChildItem -LiteralPath $dir -Filter '_staging-*' -Directory) { $problems += 'staging directory left behind' }
+            $problems += @(& $case.Check $caseDir $returnedBin)
+            if (Get-ChildItem -LiteralPath $caseDir -Filter '_staging-*' -Directory) { $problems += 'staging directory left behind' }
         }
         catch { $problems += "case errored: $_" }
 
@@ -175,19 +174,64 @@ function Invoke-SelfTest {
         $failures++
     }
 
+    # zstd: installed from a zip laid out like the release's, and reused once valid.
+    $zipRoot = Join-Path $scratch 'zstd-zip'
+    $zipExe = Join-Path $zipRoot $realPin.Zstd.Exe
+    New-Item -ItemType Directory -Path (Split-Path $zipExe -Parent) -Force | Out-Null
+    Set-Content -LiteralPath $zipExe -Value 'not really zstd'
+    $zipFile = Join-Path $scratch 'zstd.zip'
+    Compress-Archive -Path (Join-Path $zipRoot '*') -DestinationPath $zipFile
+    $zstdFixturePin = $realPin.Clone()
+    $zstdFixturePin.Zstd = $realPin.Zstd.Clone()
+    $zstdFixturePin.Zstd.Sha256 = (Get-FileHash -LiteralPath $zipFile -Algorithm SHA256).Hash
+    $zstdDir = Join-Path $scratch 'zstd-case'
+    New-Item -ItemType Directory -Path $zstdDir | Out-Null
+    $zstdProblems = @()
+    try {
+        $zstdExe = Install-PinnedZstd -ToolchainsDir $zstdDir -Pin $zstdFixturePin -Downloader { param($Url, $Destination) Copy-Item -LiteralPath $zipFile -Destination $Destination }
+        if ($zstdExe -ne (Join-Path $zstdDir "zstd-$($realPin.Zstd.Version)\zstd.exe")) { $zstdProblems += "returned '$zstdExe'" }
+        if (-not (Test-ZstdInstall -Root (Split-Path $zstdExe -Parent) -Pin $zstdFixturePin)) { $zstdProblems += 'install not valid' }
+        Install-PinnedZstd -ToolchainsDir $zstdDir -Pin $zstdFixturePin -Downloader $noDownloader | Out-Null
+        if (Get-ChildItem -LiteralPath $zstdDir -Filter '_staging-*' -Directory) { $zstdProblems += 'staging directory left behind' }
+    }
+    catch { $zstdProblems += "threw: $_" }
+    if ($zstdProblems.Count -eq 0) { Write-Host '  PASS  zstd installs from its zip and is reused once valid' -ForegroundColor Green }
+    else {
+        Write-Host "  FAIL  zstd install ($($zstdProblems -join '; '))" -ForegroundColor Red
+        $failures++
+    }
+
+    # The support folder sits beside the main checkout, from the main checkout and from
+    # a worktree under it alike. A fixture repository, since the answer is git-shaped.
+    $fixtureMain = Join-Path $scratch 'repos\main'
+    $fixtureWorktree = Join-Path $fixtureMain '.claude\worktrees\w'
+    $expectedToolchains = Join-Path $scratch 'repos\StratChessSupport\Toolchains'
+    & git init -q $fixtureMain | Out-Host
+    & git -C $fixtureMain -c user.name=t -c user.email=t@t commit -q --allow-empty -m init | Out-Host
+    & git -C $fixtureMain worktree add -q $fixtureWorktree | Out-Host
+    foreach ($root in @($fixtureMain, $fixtureWorktree)) {
+        $got = Get-LlvmToolchainsDir -RepoRoot $root
+        if ([System.IO.Path]::GetFullPath($got) -ieq [System.IO.Path]::GetFullPath($expectedToolchains)) {
+            Write-Host "  PASS  the toolchains folder from $(Split-Path $root -Leaf) is beside the main checkout" -ForegroundColor Green
+        }
+        else {
+            Write-Host "  FAIL  the toolchains folder from $(Split-Path $root -Leaf): got $got" -ForegroundColor Red
+            $failures++
+        }
+    }
+
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    # Exits here rather than returning a verdict: anything leaking into the return value
+    # would make an array, which is truthy whatever it holds.
     if ($failures -gt 0) {
         Write-Host "FAIL: $failures self-test case(s) failed." -ForegroundColor Red
-        return $false
+        exit 1
     }
     Write-Host 'PASS: all self-test cases.' -ForegroundColor Green
-    return $true
+    exit 0
 }
 
-if ($SelfTest) {
-    if (Invoke-SelfTest) { exit 0 }
-    exit 1
-}
+if ($SelfTest) { Invoke-SelfTest }
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
 try {

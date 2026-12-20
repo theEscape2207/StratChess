@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    The pinned LLVM toolchain (#1143): reads Scripts/LlvmToolchain.psd1 and installs
+    The pinned LLVM toolchain: reads Scripts/LlvmToolchain.psd1 and installs
     exactly that release into the shared support folder. Dot-sourced by
     Install-LlvmToolchain.ps1, whose -SelfTest covers it.
 
@@ -15,7 +15,7 @@
     An install is valid when its stamp file names the manifest's archive digest and
     member list and every member exists. The stamp is written last, before the staging
     tree is renamed into place, so a partial install can never carry a valid one.
-    Re-hashing ~285 MB per build was rejected: the threat model has no attacker, and the
+    Re-hashing ~271 MB per build was rejected: the threat model has no attacker, and the
     stamp plus the clang-cl version check catch a half-finished or swapped install.
 #>
 
@@ -122,42 +122,50 @@ function Assert-FileDigest {
 }
 
 # The default download: Invoke-WebRequest with its progress bar off, which otherwise
-# slows a 275 MB download several-fold.
+# slows the archive download several-fold.
 $script:DefaultLlvmDownloader = {
     param([string]$Url, [string]$Destination)
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
 }
 
-# Renames $Staging to $Target. [IO.Directory]::Move, not Move-Item: Move-Item onto an
-# existing directory moves the source *into* it instead of failing. $TargetIsValid says
-# whether a directory already at $Target is a complete install of this pin: one that
-# another worktree's installer renamed into place meanwhile. That one is adopted and
-# $false returned. Anything else there (the same version from another digest or member
-# list, or a damaged install) is replaced. No installer leaves a partial one behind.
+# Renames $Staging to $Target, returning $false when it adopts a valid install that
+# another worktree's installer renamed into place first. $Validator is Test-LlvmToolchain
+# or Test-ZstdInstall, called with -Root and -Pin. Anything invalid at $Target (the same
+# version from another digest or member list, or a damaged install) is replaced; no
+# installer leaves a partial one behind. [IO.Directory]::Move, not Move-Item: Move-Item
+# onto an existing directory moves the source *into* it instead of failing.
 function Move-StagedInstall {
     param(
         [Parameter(Mandatory)][string]$Staging,
         [Parameter(Mandatory)][string]$Target,
-        [Parameter(Mandatory)][bool]$TargetIsValid
+        [Parameter(Mandatory)][hashtable]$Pin,
+        [Parameter(Mandatory)][scriptblock]$Validator
     )
     if (Test-Path -LiteralPath $Target) {
-        if ($TargetIsValid) { return $false }
+        if (& $Validator -Root $Target -Pin $Pin) { return $false }
         Remove-Item -LiteralPath $Target -Recurse -Force
     }
-    [System.IO.Directory]::Move($Staging, $Target)
+    try {
+        [System.IO.Directory]::Move($Staging, $Target)
+    }
+    catch {
+        # The other installer's rename can also land between the check above and this one.
+        if ((Test-Path -LiteralPath $Target) -and (& $Validator -Root $Target -Pin $Pin)) { return $false }
+        throw "LLVM toolchain: moving the staged install to $Target failed: $($_.Exception.Message)"
+    }
     return $true
 }
 
 function Test-ZstdInstall {
     param(
-        [Parameter(Mandatory)][string]$Dir,
-        [Parameter(Mandatory)][string]$Sha256
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][hashtable]$Pin
     )
-    $stampFile = Join-Path $Dir $script:ZstdStampName
-    return ((Test-Path -LiteralPath (Join-Path $Dir 'zstd.exe') -PathType Leaf) -and
+    $stampFile = Join-Path $Root $script:ZstdStampName
+    return ((Test-Path -LiteralPath (Join-Path $Root 'zstd.exe') -PathType Leaf) -and
         (Test-Path -LiteralPath $stampFile -PathType Leaf) -and
-        ((Get-Content -LiteralPath $stampFile -Raw).Trim() -ieq $Sha256))
+        ((Get-Content -LiteralPath $stampFile -Raw).Trim() -ieq $Pin.Zstd.Sha256))
 }
 
 # The pinned zstd.exe, installed to Toolchains\zstd-<Version> on first use. Returns its path.
@@ -170,13 +178,13 @@ function Install-PinnedZstd {
 
     $zstdPin = $Pin.Zstd
     $target = Join-Path $ToolchainsDir "zstd-$($zstdPin.Version)"
-    if (Test-ZstdInstall -Dir $target -Sha256 $zstdPin.Sha256) { return (Join-Path $target 'zstd.exe') }
+    if (Test-ZstdInstall -Root $target -Pin $Pin) { return (Join-Path $target 'zstd.exe') }
 
     $staging = Join-Path $ToolchainsDir "_staging-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
     try {
         $zip = Join-Path $staging 'zstd.zip'
-        try { & $Downloader $zstdPin.Url $zip }
+        try { & $Downloader $zstdPin.Url $zip | Out-Null }
         catch { throw "LLVM toolchain: downloading zstd $($zstdPin.Version) from $($zstdPin.Url) failed: $_" }
         Assert-FileDigest -Path $zip -Sha256 $zstdPin.Sha256 -What "zstd $($zstdPin.Version) archive"
 
@@ -190,8 +198,7 @@ function Install-PinnedZstd {
         New-Item -ItemType Directory -Path $tree | Out-Null
         Copy-Item -LiteralPath $exe -Destination (Join-Path $tree 'zstd.exe')
         Set-Content -LiteralPath (Join-Path $tree $script:ZstdStampName) -Value $zstdPin.Sha256.ToLowerInvariant()
-        Move-StagedInstall -Staging $tree -Target $target `
-            -TargetIsValid (Test-ZstdInstall -Dir $target -Sha256 $zstdPin.Sha256) | Out-Null
+        Move-StagedInstall -Staging $tree -Target $target -Pin $Pin -Validator ${function:Test-ZstdInstall} | Out-Null
     }
     finally {
         Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
@@ -243,13 +250,13 @@ function Install-LlvmToolchain {
     New-Item -ItemType Directory -Path $staging -Force | Out-Null
     try {
         $archivePath = Join-Path $staging $Pin.Archive
-        try { & $Downloader $Pin.Url $archivePath }
+        try { & $Downloader $Pin.Url $archivePath | Out-Null }
         catch { throw "LLVM toolchain: downloading $($Pin.Url) failed: $_" }
         Assert-FileDigest -Path $archivePath -Sha256 $Pin.Sha256 -What $Pin.Archive
 
         $tree = Join-Path $staging 'tree'
         New-Item -ItemType Directory -Path $tree | Out-Null
-        & $Extractor $archivePath $tree $Pin $ToolchainsDir
+        & $Extractor $archivePath $tree $Pin $ToolchainsDir | Out-Null
 
         $missing = @($Pin.Members | Where-Object { -not (Test-Path -LiteralPath (Join-Path $tree $_)) })
         if ($missing.Count -gt 0) {
@@ -257,8 +264,7 @@ function Install-LlvmToolchain {
         }
         Set-Content -LiteralPath (Join-Path $tree $script:LlvmStampName) -Value @(Get-LlvmStampLine -Pin $Pin)
 
-        $targetIsValid = Test-LlvmToolchain -Root $target -Pin $Pin
-        if (-not (Move-StagedInstall -Staging $tree -Target $target -TargetIsValid $targetIsValid)) {
+        if (-not (Move-StagedInstall -Staging $tree -Target $target -Pin $Pin -Validator ${function:Test-LlvmToolchain})) {
             Write-Host "LLVM toolchain: another installer finished first; using $target" -ForegroundColor DarkGray
         }
     }
@@ -275,7 +281,13 @@ function Assert-LlvmCompilerVersion {
         [Parameter(Mandatory)][hashtable]$Pin
     )
     $clangCl = Join-Path $Bin 'clang-cl.exe'
-    $versionLine = & $clangCl --version 2>$null | Select-Object -First 1
+    if (-not (Test-Path -LiteralPath $clangCl -PathType Leaf)) {
+        throw "LLVM toolchain: no clang-cl at $clangCl."
+    }
+    # Captured whole: Select-Object -First stops a native command early and leaves
+    # $LASTEXITCODE at whatever the previous native call set.
+    $versionOutput = @(& $clangCl --version 2>$null)
+    $versionLine = if ($versionOutput.Count -gt 0) { $versionOutput[0] } else { '' }
     $expected = "clang version $($Pin.Version)"
     if ($LASTEXITCODE -ne 0 -or "$versionLine" -notmatch "^$([regex]::Escape($expected))(\s|$)") {
         throw "LLVM toolchain: $clangCl reports '$versionLine', expected '$expected'."
