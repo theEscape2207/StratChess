@@ -490,21 +490,13 @@ function Import-VsDevEnvironment {
 
     # The pinned LLVM, installed into StratChessSupport\Toolchains on first use. There is
     # no fallback to VS's clang-cl: two compilers could then produce a shipping exe and
-    # nothing would say which did. Any install or version failure stops the build here.
-    try {
-        $pin = Get-LlvmPin
-        $script:LlvmBin = Install-LlvmToolchain -RepoRoot $RepoRoot -Pin $pin
-        $clangVersion = Assert-LlvmCompilerVersion -Bin $script:LlvmBin -Pin $pin
-    } catch {
-        Write-Error "$_"
-        exit 1
-    }
-
-    # The pin goes first, and every other LLVM directory leaves PATH: VS's, which vcvars64
-    # appends, and the runner image's standalone one. The compiler itself is named at
-    # configure (Get-LlvmConfigureArgs), but CMake also searches PATH for optional tools.
-    $env:PATH = Get-PinnedToolchainPath -PathValue $env:PATH -Bin $script:LlvmBin
-    Write-Host "Compiler: $clangVersion ($(Join-Path $script:LlvmBin 'clang-cl.exe'))" -ForegroundColor DarkGray
+    # nothing would say which did, so any install or version failure throws and stops the
+    # build here. Its bin goes first on PATH and every other LLVM directory leaves it (VS's,
+    # which vcvars64 appends, and the runner image's): the compiler itself is named at
+    # configure, but CMake also searches PATH for optional tools.
+    $llvm = Initialize-PinnedLlvm -RepoRoot $RepoRoot
+    $script:LlvmBin = $llvm.Bin
+    Write-Host "Compiler: $($llvm.VersionLine) ($(Join-Path $llvm.Bin 'clang-cl.exe'))" -ForegroundColor DarkGray
 }
 
 # Shared dependency sources (cmake/DependencySources.cmake): one checkout per tag in
@@ -650,10 +642,10 @@ function Invoke-CMakeBuild {
             $env:CCACHE_COMPILERCHECK = 'content'
         }
 
-        # A tree configured with any compiler but the pin -- the bare 'clang-cl' of the
-        # presets before the pin, VS's copy, an older pin -- loses its cache here and is
-        # configured afresh: CMake cannot switch compilers in place.
-        Reset-ForeignToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin | Out-Null
+        # A tree configured with any compiler but the pin -- a bare 'clang-cl', VS's copy, an
+        # older pin -- loses its cache here and is configured afresh: CMake cannot switch
+        # compilers in place.
+        Reset-ForeignToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin
 
         # Configure only when there is no cache: Ninja re-runs CMake by itself when
         # CMakeLists.txt or CMakePresets.json change, so configuring every time only
@@ -680,12 +672,9 @@ function Invoke-CMakeBuild {
         }
 
         # Every LLVM tool the tree records must come from the pin. This is what keeps VS's
-        # clang 22 and the runner image's LLVM out for good, whatever CMake finds.
-        try { Assert-PinnedToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin }
-        catch {
-            Write-Error "$_"
-            exit 1
-        }
+        # clang 22 and the runner image's LLVM out for good, whatever CMake finds. Checked
+        # again after the build, since Ninja may re-run CMake itself.
+        Assert-PinnedToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin
 
         $label = if ($Targets) { $Targets -join ', ' } else { 'all targets' }
         Write-Host "`n==> Building $label ($Preset)" -ForegroundColor Cyan
@@ -702,6 +691,7 @@ function Invoke-CMakeBuild {
             Write-Error "Build failed (exit $LASTEXITCODE): $label"
             exit $LASTEXITCODE
         }
+        Assert-PinnedToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin
     } finally {
         Pop-Location
     }

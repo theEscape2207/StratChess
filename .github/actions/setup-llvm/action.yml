@@ -10,8 +10,8 @@ description: >
 # Deliberately unlike setup-ccache in two ways:
 #   - It fails the job. ccache is an accelerator with a working fallback; the compiler has
 #     none, and building with another clang-cl would ship an exe nothing identifies.
-#   - No actions/cache. The ~5 s download (#1143 slice D) is cheaper than adding ~270 MB to
-#     the repository's 10 GB cache budget and reasoning about its eviction.
+#   - No actions/cache. A download per run is cheaper than adding ~270 MB to the
+#     repository's 10 GB cache budget and reasoning about its eviction.
 #
 # It installs to the path build.ps1 computes, <workspace parent>/StratChessSupport/Toolchains,
 # so the build finds the install valid and does not download again.

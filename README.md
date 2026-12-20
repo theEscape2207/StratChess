@@ -42,7 +42,8 @@ search considerably slower than the same core otherwise would.
 The dependencies (spdlog, nlohmann/json, Catch2) are fetched and pinned by CMake's `FetchContent`,
 so there is nothing to install first — the first build needs network access.
 
-**Windows** — requires Visual Studio with the C++ workload and its CMake tools. `build.ps1` locates
+**Windows** — requires Visual Studio with the C++ workload, its CMake tools and its Clang tools
+(lint and import checks use them). `build.ps1` locates
 and imports the developer environment itself, so a plain shell works, and on first use downloads the
 pinned LLVM it compiles with (`Scripts/LlvmToolchain.psd1`):
 

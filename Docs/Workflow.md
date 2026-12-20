@@ -762,7 +762,7 @@ the major-22 lint tools; it no longer supplies the compiler (#1143).
   older pin, VS's, the bare `clang-cl` the presets once named) loses `CMakeCache.txt` and
   `CMakeFiles\` and configures afresh, saying so: CMake cannot switch compilers in place, so Ninja
   rebuilds that tree once.
-- **A guard runs on every build.** A cache entry naming a `clang*`, `lld*` or `llvm-*` executable
+- **A guard runs before and after every build.** A cache entry naming a `clang*`, `lld*` or `llvm-*` executable
   outside the pinned `bin` fails the build and names the entry; deleting the tree clears it.
 
 `Scripts/LlvmToolchain.ps1` holds all of it, shared by `build.ps1`, `Measure-CpuProfile.ps1` and

@@ -191,8 +191,7 @@ runs:
 
         # compiler_check is pinned to clang-cl's SHA-256 instead of ccache's default, mtime.
         # The pin is downloaded afresh on every run, so its mtime is new every time and the
-        # default would miss every object (the same failure VS reinstalls caused, draft PR
-        # #1044). The caller passes the clang-cl setup-llvm installed, which is the only one
+        # default would miss every object. The caller passes the clang-cl setup-llvm installed, which is the only one
         # build.ps1 accepts. Hashing that file -- never VS's clang-cl -- is what stops a cache
         # saved by an older compiler serving its objects to this one. If hashing fails the
         # default stays: misses, never a wrong hit.

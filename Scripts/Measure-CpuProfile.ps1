@@ -444,12 +444,8 @@ function Import-VsDevEnvironment {
         if ($env:VSCMD_ARG_TGT_ARCH -ine 'x64') { throw "PROCESSOR_ARCHITECTURE is missing and vcvars64 reported target '$env:VSCMD_ARG_TGT_ARCH'." }
         $env:PROCESSOR_ARCHITECTURE = 'AMD64'
     }
-    # The pinned LLVM, exactly as build.ps1 sets it up: installed on first use, version
-    # checked, first on PATH with every other LLVM directory dropped.
-    $pin = Get-LlvmPin
-    $script:LlvmBin = Install-LlvmToolchain -RepoRoot $RepoRoot -Pin $pin
-    Assert-LlvmCompilerVersion -Bin $script:LlvmBin -Pin $pin | Out-Null
-    $env:PATH = Get-PinnedToolchainPath -PathValue $env:PATH -Bin $script:LlvmBin
+    # The pinned LLVM, exactly as build.ps1 sets it up.
+    $script:LlvmBin = (Initialize-PinnedLlvm -RepoRoot $RepoRoot).Bin
     foreach ($tool in 'cmake', 'ninja') {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool not on PATH after vcvars64." }
     }
@@ -498,7 +494,7 @@ function Build-ProfileVariant {
         Push-Location -LiteralPath $source
         try {
             # A kept tree from before the pin, or from another pin, is configured afresh.
-            Reset-ForeignToolchainTree -BuildDir $buildDir -Bin $script:LlvmBin | Out-Null
+            Reset-ForeignToolchainTree -BuildDir $buildDir -Bin $script:LlvmBin
             if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'CMakeCache.txt'))) {
                 $configure = @('--preset', 'windows-clang-cl', '-B', $buildDir, '--log-level=WARNING') +
                     @(Get-LlvmConfigureArgs -Bin $script:LlvmBin) + @(

@@ -371,15 +371,15 @@ jobs:
           python -m unittest discover -s Scripts -p "test_*.py" -v
           exit $LASTEXITCODE
 
-      # build.ps1 has no configure-only verb, so this compiles the engine too;
-      # ccache makes that cheap. The launcher goes in by environment for the
-      # reason build-and-test.yml's Windows Build step records.
       # The compile database comes from the shipping compiler, the pinned LLVM; clang-tidy
       # itself stays VS's major 22, like every lint leg.
       - name: Set up pinned LLVM
         id: llvm
         uses: ./.github/actions/setup-llvm
 
+      # build.ps1 has no configure-only verb, so this compiles the engine too;
+      # ccache makes that cheap. The launcher goes in by environment for the
+      # reason build-and-test.yml's Windows Build step records.
       - name: Set up ccache
         id: ccache
         uses: ./.github/actions/setup-ccache

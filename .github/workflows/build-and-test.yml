@@ -388,18 +388,18 @@ jobs:
           path: build/dep-sources
           key: dep-sources-win-spdlog-v1.17.0-json-v3.12.0-catch2-v3.16.1
 
-      # BOTH legs (#380). Release was cached first (#377) and moved the job by only
-      # ~5 s, because this is a two-leg matrix and both legs must finish -- so the
-      # job's duration is the slower one, and caching one leg just hands the floor
-      # to the other. Debug became cacheable once CMakeLists.txt switched it to /Z7:
-      # ccache cannot cache /Zi.
-      #
       # Before ccache, which hashes the clang-cl this installs into compiler_check.
       # Fails the job on any error: there is no fallback compiler.
       - name: Set up pinned LLVM
         id: llvm
         uses: ./.github/actions/setup-llvm
 
+      # BOTH legs (#380). Release was cached first (#377) and moved the job by only
+      # ~5 s, because this is a two-leg matrix and both legs must finish -- so the
+      # job's duration is the slower one, and caching one leg just hands the floor
+      # to the other. Debug became cacheable once CMakeLists.txt switched it to /Z7:
+      # ccache cannot cache /Zi.
+      #
       # One key per configuration, never shared, for the reason the composite action
       # records: hit rate and eviction, not correctness.
       - name: Set up ccache

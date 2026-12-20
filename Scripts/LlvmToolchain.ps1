@@ -310,17 +310,17 @@ function Get-LlvmConfigureArgs {
 # A path as CMake and PowerShell may each spell it, reduced for comparison: forward
 # slashes, no trailing slash, lower case. Windows paths are case-insensitive.
 function ConvertTo-ComparableToolPath {
-    param([AllowEmptyString()][string]$Path)
+    param([string]$Path)
     return (($Path.Trim().Trim('"') -replace '\\', '/') -replace '/+$', '').ToLowerInvariant()
 }
 
 # What an already-configured build tree needs before it builds with the pin: 'none' when it
-# was configured with exactly the pinned clang-cl, 'reset' for anything else -- the bare
-# 'clang-cl' older presets recorded, VS's copy, another pin. CMake cannot switch compilers
+# was configured with exactly the pinned clang-cl, 'reset' for anything else -- a bare
+# 'clang-cl', VS's copy, another pin. CMake cannot switch compilers
 # in place, so a reset deletes the cache and configures afresh.
 function Get-ToolchainTreeAction {
     param(
-        [AllowEmptyString()][string]$CachedCompiler,
+        [string]$CachedCompiler,
         [Parameter(Mandatory)][string]$PinnedCompiler
     )
     if ($CachedCompiler -and
@@ -336,7 +336,7 @@ function Get-ToolchainTreeAction {
 # as a path.
 function Find-ForeignLlvmTool {
     param(
-        [AllowEmptyCollection()][AllowEmptyString()][string[]]$CacheLines,
+        [string[]]$CacheLines,
         [Parameter(Mandatory)][string]$PinnedBin
     )
     $pinned = ConvertTo-ComparableToolPath $PinnedBin
@@ -356,24 +356,23 @@ function Find-ForeignLlvmTool {
 }
 
 # Deletes a build tree's CMake cache when Get-ToolchainTreeAction says 'reset', and says so.
-# Returns $true when it did. A tree with no cache is left to the caller's fresh configure.
+# A tree with no cache is left to the caller's fresh configure.
 function Reset-ForeignToolchainTree {
     param(
         [Parameter(Mandatory)][string]$BuildDir,
         [Parameter(Mandatory)][string]$Bin
     )
     $cachePath = Join-Path $BuildDir 'CMakeCache.txt'
-    if (-not (Test-Path -LiteralPath $cachePath)) { return $false }
+    if (-not (Test-Path -LiteralPath $cachePath)) { return }
     $match = Select-String -LiteralPath $cachePath -Pattern '^CMAKE_CXX_COMPILER:\w+=(.*)$' | Select-Object -First 1
     $cached = if ($match) { $match.Matches[0].Groups[1].Value.Trim() } else { '' }
     if ((Get-ToolchainTreeAction -CachedCompiler $cached -PinnedCompiler (Join-Path $Bin 'clang-cl.exe')) -eq 'none') {
-        return $false
+        return
     }
     Write-Host "LLVM toolchain: $BuildDir was configured with '$cached', not the pinned clang-cl; configuring it afresh (one full rebuild)." -ForegroundColor Cyan
     Remove-Item -LiteralPath $cachePath -Force
     $cmakeFiles = Join-Path $BuildDir 'CMakeFiles'
     if (Test-Path -LiteralPath $cmakeFiles) { Remove-Item -LiteralPath $cmakeFiles -Recurse -Force }
-    return $true
 }
 
 # Throws, naming each entry, when a configured tree records an LLVM tool from anywhere but
@@ -397,7 +396,7 @@ function Assert-PinnedToolchainTree {
 # instead of mixing a second LLVM into the tree.
 function Get-PinnedToolchainPath {
     param(
-        [AllowEmptyString()][string]$PathValue,
+        [string]$PathValue,
         [Parameter(Mandatory)][string]$Bin
     )
     $kept = @($Bin)
@@ -410,4 +409,16 @@ function Get-PinnedToolchainPath {
         if (-not $isLlvmDir) { $kept += $dir }
     }
     return ($kept -join ';')
+}
+
+# Everything a build process does before configuring: install the pin if needed, check its
+# clang-cl version, and put its bin first on this process's PATH with every other LLVM
+# directory dropped. Throws on any failure. Returns the bin and clang-cl's version line.
+function Initialize-PinnedLlvm {
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $pin = Get-LlvmPin
+    $bin = Install-LlvmToolchain -RepoRoot $RepoRoot -Pin $pin
+    $versionLine = Assert-LlvmCompilerVersion -Bin $bin -Pin $pin
+    $env:PATH = Get-PinnedToolchainPath -PathValue $env:PATH -Bin $bin
+    return [pscustomobject]@{ Bin = $bin; VersionLine = $versionLine }
 }

@@ -169,11 +169,11 @@ that builds what ships — the clang-cl branch of `strat_configure_target`, the 
 `StratChessEvolved.exe` itself. Two of the three clang-cl flag spellings fail *silently* when wrong
 (#84), so Linux cannot stand in for those.
 
-**Every Windows job builds with the pinned LLVM** (`Scripts/LlvmToolchain.psd1`). Its first step after
-checkout is `setup-llvm`, which installs the pin with `Install-LlvmToolchain.ps1` and **fails the job**
+**Every Windows job builds with the pinned LLVM** (`Scripts/LlvmToolchain.psd1`). Before ccache
+and the build it runs `setup-llvm`, which installs the pin with `Install-LlvmToolchain.ps1` and **fails the job**
 on any download, digest, extraction or version error, unlike `setup-ccache`, since there is no
-fallback compiler. It uses no Actions cache: the ~5 s download is cheaper than ~270 MB of the shared
-budget. `build.ps1` would install the pin itself; the step exists so `setup-ccache` can hash the
+fallback compiler. It uses no Actions cache: a download per run is cheaper than ~270 MB of the
+shared budget. `build.ps1` would install the pin itself; the step exists so `setup-ccache` can hash the
 compiler before the build and so an install failure has its own name. The build log's
 `Compiler: clang version …` line names the version and path every run
 ([`Workflow.md` → Pinned LLVM toolchain](Workflow.md#pinned-llvm-toolchain)).
