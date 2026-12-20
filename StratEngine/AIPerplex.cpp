@@ -1636,14 +1636,26 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 
 	for (const auto& move : move_list) {
 		// Promotions stay: their tactical value is not bounded by immediate material gain.
-		if (material_bounds_hold && !MoveHelper::IsPromote(move) &&
-		    stand_pat +
-		            MoveHelper::DeltaGain(move, td.board.GetEffectiveMovPiece(move), td.board.GetCapturedPiece(move)) +
-		            tuning_.delta_pruning_margin <
-		        alpha) {
-			if constexpr (kSearchProfileCompiled)
-				td.telemetry.qsearch.delta++;
-			continue;
+		if (material_bounds_hold && !MoveHelper::IsPromote(move)) {
+			const int futility =
+			    stand_pat +
+			    MoveHelper::DeltaGain(move, td.board.GetEffectiveMovPiece(move), td.board.GetCapturedPiece(move)) +
+			    tuning_.delta_pruning_margin;
+			if (futility < alpha) {
+				// A pruned move is known only to stay below the alpha it was pruned under, so a
+				// fail-low may claim no less than futility + 1. The + 1 makes a later UPPER cutoff
+				// on this node fire exactly when that visit would prune the move itself: a floor at
+				// futility would also cut a visit at alpha == futility, which searches the move, and
+				// a checking capture's child cannot stand pat (#1138, WAC-004's hxg6#). The return
+				// carries the floor as well as the store, because the parent negates it into a
+				// bound on its own move. futility + 1 <= alpha, so the node still fails low.
+				// SEE-pruned moves need no floor: see_ge() is a function of the position alone, so
+				// every quiescence visit to this key prunes the same ones, whatever its window.
+				best_value = std::max(best_value, futility + 1);
+				if constexpr (kSearchProfileCompiled)
+					td.telemetry.qsearch.delta++;
+				continue;
+			}
 		}
 
 		// After delta pruning, so a delta-pruned move never pays for it; before SEE, whose work it
@@ -1657,7 +1669,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 		// `IsCapture()` exempts non-capturing promotions, which see_ge scores as losing on a defended
 		// square though the pawn was promoting anyway; a capture-promotion's SEE is at least +200, so
 		// no margin makes one prunable. And SEE ignores pins, so a pruned move carries no
-		// proof it cannot beat alpha, unlike a delta-pruned one; see the store note below.
+		// proof it cannot beat alpha; see the store note below.
 		// The rest of `material_bounds_hold` is there for the same reason delta pruning carries it:
 		// SEE is a pure-material test, so near a scaled class it discards exactly the sacrifices
 		// whose value IS the class change -- RxN into a drawn K vs K+N reads as -180 and is the
@@ -1726,7 +1738,9 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	// stalemate this node can prove was settled by the bare-king probe above; beyond that gate the
 	// node keeps its stand-pat evaluation rather than claiming a draw it cannot demonstrate.
 
-	// Classify node type correctly
+	// Classify node type correctly. A fail-low that delta-pruned a move carries that move's
+	// futility + 1 at least (see the delta-prune branch), so a revisit cuts on this UPPER only
+	// where it would prune the move itself, at the same stand-pat.
 	NodeType node_type;
 	BoundType bound;
 
