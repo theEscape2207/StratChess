@@ -116,7 +116,7 @@ jobs:
     # Tier-gated on both events now that classify can read a push (#185). A Docs
     # or Tooling merge to main runs nothing, because by definition nothing it
     # contains can affect the build.
-    if: needs.classify.outputs.is_full == 'true'
+    if: false  # THROWAWAY #1143 slice D: Windows legs only
     # Pinned to the exact image (not the moving ubuntu-latest label) so its default
     # GCC 15 changes only deliberately, matching the Windows job's pinning approach.
     runs-on: ubuntu-26.04
@@ -254,7 +254,7 @@ jobs:
     needs: classify
     # Same condition as build-linux, for the same reason: a Build-tier change to
     # CMakeLists.txt is what breaks sanitizer wiring.
-    if: needs.classify.outputs.is_full == 'true'
+    if: false  # THROWAWAY #1143 slice D: Windows legs only
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     # ccache cap, sized so one build fits; the per-run total against the repository-wide
@@ -361,8 +361,13 @@ jobs:
       # not cancel the Release leg (or vice versa) and leave the actual /WX or
       # optimizer status unknown.
       fail-fast: false
+      # THROWAWAY #1143 slice D: llvm23 leg first, same-run VS controls after; <=2 slots beside the lab.
+      max-parallel: 2
       matrix:
-        config: [Release, Debug]
+        include:
+          - { config: Release, llvm: '23' }
+          - { config: Release, llvm: vs }
+          - { config: Debug, llvm: vs }
     defaults:
       run:
         shell: pwsh
@@ -396,11 +401,95 @@ jobs:
       #
       # One key per configuration, never shared, for the reason the composite action
       # records: hit rate and eviction, not correctness.
+
+      # THROWAWAY #1143 slice D: pinned LLVM 23.1.7, subset cached.
+      - name: Restore LLVM 23 subset
+        if: matrix.llvm == '23'
+        id: llvmcache
+        uses: actions/cache@v6
+        with:
+          path: ~/llvm-23
+          key: llvm-23.1.7-win64-subset-v1
+
+      - name: Install LLVM 23 (download, verify, extract)
+        if: matrix.llvm == '23' && steps.llvmcache.outputs.cache-hit != 'true'
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $name = 'clang+llvm-23.1.7-x86_64-pc-windows-msvc'
+          $url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/$name.tar.zst"
+          $sha = '525654af41500b4ead89a02f1657d23fc1351ffb3950a936155fd19bf77c5322'
+          $tmp = Join-Path $env:RUNNER_TEMP "$name.tar.zst"
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+          Write-Host ("TIMING download: {0:n1} s, {1:n0} MB" -f $sw.Elapsed.TotalSeconds, ((Get-Item $tmp).Length/1MB))
+          $sw.Restart()
+          if ((Get-FileHash -Algorithm SHA256 $tmp).Hash -ine $sha) { throw 'SHA-256 mismatch' }
+          Write-Host ("TIMING sha256: {0:n1} s" -f $sw.Elapsed.TotalSeconds)
+          Write-Host "tar on PATH: $((Get-Command tar).Source) / $(tar --version | Select-Object -First 1)"
+          Write-Host "zstd on PATH: $((Get-Command zstd -ErrorAction SilentlyContinue).Source)"
+          $full = Join-Path $env:RUNNER_TEMP 'llvm-full'
+          New-Item -ItemType Directory -Force $full | Out-Null
+          $sw.Restart()
+          & "$env:SystemRoot\System32\tar.exe" -xf $tmp -C $full
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning::System32 tar could not read zst (exit $LASTEXITCODE); trying zstd | tar"
+            Remove-Item -Recurse -Force $full; New-Item -ItemType Directory -Force $full | Out-Null
+            $sw.Restart()
+            cmd /c "zstd -d -c `"$tmp`" | `"%SystemRoot%\System32\tar.exe`" -xf - -C `"$full`""
+            if ($LASTEXITCODE -ne 0) { throw "zstd | tar failed: $LASTEXITCODE" }
+          }
+          Write-Host ("TIMING full extract: {0:n1} s" -f $sw.Elapsed.TotalSeconds)
+          $root = Join-Path $full $name
+          $fullBytes = (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host ("SIZE full tree: {0:n0} MB" -f ($fullBytes/1MB))
+          Get-ChildItem (Join-Path $root 'bin') -File | Sort-Object Length -Descending | ForEach-Object { Write-Host ("  bin/{0} {1:n1} MB" -f $_.Name, ($_.Length/1MB)) }
+          $resDir = Get-ChildItem (Join-Path $root 'lib\clang') -Directory | Select-Object -First 1
+          Get-ChildItem (Join-Path $resDir.FullName 'lib') -Recurse -File | ForEach-Object { Write-Host ("  rt/{0} {1:n1} MB" -f $_.Name, ($_.Length/1MB)) }
+          # Subset: the driver, linker, resource compiler, librarian, coverage tools, any DLLs,
+          # the resource-dir headers and the profile/builtins runtimes.
+          $dst = Join-Path $HOME 'llvm-23'
+          $sw.Restart()
+          New-Item -ItemType Directory -Force (Join-Path $dst 'bin') | Out-Null
+          $tools = 'clang-cl.exe','lld-link.exe','llvm-rc.exe','llvm-lib.exe','llvm-ar.exe','llvm-mt.exe','llvm-profdata.exe','llvm-cov.exe'
+          if (-not (Test-Path (Join-Path $root 'bin\clang-cl.exe'))) { Write-Host 'no clang-cl.exe: copying clang.exe'; Copy-Item (Join-Path $root 'bin\clang.exe') (Join-Path $dst 'bin\clang-cl.exe') }
+          if (-not (Test-Path (Join-Path $root 'bin\lld-link.exe'))) { Write-Host 'no lld-link.exe: copying lld.exe'; Copy-Item (Join-Path $root 'bin\lld.exe') (Join-Path $dst 'bin\lld-link.exe') }
+          foreach ($t in $tools) { $p = Join-Path $root "bin\$t"; if (Test-Path $p) { Copy-Item $p (Join-Path $dst 'bin') } else { Write-Host "  missing: $t" } }
+          Get-ChildItem (Join-Path $root 'bin') -Filter *.dll | Copy-Item -Destination (Join-Path $dst 'bin')
+          $resRel = "lib\clang\$($resDir.Name)"
+          New-Item -ItemType Directory -Force (Join-Path $dst "$resRel\lib\windows") | Out-Null
+          Copy-Item -Recurse (Join-Path $root "$resRel\include") (Join-Path $dst $resRel)
+          Get-ChildItem (Join-Path $root "$resRel\lib") -Recurse -File -Include 'clang_rt.profile*','clang_rt.builtins*' | Copy-Item -Destination (Join-Path $dst "$resRel\lib\windows")
+          $subBytes = (Get-ChildItem $dst -Recurse -File | Measure-Object Length -Sum).Sum
+          Write-Host ("TIMING subset copy: {0:n1} s; SIZE subset: {1:n0} MB" -f $sw.Elapsed.TotalSeconds, ($subBytes/1MB))
+          # The no-cache plan: extract only the subset members straight from the archive.
+          $members = @($tools | ForEach-Object { "$name/bin/$_" }) + @("$name/$($resRel -replace '\\','/')/include")
+          $sel = Join-Path $env:RUNNER_TEMP 'llvm-sel'
+          New-Item -ItemType Directory -Force $sel | Out-Null
+          $sw.Restart()
+          & "$env:SystemRoot\System32\tar.exe" -xf $tmp -C $sel @members
+          Write-Host ("TIMING selective extract (exit $LASTEXITCODE): {0:n1} s" -f $sw.Elapsed.TotalSeconds)
+
+      - name: Point at LLVM 23
+        if: matrix.llvm == '23'
+        run: |
+          $root = Join-Path $HOME 'llvm-23'
+          "STRAT_LLVM_ROOT=$root" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          & (Join-Path $root 'bin\clang-cl.exe') --version
+          Write-Host "Image standalone LLVM:"
+          Get-Command clang-cl -All -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Source)"; & $_.Source --version | Select-Object -First 1 }
+
       - name: Set up ccache
         id: ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-windows-clang-cl-${{ matrix.config == 'Release' && 'release' || 'debug' }}
+          key: ccache-windows-clang-cl-${{ matrix.llvm == '23' && 'llvm23-' || '' }}${{ matrix.config == 'Release' && 'release' || 'debug' }}
+
+      # THROWAWAY: the action hashed VS's clang-cl; the 23 leg must hash its own.
+      - name: ccache compiler_check for LLVM 23
+        if: matrix.llvm == '23' && steps.ccache.outputs.available == 'true'
+        run: |
+          $h = (Get-FileHash -Algorithm SHA256 (Join-Path $env:STRAT_LLVM_ROOT 'bin\clang-cl.exe')).Hash
+          "CCACHE_COMPILERCHECK=string:$h" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
       - name: Zero ccache stats
         if: steps.ccache.outputs.available == 'true'
@@ -486,7 +575,7 @@ jobs:
     # Same condition as every other build job, shared rather than narrowed: a
     # Build-tier change to CMakeLists.txt is exactly what breaks the compile
     # database this job depends on.
-    if: needs.classify.outputs.is_full == 'true'
+    if: false  # THROWAWAY #1143 slice D: Windows legs only
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     # Pinned major, called by its suffixed name from the image (no install step).

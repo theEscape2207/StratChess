@@ -489,7 +489,12 @@ function Import-VsDevEnvironment {
     # runner image has one with an older clang. Put VS's copy first, so CI, release
     # and local builds all use the compiler the VS install ships.
     $vsLlvmBin = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin'
+    # THROWAWAY #1143 slice D: STRAT_LLVM_ROOT replaces VS's LLVM.
+    if ($env:STRAT_LLVM_ROOT) { $vsLlvmBin = Join-Path $env:STRAT_LLVM_ROOT 'bin' }
     $env:PATH = "$vsLlvmBin;$env:PATH"
+    foreach ($probeTool in 'clang-cl', 'lld-link', 'llvm-rc', 'llvm-lib', 'llvm-ar') {
+        Write-Host "resolve $($probeTool): $((Get-Command $probeTool -ErrorAction SilentlyContinue).Source)"
+    }
 
     # Check the compiler here rather than letting CMake fail later: a missing
     # clang-cl otherwise surfaces as a configure error about a broken compiler,
