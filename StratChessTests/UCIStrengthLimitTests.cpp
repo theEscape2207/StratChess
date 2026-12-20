@@ -112,7 +112,7 @@ TEST_CASE("Strength options: advertised after MultiPV", "[uci][strength]")
 	UciHandlerTestFixture fix;
 	const std::string output = fix.capture([&] { fix.uci(); });
 	const size_t check = output.find("option name UCI_LimitStrength type check default false\n");
-	const size_t spin = output.find("option name UCI_Elo type spin default 907 min 907 max 2355\n");
+	const size_t spin = output.find("option name UCI_Elo type spin default 907 min 907 max 2380\n");
 	REQUIRE(check != std::string::npos);
 	REQUIRE(spin != std::string::npos);
 	CHECK(output.find("option name MultiPV ") < check);

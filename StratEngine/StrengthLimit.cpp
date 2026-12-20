@@ -16,7 +16,7 @@ namespace StrengthLimit {
 		// extrapolation. fit_uci_elo_calibration.py emits this initializer; it must stay strictly
 		// increasing in both columns.
 		constexpr std::array kAnchors{Anchor{kMinElo, 0.0},      Anchor{1103, 2.00390625}, Anchor{1315, 4.0078125},
-		                              Anchor{1535, 7.00625},     Anchor{1767, 10.0046875}, Anchor{2127, 14.0125},
+		                              Anchor{1535, 7.00625},     Anchor{1760, 10.0046875}, Anchor{2144, 14.00136719},
 		                              Anchor{kMaxElo, kMaxLevel}};
 
 		constexpr bool strictly_increasing()

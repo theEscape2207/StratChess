@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-20: UCI_Elo recalibrated for levels 10-19 (#1133)
+
+### Changed
+- `UCI_Elo` anchors for levels 10, 14 and 19 were re-measured against Stockfish 19 on current main
+  (ProbCut already off when limited). They moved to 1760, 2144 and 2380 (from 1767, 2127, 2355), each
+  inside its old interval. The `UCI_Elo` maximum rises to 2380. Levels 0-7 keep their anchors.
+- `fit_uci_elo_calibration.py --keep` adds earlier anchors below a partial re-run's fitted levels.
+
+### Results
+- 900 games at 60+0.6 (uci-elo-calibration, 2026-12-20).
+
 ## 2026-12-20: ProbCut off under UCI_LimitStrength (#1132)
 
 ### Changed

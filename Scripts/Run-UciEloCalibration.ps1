@@ -26,17 +26,18 @@
 
     A level L is reached with UciElo = ceil(inverse(L)) through -Table, so it plays inside the
     depth band 1 + int(L). -Table must be the candidate's StrengthLimit.cpp table; its default is
-    the shipped one, under which levels 0, 2, 4, 7, 10, 14, 19 are 907, 1103, 1315, 1535, 1767, 2126,
-    2355. The 2026-11-21 gauntlet ran under -Table 1320:0,2600:19 (1320, 1455, 1590, 1792, 1994,
+    the shipped one, under which levels 0, 2, 4, 7, 10, 14, 19 are 907, 1103, 1315, 1535, 1760, 2144,
+    2380. The 2026-11-21 gauntlet ran under -Table 1320:0,2600:19 (1320, 1455, 1590, 1792, 1994,
     2264, 2600).
 
 .HOW TO INVOKE (from bash, cmd, or PowerShell)
     Build the shipping exe first (.\build.ps1 main); this script does not build. Then:
     pwsh -ExecutionPolicy Bypass -File C:\...\Scripts\Run-UciEloCalibration.ps1 -Smoke
-    pwsh ... Run-UciEloCalibration.ps1 -Stage 1 -UciElo 907,1103,1315,1535,1767,2126,2355 `
-        -SfElo 1320,1320,1320,1535,1767,2126,2355 -Games 60 -OpeningStart 1
+    pwsh ... Run-UciEloCalibration.ps1 -Stage 1 -UciElo 907,1103,1315,1535,1760,2144,2380 `
+        -SfElo 1320,1320,1320,1535,1760,2144,2380 -Games 60 -OpeningStart 1
     pwsh ... Run-UciEloCalibration.ps1 -Stage 2 -UciElo <same> -SfElo <stage-1 report> -Games 240 -OpeningStart 31
     Then: python Scripts\fit_uci_elo_calibration.py <attempt dirs> [--table <same>] [--stage1-report | --smoke-check]
+    A partial re-run of the upper levels adds --levels <those levels> --keep <the lower anchors, elo:level,...>.
 
 .NOTES
     Must be invoked with -File, not dot-sourced.
@@ -67,7 +68,7 @@ param(
     [string]$CandidateExe = '',
     # elo:level anchors the candidate's UCI_Elo runs through (StrengthLimit.cpp's kAnchors); labels
     # each attempt's level and prices it. Default: the shipped table.
-    [string]$Table = '907:0,1103:2.00390625,1315:4.0078125,1535:7.00625,1767:10.0046875,2127:14.0125,2355:19',
+    [string]$Table = '907:0,1103:2.00390625,1315:4.0078125,1535:7.00625,1760:10.0046875,2144:14.00136719,2380:19',
     # Runs the ceil(inverse) arithmetic and attempt-dir cases and exits. Pure.
     [switch]$SelfTest
 )
@@ -155,7 +156,7 @@ if ($SelfTest) {
         @{ Name = 'falsification: [int] of the inverse at level 4 is NOT the answer'; Got = { [int](1320 + 4 * 1280 / 19.0) -ne 1590 }; Expect = $true }
         @{ Name = '1455 plays level 2.0039'; Got = { [math]::Round((Get-LevelForElo -Elo 1455 -Anchors $old), 4) }; Expect = 2.0039 }
         @{ Name = '2264 plays level 14.0125, depth band 15'; Got = { 1 + [math]::Truncate((Get-LevelForElo -Elo 2264 -Anchors $old)) }; Expect = 15 }
-        @{ Name = 'default table levels -> 907..2355'; Got = { ($sampled | ForEach-Object { Get-UciEloForLevel -Level $_ -Anchors $shipped }) -join '/' }; Expect = '907/1103/1315/1535/1767/2126/2355' }
+        @{ Name = 'default table levels -> 907..2380'; Got = { ($sampled | ForEach-Object { Get-UciEloForLevel -Level $_ -Anchors $shipped }) -join '/' }; Expect = '907/1103/1315/1535/1760/2144/2380' }
         @{ Name = 'every sampled level stays in its band, both tables'; Got = { @(foreach ($t in @(, $old) + @(, $shipped)) { $sampled | Where-Object { [math]::Truncate((Get-LevelForElo -Elo (Get-UciEloForLevel -Level $_ -Anchors $t) -Anchors $t)) -ne $_ } }).Count }; Expect = 0 }
         @{ Name = 'a decreasing table is refused'; Got = { try { ConvertTo-Anchors -Text '1500:0,1400:19' | Out-Null; 'accepted' } catch { 'refused' } }; Expect = 'refused' }
         @{ Name = 'attempt dir';       Got = { Get-AttemptDirName -Stamp '20261121-130000' -StageNumber 1 -Candidate 1455 -Opponent 1455 }; Expect = '20261121-130000-s1-elo1455-sf1455' }

@@ -11,6 +11,40 @@ machine": parity with weakened SF19, not a CCRL rating. SF19's `UCI_Elo` was fit
 120+1 and is not refitted per release; at a shorter TC it likely plays below its label. Intervals
 are match sampling only and do not cover that drift.
 
+## 2026-12-20 -- candidate caf3ceed (#1133) (900 games, levels 10-19 only)
+
+| Level | `UCI_Elo` set | Played | Pick depth | SF `UCI_Elo` (stage 1/2) | W-D-L | Score | **Elo** | 95% CI | Next - this, 95% CI | Depth median (p10-p90) | Reached pick depth | Mate-scored moves | Missing comments |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 1767 | 10.0047 | 11 | 1767/1720 | 154-18-128 | 54.3% | **1760** | [1724, 1798] | [+333, +437] | 11 (11-11) | 100% | 207 | 0 |
+| 14 | 2126 | 14.0014 | 15 | 2126/2160 | 132-28-140 | 48.7% | **2144** | [2105, 2183] | [+185, +286] | 13 (12-15) | 16%, clock-bound | 240 | 0 |
+| 19 | 2355 | 19.0000 | 20 | 2355/2360 | 142-34-124 | 53.0% | **2380** | [2343, 2415] | - | 13 (12-15) | 2%, clock-bound | 223 | 0 |
+
+### Row detail
+
+Why: main gained a lot of search since 3af9bbe2 (#1018's checkpoint, +185 in self-play at 10+0.1),
+and #1132 turned ProbCut off under `UCI_LimitStrength`. The clock-bound levels were expected to sit
+well above their labels. They don't: all three estimates fall inside the 2026-11-22 intervals
+(-7, +17, +25). That means no detectable shift, not no shift: the 95% interval on each shift is
+about ±55, so a rise of around +50 at level 19 is not ruled out. Level 14's median depth rose from 12 to 13, and level 19's stayed at 13.
+
+Conditions as on 2026-11-22: 60+0.6, `Threads=1`, `Hash=64`, default `MultiPV`, concurrency 8 on
+POMELO24, `openings-large.pgn`, Stockfish `sf_19`. Candidate
+`build/windows-clang-cl/StratChessEvolved.exe` at caf3ceed (sha256 03cbd9f01296…). Its engine
+source is main at 541476c1, with #1132 included; caf3ceed only adds the fit's `--keep`. Levels were
+reached through the shipped table (`UCI_Elo` 1767/2126/2355). Stage 1: 60 games a level at the
+level's own label (openings 1-30, 61 min). Stage 2: 240 games at the stage-1 estimate rounded to 10
+(openings 31-150, 219 min). One stage-2 attempt (level 14) was killed partway through by the
+driving session's own shell timeout: no engine fault, no `run.json`, set aside, and the pair rerun
+clean. No attempt had a time loss, illegal move, disconnect or stall.
+
+Splice: levels 0, 2, 4 and 7 keep their 2026-11-22 anchors. They play to a fixed depth, so the clock
+can't move them, eval is unchanged since 3af9bbe2, and #1132's fixed-depth screen found today's
+limited search within noise of the calibration-time one. The direct check is level 10 in this run:
+it also plays to a fixed depth (100% of moves reached pick depth 11), and it moved -7, inside its
+old interval. The fit gates (G1-G4) pass on the spliced
+table. Reproduce with `fit_uci_elo_calibration.py <the 6 attempt dirs> --levels 10,14,19 --keep
+907:0,1103:2.00390625,1315:4.0078125,1535:7.00625 --table 907:0,1103:2.00390625,1315:4.0078125,1535:7.00625,1767:10.0046875,2127:14.0125,2355:19`.
+
 ## 2026-11-22 -- candidate 3af9bbe2 (#985) (2100 games)
 
 | Level | `UCI_Elo` set | Played | Pick depth | SF `UCI_Elo` (stage 1/2) | W-D-L | Score | **Elo** | 95% CI | Next - this, 95% CI | Depth median (p10-p90) | Reached pick depth | Mate-scored moves | Missing comments |
