@@ -152,10 +152,10 @@ Launching the run is the owner's call.
   candidacy. The TT policy stays as it is. Razoring (fail-hard), the ProbCut pre-check (its
   own window) and aspiration (re-centred) do not change. qsearch fails hard on a high, so D2 never
   reaches a parent qsearch. The search-reviewer's prior is direction uncertain, |Δ| < 3. Settled by the
-  D5 Full run, not done.
+  D5 Full run, not done (owner's call). Compare-WallClock read summed nodes −1.9%, not the expected rise.
 - **The GCC 4-thread flips at depth 5 are this mechanism.** The spike ran on Windows clang-cl only.
-  Settled by the WSL GCC before/after runs in Validation, not done. Depth 6 is not checked, and no
-  claim is made for it.
+  Settled 2026-12-20: at depth 5 with 4 threads the GCC merge base missed 86/100 and the change 0/100.
+  Depth 6 is not checked, and no claim is made for it.
 - **`UCI_LimitStrength` levels need no recalibration.** Levels have a target depth, and their trees change
   too. #1133 remeasured levels 10, 14 and 19, and the upper two reached their target depth on only 16%
   and 2% of moves. Limited play also disables razoring and ProbCut. The prior is a small ladder effect
