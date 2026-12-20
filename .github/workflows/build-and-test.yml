@@ -409,7 +409,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/llvm-23
-          key: llvm-23.1.7-win64-subset-v1
+          key: llvm-23.1.7-win64-subset-v2
 
       - name: Install LLVM 23 (download, verify, extract)
         if: matrix.llvm == '23' && steps.llvmcache.outputs.cache-hit != 'true'
@@ -445,11 +445,10 @@ jobs:
           $dst = Join-Path $HOME 'llvm-23'
           $sw.Restart()
           New-Item -ItemType Directory -Force (Join-Path $dst 'bin') | Out-Null
-          $tools = 'clang-cl.exe','lld-link.exe','llvm-rc.exe','llvm-lib.exe','llvm-ar.exe','llvm-mt.exe','llvm-profdata.exe','llvm-cov.exe'
+          $tools = 'clang-cl.exe','lld-link.exe','llvm-rc.exe','llvm-lib.exe','llvm-mt.exe','llvm-profdata.exe','llvm-cov.exe'
           if (-not (Test-Path (Join-Path $root 'bin\clang-cl.exe'))) { Write-Host 'no clang-cl.exe: copying clang.exe'; Copy-Item (Join-Path $root 'bin\clang.exe') (Join-Path $dst 'bin\clang-cl.exe') }
           if (-not (Test-Path (Join-Path $root 'bin\lld-link.exe'))) { Write-Host 'no lld-link.exe: copying lld.exe'; Copy-Item (Join-Path $root 'bin\lld.exe') (Join-Path $dst 'bin\lld-link.exe') }
           foreach ($t in $tools) { $p = Join-Path $root "bin\$t"; if (Test-Path $p) { Copy-Item $p (Join-Path $dst 'bin') } else { Write-Host "  missing: $t" } }
-          Get-ChildItem (Join-Path $root 'bin') -Filter *.dll | Copy-Item -Destination (Join-Path $dst 'bin')
           $resRel = "lib\clang\$($resDir.Name)"
           New-Item -ItemType Directory -Force (Join-Path $dst "$resRel\lib\windows") | Out-Null
           Copy-Item -Recurse (Join-Path $root "$resRel\include") (Join-Path $dst $resRel)
