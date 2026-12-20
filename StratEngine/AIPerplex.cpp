@@ -1637,21 +1637,21 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	for (const auto& move : move_list) {
 		// Promotions stay: their tactical value is not bounded by immediate material gain.
 		if (material_bounds_hold && !MoveHelper::IsPromote(move)) {
-			const int futility =
+			const int delta_bound =
 			    stand_pat +
 			    MoveHelper::DeltaGain(move, td.board.GetEffectiveMovPiece(move), td.board.GetCapturedPiece(move)) +
 			    tuning_.delta_pruning_margin;
-			if (futility < alpha) {
+			if (delta_bound < alpha) {
 				// A pruned move is known only to stay below the alpha it was pruned under, so a
-				// fail-low may claim no less than futility + 1. The + 1 makes a later UPPER cutoff
+				// fail-low may claim no less than delta_bound + 1. The + 1 makes a later UPPER cutoff
 				// on this node fire exactly when that visit would prune the move itself: a floor at
-				// futility would also cut a visit at alpha == futility, which searches the move, and
-				// a checking capture's child cannot stand pat (#1138, WAC-004's hxg6#). The return
-				// carries the floor as well as the store, because the parent negates it into a
-				// bound on its own move. futility + 1 <= alpha, so the node still fails low.
-				// SEE-pruned moves need no floor: see_ge() is a function of the position alone, so
-				// every quiescence visit to this key prunes the same ones, whatever its window.
-				best_value = std::max(best_value, futility + 1);
+				// delta_bound would also cut a visit at alpha == delta_bound, which searches the move,
+				// and a checking capture's child cannot stand pat. The return carries the floor as well
+				// as the store, because the parent negates it into a bound on its own move.
+				// delta_bound + 1 <= alpha, so the node still fails low. SEE-pruned moves need no
+				// floor: see_ge() is a function of the position alone, so every quiescence visit to
+				// this key prunes the same ones, whatever its window.
+				best_value = std::max(best_value, delta_bound + 1);
 				if constexpr (kSearchProfileCompiled)
 					td.telemetry.qsearch.delta++;
 				continue;
@@ -1738,9 +1738,8 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	// stalemate this node can prove was settled by the bare-king probe above; beyond that gate the
 	// node keeps its stand-pat evaluation rather than claiming a draw it cannot demonstrate.
 
-	// Classify node type correctly. A fail-low that delta-pruned a move carries that move's
-	// futility + 1 at least (see the delta-prune branch), so a revisit cuts on this UPPER only
-	// where it would prune the move itself, at the same stand-pat.
+	// A delta-pruned fail-low carries its floor from the move loop, which is what makes the UPPER
+	// below safe to reuse.
 	NodeType node_type;
 	BoundType bound;
 

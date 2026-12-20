@@ -297,7 +297,7 @@ TEST_CASE("MoveHelper - DeltaGain bounds the material a move can win", "[search]
 // A delta-pruned move is known only to stay below the alpha it was pruned under, so a node that
 // pruned one and failed low may claim no less than that move's optimistic bound plus one. A claim
 // down at the stand-pat is taken as a cutoff by a later visit at a lower alpha, one that would
-// search the move: #1138, where it hid WAC-004's hxg6#.
+// search the move: here, the mate hxg6#.
 
 namespace {
 	// WAC-004 after Qxh7+ Kxh7. White's only captures are hxg6# and Bxg6+, both taking a pawn, so
@@ -339,7 +339,7 @@ TEST_CASE("Qsearch - a delta-pruned fail-low claims one above the pruned move's 
 
 TEST_CASE("Qsearch - a lower-alpha revisit searches a move the first visit delta-pruned", "[search][qsearch][tt]")
 {
-	// The cross-window reuse #1138 hit, in one thread. At alpha == bound the delta test no longer
+	// Cross-window reuse, in one thread. At alpha == bound the delta test no longer
 	// prunes hxg6#, so the revisit must search it rather than cut on the first visit's UPPER. A
 	// floor at the bound itself, without the + 1, would still cut here.
 	AIPerlexTestFixture fix(kWac004AfterKxh7);
