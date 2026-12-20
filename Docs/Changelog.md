@@ -24,6 +24,16 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Installer for the pinned LLVM toolchain (#1143, slice 2)
+
+### Added
+- `Scripts/LlvmToolchain.psd1` pins LLVM 23.1.7 (archive digest, zstd window, member subset)
+  and the `zstd.exe` 1.6.0 that decodes it. `Install-LlvmToolchain.ps1` and its library install
+  that subset (~271 MB) into `StratChessSupport\Toolchains\llvm-23.1.7`, shared by every worktree.
+  The install is digest-checked, stamped, renamed into place and safe against a concurrent install,
+  and it fails hard at any step. Nothing calls it yet. Slice 3 switches `build.ps1` and CI to it.
+  The first install took 26 s; a valid one is reused in under 1 s.
+
 ## 2026-12-20: Alignment check also fails on out-of-line STL atomics (#1143, slice 1)
 
 ### Added

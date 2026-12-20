@@ -119,6 +119,13 @@ function Get-TierForPath {
     # binary while reporting success.
     if ($p -like '*Scripts/BuildFreshness.ps1')             { return 'Build' }
     if ($p -like '*Scripts/Get-BuildArtifact.ps1')          { return 'Build' }
+    # The pinned LLVM toolchain: the manifest names the compiler every Windows build uses,
+    # and the library decides whether an install counts as valid. A bug in either builds
+    # with the wrong compiler while reporting success. The manifest is named because a
+    # .psd1 would otherwise fall to the fail-closed default.
+    if ($p -like '*Scripts/LlvmToolchain.psd1')             { return 'Build' }
+    if ($p -like '*Scripts/LlvmToolchain.ps1')              { return 'Build' }
+    if ($p -like '*Scripts/Install-LlvmToolchain.ps1')      { return 'Build' }
     # Lint configuration decides what CI enforces about every source file. Named rather
     # than left to the fail-closed default, which would call it Engine; naming it also
     # lets the self-test assert it.
@@ -224,6 +231,9 @@ if ($SelfTest) {
         @{ Name = 'reproducibility check -> Build'; Files = @('Scripts/Test-ReleaseReproducibility.ps1'); Expect = 'Build' }
         @{ Name = 'standalone-exe check -> Build'; Files = @('Scripts/Test-StandaloneExe.ps1'); Expect = 'Build' }
         @{ Name = 'sharded test runner -> Build'; Files = @('Scripts/Invoke-ShardedTests.ps1'); Expect = 'Build' }
+        @{ Name = 'LLVM manifest -> Build NOT Engine'; Files = @('Scripts/LlvmToolchain.psd1'); Expect = 'Build' }
+        @{ Name = 'LLVM library -> Build';      Files = @('Scripts/LlvmToolchain.ps1');        Expect = 'Build' }
+        @{ Name = 'LLVM installer -> Build';    Files = @('Scripts/Install-LlvmToolchain.ps1'); Expect = 'Build' }
     # The PR driver gates validation, so it must never take the Tooling shortcut.
     @{ Name = 'New-PullRequest -> Build NOT Tooling'; Files = @('Scripts/New-PullRequest.ps1'); Expect = 'Build' }
         @{ Name = 'classifier -> Build';        Files = @('Scripts/Get-ChangeTier.ps1');       Expect = 'Build' }

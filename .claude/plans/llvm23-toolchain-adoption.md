@@ -185,7 +185,9 @@ the threat model, and the stamp and version check catch a half-finished or swapp
 - `Scripts/Install-LlvmToolchain.ps1 [-GitHubOutput] [-SelfTest]` is the CI entry point. It writes
   `clang-cl=<path>` to `$GITHUB_OUTPUT`. **Self-test**, all offline in a temp directory:
   - **FALSIFY:** a digest mismatch throws and leaves neither a target nor a staging directory.
-  - **FALSIFY:** an extraction missing one member throws with no stamp written.
+  - **FALSIFY:** an extraction missing one member throws and leaves no install (no target, no
+    staging). `Test-LlvmToolchain` also requires every member, so no stamp order can validate a
+    partial tree.
   - A stamp for another digest reinstalls.
   - A valid target appearing before the rename is adopted, and staging is removed.
   - A malformed manifest (digest not 64 hex characters) throws.
