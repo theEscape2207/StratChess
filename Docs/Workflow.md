@@ -21,6 +21,7 @@ what you do; this file holds the background you consult when something is unexpe
 | create, triage or close a GitHub issue | [`agents/issue-tracker.md`](agents/issue-tracker.md), [`agents/triage-labels.md`](agents/triage-labels.md) |
 | know what CI runs, and when | [`CI.md`](CI.md) |
 | set up Visual Studio | [Working in Visual Studio](#working-in-visual-studio) |
+| know which compiler builds, or bump it | [Pinned LLVM toolchain](#pinned-llvm-toolchain) |
 | find a local cache or test asset, or move one | [Support folders](#support-folders) |
 | understand a first-build or network failure | [Dependency cache](#dependency-cache) |
 | bump spdlog, nlohmann/json or Catch2 | [`Dependencies.md`](Dependencies.md) |
@@ -570,7 +571,10 @@ Consequences, so this is not re-litigated each time:
 ## Working in Visual Studio
 
 Open the repo as a **folder**, not a solution — VS reads `CMakePresets.json` and offers the presets
-in its configuration dropdown.
+in its configuration dropdown. **Run `build.ps1` once for a preset before configuring it in VS.** The
+presets name no compiler ([Pinned LLVM toolchain](#pinned-llvm-toolchain)): on a tree `build.ps1`
+configured, VS keeps the pinned clang-cl the cache records, and on a fresh one CMake picks `cl.exe`,
+which `CMakeLists.txt` refuses.
 
 Debugger arguments and working directory live in `.vs/launch.vs.json` (gitignored). Set
 `"args": ["game"]` for game mode, and **`"currentDir": "${workspaceRoot}\\StratChessEvolved"`** —
@@ -591,6 +595,7 @@ is backed up.
 | `DepSources\` | Shared checkouts of spdlog, nlohmann/json and Catch2, one per tag: [Dependency cache](#dependency-cache) | `build.ps1`, `Measure-CpuProfile.ps1` |
 | `Deps\` | The pre-#860 FetchContent cache, sources plus build trees | builds of commits older than #860 (`-BaselineRef`, `-Before`) |
 | `Ccache\` | Compiler cache for clang-cl builds | `build.ps1` |
+| `Toolchains\` | The pinned LLVM, one `llvm-<Version>\` per pin, and the `zstd-<Version>\` that unpacks it: [Pinned LLVM toolchain](#pinned-llvm-toolchain) | `build.ps1`, `Measure-CpuProfile.ps1` |
 | `Equivalence\` | Cached baseline builds | `Compare-SearchEquivalence.ps1 -BaselineRef` |
 | `EngineTesting\` | fastchess, Stockfish, perftcheck, opening books, cached reference builds | `Run-EloMatch.ps1`, `Run-PerftCheck.ps1`, `analyze_external_quality.py` |
 | `DesignRecords\` | Design docs, their cross-agent reviews and `.progress.md` ledgers, kept after the plan is deleted | Design records, below |
@@ -732,10 +737,43 @@ The rest of it is non-obvious in these ways:
 
 ---
 
+## Pinned LLVM toolchain
+
+Every Windows build compiles, links and resource-compiles with one LLVM release, pinned in
+`Scripts/LlvmToolchain.psd1` with its archive digest and the member subset it extracts, each member
+with its reason. Visual Studio still supplies vcvars, the Windows SDK, the MSVC STL, CMake, Ninja and
+the major-22 lint tools; it no longer supplies the compiler (#1143).
+
+- **Installed on first use, shared.** When `Toolchains\llvm-<Version>\` is missing or its stamp does
+  not match the manifest, `build.ps1` installs it: download, digest check, selective extraction
+  (`zstd` into Windows `tar.exe`), stamp, rename into place. ~270 MB and ~25 s, once per pin per
+  machine; a concurrent install from another worktree is adopted. Old pins stay for builds of the
+  commits that name them, and deleting one is always safe: it is reinstalled on demand.
+- **No fallback.** A failed download, digest, extraction or `clang-cl --version` check fails the build
+  and names the step. Two compilers that can each produce the shipping exe, with nothing saying which,
+  is the failure the pin exists to prevent. Trying another version means editing the manifest on a
+  branch ([`Dependencies.md` → The Windows toolchain](Dependencies.md#the-windows-toolchain)).
+- **The compiler is named at configure, not found on PATH.** `build.ps1` passes `CMAKE_CXX_COMPILER`
+  and `CMAKE_RC_COMPILER` from the pin, and `CMakePresets.json` names neither. It also drops every
+  other LLVM directory from its own PATH (VS's, which vcvars appends, or a standalone install), so the
+  optional tools CMake looks up (`clang-scan-deps`, `llvm-ranlib`) stay NOTFOUND instead of coming
+  from another LLVM.
+- **An existing tree reconciles itself.** A tree whose cached compiler is not the pinned `clang-cl` (an
+  older pin, VS's, the bare `clang-cl` the presets once named) loses `CMakeCache.txt` and
+  `CMakeFiles\` and configures afresh, saying so: CMake cannot switch compilers in place, so Ninja
+  rebuilds that tree once.
+- **A guard runs on every build.** A cache entry naming a `clang*`, `lld*` or `llvm-*` executable
+  outside the pinned `bin` fails the build and names the entry; deleting the tree clears it.
+
+`Scripts/LlvmToolchain.ps1` holds all of it, shared by `build.ps1`, `Measure-CpuProfile.ps1` and
+`Install-LlvmToolchain.ps1`, the CI entry point.
+
+---
+
 ## Two CMake settings that are load-bearing
 
-- **`CMAKE_RC_COMPILER=llvm-rc`** — the Windows SDK `rc.exe` is the only tool in this chain that is
-  not long-path aware, and fails with `RC1109` under a deep build path.
+- **`CMAKE_RC_COMPILER` is the pin's `llvm-rc`** — the Windows SDK `rc.exe` is the only tool in this
+  chain that is not long-path aware, and fails with `RC1109` under a deep build path.
 - **`/clang:` prefixes** on the warning and constexpr flags. clang-cl silently mistranslates the
   plain GNU spellings (`-Wall` is read as `/Wall` → `-Weverything`; `-fconstexpr-steps=` is dropped
   before reaching the frontend). A clean compile does not prove a flag arrived — check
@@ -745,21 +783,22 @@ The rest of it is non-obvious in these ways:
 
 ## Raw CMake invocation (fallback)
 
-`build.ps1` is the documented path: it imports the VS developer environment via `vswhere` and then
-drives the presets. Use these only when driving CMake directly, from a **VS Developer PowerShell**
-so the compiler, `ninja` and `cmake` are on `PATH`. The Developer PowerShell appends VS's
-`VC\Tools\Llvm\x64\bin` after the machine `PATH`, so a standalone LLVM install shadows its
-`clang-cl`: put that directory first, as `build.ps1` does.
+`build.ps1` is the documented path: it imports the VS developer environment via `vswhere`, installs
+the pin and then drives the presets. Use these only when driving CMake directly, from a **VS
+Developer PowerShell** so `ninja` and `cmake` are on `PATH`, after one `build.ps1` run has installed
+the pin. The configure names the compiler, since the presets do not:
 
 ```
-cmake --preset windows-clang-cl            # configure (once per build tree)
+$llvm = '<repos>/StratChessSupport/Toolchains/llvm-<Version>/bin'
+cmake --preset windows-clang-cl -D CMAKE_CXX_COMPILER=$llvm/clang-cl.exe -D CMAKE_RC_COMPILER=$llvm/llvm-rc.exe
 cmake --build --preset windows-clang-cl    # build every target
 cmake --build --preset windows-clang-cl --target StratChessTests
 ```
 
 Presets: `windows-clang-cl`, `windows-clang-cl-debug`, `windows-clang-cl-coverage` and
-`windows-clang-cl-publish` (Release with `STRAT_RELEASE=ON`, for `release.yml`). clang-cl is the
-only Windows toolchain; `CMakeLists.txt` refuses `cl.exe`. Every Windows configuration links the C++
+`windows-clang-cl-publish` (Release with `STRAT_RELEASE=ON`, for `release.yml`). clang-cl from the
+pin is the only Windows toolchain; `CMakeLists.txt` refuses `cl.exe`, and `build.ps1`'s guard refuses
+any other LLVM in a tree it builds. Every Windows configuration links the C++
 runtime statically (`/MT`, `/MTd`), set in `CMakeLists.txt` rather than a preset (#924). Release
 takes the UCRT from Windows (`ucrt.lib`): the static UCRT cost nps, and Debug keeps it.
 

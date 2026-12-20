@@ -1,8 +1,9 @@
 # Dependency Handling
 
 The engine has three external dependencies: spdlog, nlohmann/json and Catch2. **Adding a fourth needs
-the project owner's approval** (`CLAUDE.md`). This file covers keeping the three current, and the
-[Python packages](#python-packages) the scripts use.
+the project owner's approval** (`CLAUDE.md`). This file covers keeping the three current, the
+[Windows toolchain](#the-windows-toolchain) pin, and the [Python packages](#python-packages) the
+scripts use.
 
 ## Where they are pinned
 
@@ -146,6 +147,31 @@ and warning handling; CI's Linux Debug and Windows Release and Debug builds cove
 compatibility settings on the pull request. The ASan/UBSan and libstdc++ debug-mode build runs only in
 Nightly's `sanitize-extended`, after merge — for a Catch2 bump, run it locally first
 ([`Workflow.md` → Reproducing a sanitizer finding](Workflow.md#reproducing-a-sanitizer-finding)).
+
+## The Windows toolchain
+
+`Scripts/LlvmToolchain.psd1` pins the LLVM release every Windows build compiles with, and the
+`zstd.exe` that unpacks it; both were approved by the owner on 2026-12-20 (#1143). How the pin is
+installed and enforced: [`Workflow.md` → Pinned LLVM toolchain](Workflow.md#pinned-llvm-toolchain).
+The Dependency releases workflow does not check it: **bumps are deliberate**, made for a fix or a
+feature the build needs, never to stay current.
+
+A bump is one Build-tier PR that edits the manifest: `Version`, `Archive`, `Url`, `Sha256`, the
+`ZstdWindowLog` read from the new archive's first frame header, and the `lib/clang/<major>` members.
+The installer puts the new version beside the old one. It must prove:
+
+1. Release and Debug pass the full suite, `[slow]` included (`build.ps1 extended-tests`, both
+   configurations).
+2. `Compare-SearchEquivalence.ps1 -BaselineRef origin/main` is IDENTICAL on the built-in set at depth
+   12 and on `Tests/profile-screen.fen` at depth 13. The baseline builds with its own manifest, so this
+   compares the old pin with the new one.
+3. `Compare-Bench.ps1` shows no slowdown, in a quiet window (skill `measure-strength`).
+4. `Test-ReleaseReproducibility.ps1` passes in both modes.
+5. CI is green, which includes the alignment and inlined-atomics checks.
+
+A search-identical bump keeps `elo-reference-v2` as the reference; one that is not reopens that
+question (`Measurements/README.md` → The two anchors). Add a Changelog entry naming the versions and
+the evidence.
 
 ## Python packages
 

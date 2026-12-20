@@ -52,7 +52,9 @@ Live backlog is GitHub Issues (`theEscape2207/StratChess`) via `gh`, bodies alwa
 From an agent shell: `pwsh -ExecutionPolicy Bypass -File <abs>\build.ps1 <target>`. It imports the
 VS environment via `vswhere` itself — never hard-code a VS path.
 
-**clang-cl is the only Windows toolchain** and what ships.
+**clang-cl from the pinned LLVM is the only Windows toolchain** and what ships:
+`Scripts/LlvmToolchain.psd1` names it, and `build.ps1` installs it on first use with no fallback to
+VS's. Visual Studio supplies the SDK, STL, CMake, Ninja and the major-22 lint tools.
 
 Visual Studio setup, `/clang:` flag traps, dependencies, the compiler cache and raw CMake:
 `Docs/Workflow.md` → Part 3.

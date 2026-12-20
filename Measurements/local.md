@@ -54,6 +54,8 @@ comparable with a Linux CI row**: different compiler, different machine, differe
 | 2026-10-21 | f7fde424 GCC/WSL, `kernelCommandLine=quiet loglevel=0 audit=0 mitigations=off vsyscall=none` (nps, #773) | same binary, default WSL kernel command line | n/a (bench) | depth 13 | n/a (ON vs OFF -0.15% / +0.05% on the clean runs) | calibration |
 | 2026-10-27 | f6df18e static CRT, `/MT` (nps, #924) | **merge-base `main` @ 98460b79** (`/MD`) | n/a (bench) | depth 13 | n/a (-1.55% [-1.73, -1.37] vs baseline arm) | regression |
 | 2026-10-27 | 0466b7f7 hybrid CRT, `/MT` + Windows UCRT (nps, #924) | **merge-base `main` @ 98460b79** (`/MD`) | n/a (bench) | depth 13 | n/a (+0.13% [-0.04, +0.31] vs baseline arm) | non-regression |
+| 2026-12-20 | spike branch, pinned LLVM 23.1.7 + `-mcx16` (nps, #1143 slice B) | VS clang 22.1.3, same tree | n/a (bench) | depth 14 | n/a (+1.14% [+0.72, +1.56] vs geomean, ordered pair; A/A offset +1.50%) | non-regression |
+| 2026-12-21 | 40e7fb8 pinned LLVM 23.1.7 adopted (nps, #1143 slice 3) | **merge-base `main` @ b94e658b** (VS clang 22.1.3) | n/a (bench) | depth 14 | n/a (+0.68% [+0.42, +0.95] vs geomean, as built) | non-regression |
 
 ## Row detail
 
@@ -292,3 +294,24 @@ explains part of its loss but not all of it. A CPU profile found no CRT hot spot
 geomean figure is not a speedup; read it against the baseline arm. Reference binaries built
 before this change (`elo-reference-v2`, earlier merge bases) are `/MD`, so a local Elo row against
 them also crosses the CRT boundary.
+
+### 2026-12-20 / 2026-12-21 -- pinned LLVM 23.1.7 vs VS clang 22.1.3 (#1143 slices B and 3)
+
+Both rows are `Compare-Bench.ps1 -Control -Rounds 60 -Affinity 4`, depth 14, built-in 8 positions, on
+a quiet machine. Both candidates search the identical tree (`Compare-SearchEquivalence.ps1`:
+135/135 lines at depth 12, and 4770/4770 resp. 4768/4768 on `Tests/profile-screen.fen` at depth 13),
+so these measure the compiler alone.
+
+| Row | Pair | vs geomean(baseline, control) | A/A |
+|---|---|---|---|
+| Slice B, spike branch, 16:30-16:54 | `New-OrderedBuildPair`, 1232/1232 pinned | +1.14% [+0.72, +1.56] | +1.50% [+0.92, +2.08] |
+| Slice 3, 40e7fb8 vs b94e658b, 00:29-00:46 | as built | +0.68% [+0.42, +0.95] | +0.22% [-0.23, +0.67] |
+
+**Parity, not a speedup.** Slice B's offset is larger than its gain, and slice 3's pair could not
+be placement-equalised: `pvs` differs in size between the compilers, so `quiescence` landed 0xC0
+apart and no cold spacer matched. Slice 3's median aggregate nps: baseline 3,051,062, candidate
+3,062,911, control 3,052,834; every position reads between +0.35% and +1.69%. Without `-mcx16` the
+same 23.1.7 ran **-2.71%** [-3.05, -2.36] on an ordered pair: the MSVC STL atomics and
+`TT::probe` stopped inlining. The INLINING list against 22 is 12 entries, mostly anonymous-namespace
+renames plus `Board::InCheck` (one call from `pvs`). Slice 3 output dir:
+`%TEMP%\compare-bench-20261221-002938`.

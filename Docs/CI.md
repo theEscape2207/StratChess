@@ -94,10 +94,13 @@ sanitizer key is Nightly's alone; the five PR keys total 3.0 GB per run.
 the dependency-source cache. That sharing is the risk the caps are sized against: churn evicting a
 deps entry costs a fresh clone, turning ccache net negative while every job still reports green.
 
-**On Windows, `compiler_check` is clang-cl's SHA-256, not ccache's default mtime** (#1043). Runner
-images reinstall VS, so an unchanged clang-cl gets a new mtime per image, and a leg landing on another
-image than the cache's saver missed every object while staying green. The action hashes the
-`vswhere -latest` clang-cl once per job; if that fails it warns and leaves mtime in place.
+**On Windows, `compiler_check` is the pinned clang-cl's SHA-256, not ccache's default mtime** (#1043).
+The pin is downloaded afresh by every job, so its mtime is always new, and mtime would miss every
+object while staying green. Each Windows job passes `setup-llvm`'s `clang-cl` output to
+`setup-ccache`'s `compiler` input, and the action hashes that file. Hashing the compiler the build
+really runs is what stops objects a previous compiler saved under the same key (VS's clang 22, an
+older pin) from serving this one: they miss and age out under LRU. If hashing fails the action warns
+and leaves mtime in place, a miss and never a wrong hit.
 
 **Nightly reuses two PR keys** (`-release`, `windows-clang-cl-release`) and owns
 `-asan-ubsan-stdlibdebug`, adding up to ~2.0 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
@@ -165,6 +168,15 @@ that builds what ships — the clang-cl branch of `strat_configure_target`, the 
 `_MSC_VER`/`_WIN32` sites, the MSVC standard library, and the lld-link/ThinLTO link of
 `StratChessEvolved.exe` itself. Two of the three clang-cl flag spellings fail *silently* when wrong
 (#84), so Linux cannot stand in for those.
+
+**Every Windows job builds with the pinned LLVM** (`Scripts/LlvmToolchain.psd1`). Its first step after
+checkout is `setup-llvm`, which installs the pin with `Install-LlvmToolchain.ps1` and **fails the job**
+on any download, digest, extraction or version error, unlike `setup-ccache`, since there is no
+fallback compiler. It uses no Actions cache: the ~5 s download is cheaper than ~270 MB of the shared
+budget. `build.ps1` would install the pin itself; the step exists so `setup-ccache` can hash the
+compiler before the build and so an install failure has its own name. The build log's
+`Compiler: clang version …` line names the version and path every run
+([`Workflow.md` → Pinned LLVM toolchain](Workflow.md#pinned-llvm-toolchain)).
 
 `Validate-PrePR.ps1` does **not** cover it. The script never passes `-Config`, so it builds Release
 only — Windows Debug (MSVC's checked iterators, `assert()` live on the shipping compiler) is compiled
@@ -280,6 +292,12 @@ across the source tree between the VS toolchain's 22.1.3 and the image's 22.1.2 
 makes a blocking format check safe. `Run-Lint.ps1`
 warns when the local major differs.
 
+**Lint stays on 22 although the shipping compiler is the pinned 23** (#1143). Moving would drop
+`hicpp-*`, change check defaults and raise new findings, and it would need a pinned Linux LLVM 23,
+which the image does not package (apt.llvm.org's `noble-23` is a nightly). The pin's member list
+leaves out `clang-format` and `clang-tidy`, so no 23 copy can shadow 22 on `PATH`. clang-tidy 22
+reads the compile database clang-cl 23 configures: the Deep profile ran clean on it.
+
 The lint database is configured with **clang, not the default GCC**, and this is load-bearing rather
 than cosmetic. `strat_configure_target` emits `-fconstexpr-ops-limit=` for GCC and
 `-fconstexpr-steps=` for Clang; clang-tidy consumes the database through the clang driver, which
@@ -335,8 +353,8 @@ its first Nightly. Its builds reuse `build-and-test.yml`'s ccache keys — see t
 | `tactical-stability` | `tactical stability 100` at 1 and at 4 threads, against the local run's 3 and 10 |
 | `lint-tree` | Failing clang-format and fast Gate over the whole tree, covering what the per-PR job's one-unit-per-header cover does not reach |
 | `lint-deep-linux` | Failing Deep profile over normalized shipping sources with Linux Clang |
-| `lint-deep-windows` | Failing Deep profile over normalized shipping sources with Windows clang-cl, and `Validate-PrePR.ps1 -AllSelfTests` plus the script and workflow guards — every script self-test and every guard over the whole tree, against the PR gate's "only the ones the diff touched" |
-| `coverage` | `Get-Coverage.ps1` over the fast tier with Windows clang-cl: total and per-file table in the step summary, annotated source as the `coverage-html` artifact. Report-only — it fails when the build, a test or `llvm-cov` does, never on the number. Uncached: no PR job shares its command line |
+| `lint-deep-windows` | Failing Deep profile over normalized shipping sources, with the compile database from the pinned clang-cl and VS's clang-tidy 22, and `Validate-PrePR.ps1 -AllSelfTests` plus the script and workflow guards — every script self-test and every guard over the whole tree, against the PR gate's "only the ones the diff touched" |
+| `coverage` | `Get-Coverage.ps1` over the fast tier with the pinned clang-cl and its `llvm-profdata`/`llvm-cov`: total and per-file table in the step summary, annotated source as the `coverage-html` artifact. Report-only — it fails when the build, a test or `llvm-cov` does, never on the number. Uncached: no PR job shares its command line |
 | `citations` | `Test-Citations.ps1`: a skill, subagent or Markdown link citing something that no longer resolves, or a code comment citing an issue. PrePR runs it too; this catches what reached `main` around it |
 
 `perft run <depth> [fen]` prints a count but does not verify it, so the workflow does the comparison.
@@ -558,7 +576,8 @@ it automatically. The maintainer procedure is
 
 - **`build`** (`windows-2025-vs2026`, `contents: read`, 45 min). Checks out the tag, then refuses
   it unless it is `vX.Y.Z`, matches `project(VERSION)` in `CMakeLists.txt` and is an ancestor of
-  `origin/main`. Builds with `build.ps1 all -Publish`, the `windows-clang-cl-publish` preset
+  `origin/main`. Installs the pinned LLVM with `setup-llvm`, then builds with
+  `build.ps1 all -Publish`, the `windows-clang-cl-publish` preset
   (Release with `STRAT_RELEASE=ON`). The build is **uncached**, like Nightly's `extended-tests`: a
   wrong cached object must not reach the shipped binary. It runs the fast tier and the hot-code
   alignment check on that tree. It then runs `Test-StandaloneExe.ps1` on the renamed asset with
