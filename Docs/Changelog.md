@@ -24,6 +24,15 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-20: Alignment check also fails on out-of-line STL atomics (#1143, slice 1)
+
+### Added
+- `Test-CodeAlignment.ps1` fails when any code symbol in the shipping linker map belongs to an
+  MSVC STL atomic template (`_Atomic_storage`, `_Atomic_integral`, …), and names each one. A
+  toolchain on which `-mcx16` stops taking effect turns every `std::atomic` operation into a call
+  (−2.7% nps) with a green build and no diff; the CI Release leg, `release.yml` and
+  `Validate-PrePR.ps1` now catch it.
+
 ## 2026-12-20: -mcx16 for clang-cl, ahead of clang 23 (#1143)
 
 ### Changed
