@@ -430,14 +430,9 @@ jobs:
           $full = Join-Path $env:RUNNER_TEMP 'llvm-full'
           New-Item -ItemType Directory -Force $full | Out-Null
           $sw.Restart()
-          & "$env:SystemRoot\System32\tar.exe" -xf $tmp -C $full
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "::warning::System32 tar could not read zst (exit $LASTEXITCODE); trying zstd | tar"
-            Remove-Item -Recurse -Force $full; New-Item -ItemType Directory -Force $full | Out-Null
-            $sw.Restart()
-            cmd /c "zstd -d -c `"$tmp`" | `"%SystemRoot%\System32\tar.exe`" -xf - -C `"$full`""
-            if ($LASTEXITCODE -ne 0) { throw "zstd | tar failed: $LASTEXITCODE" }
-          }
+          # The archive uses a 1 GiB zstd window: System32 tar refuses it, zstd needs --long=30.
+          cmd /c "zstd -d --long=30 -c `"$tmp`" | `"%SystemRoot%\System32\tar.exe`" -xf - -C `"$full`""
+          if ($LASTEXITCODE -ne 0) { throw "zstd | tar failed: $LASTEXITCODE" }
           Write-Host ("TIMING full extract: {0:n1} s" -f $sw.Elapsed.TotalSeconds)
           $root = Join-Path $full $name
           $fullBytes = (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum
@@ -466,7 +461,8 @@ jobs:
           $sel = Join-Path $env:RUNNER_TEMP 'llvm-sel'
           New-Item -ItemType Directory -Force $sel | Out-Null
           $sw.Restart()
-          & "$env:SystemRoot\System32\tar.exe" -xf $tmp -C $sel @members
+          $memberArgs = ($members | ForEach-Object { "`"$_`"" }) -join ' '
+          cmd /c "zstd -d --long=30 -c `"$tmp`" | `"%SystemRoot%\System32\tar.exe`" -xf - -C `"$sel`" $memberArgs"
           Write-Host ("TIMING selective extract (exit $LASTEXITCODE): {0:n1} s" -f $sw.Elapsed.TotalSeconds)
 
       - name: Point at LLVM 23
