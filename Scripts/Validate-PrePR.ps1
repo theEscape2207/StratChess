@@ -255,6 +255,12 @@ $script:SelfTestCoverers = @{
     # Test-ScriptTraps.ps1 -SelfTest asserts its decision table; each workflow guard's
     # -SelfTest asserts its own watch patterns.
     'Scripts/GuardScope.ps1'     = 'Scripts/Test-ScriptTraps.ps1'
+
+    # The pinned LLVM toolchain's library and manifest, read by build.ps1 and the CI
+    # installer. Install-LlvmToolchain.ps1 -SelfTest asserts the install mechanics
+    # offline and that the shipped manifest parses.
+    'Scripts/LlvmToolchain.ps1'  = 'Scripts/Install-LlvmToolchain.ps1'
+    'Scripts/LlvmToolchain.psd1' = 'Scripts/Install-LlvmToolchain.ps1'
 }
 
 # Pure: takes the facts, returns the violations. The walk that produces the facts is
@@ -306,9 +312,9 @@ function Get-ScriptSelfTestFact {
     param([Parameter(Mandatory)][string]$Root)
 
     $tierScript = Join-Path $Root 'Scripts\Get-ChangeTier.ps1'
-    # .cmd as well as .ps1: a coverer entry naming a file this walk cannot see reads as
-    # a stale exemption, so the census has to cover everything the map may name.
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Scripts') -Include *.ps1, *.cmd -File -Recurse -Depth 0) +
+    # .cmd and .psd1 as well as .ps1: a coverer entry naming a file this walk cannot see
+    # reads as a stale exemption, so the census has to cover everything the map may name.
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Scripts') -Include *.ps1, *.cmd, *.psd1 -File -Recurse -Depth 0) +
              @(Get-Item -LiteralPath (Join-Path $Root 'build.ps1'))
 
     $facts = @()
