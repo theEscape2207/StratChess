@@ -1751,15 +1751,11 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 		node_type = NodeType::ALL_NODE;
 		bound = (best_value > original_alpha) ? BoundType::EXACT : BoundType::UPPER;
 	} else if (best_value <= original_alpha) {
-		// Failed to improve alpha (or came close)
 		node_type = NodeType::ALL_NODE;
 		bound = BoundType::UPPER;
-	} else if (best_value >= beta) {
-		// Beta cutoff (would have returned earlier, but for completeness)
-		node_type = NodeType::CUT_NODE;
-		bound = BoundType::LOWER;
 	} else {
-		// Captures found AND improved alpha, no beta cutoff => PV node
+		// Every fail-high returned above, so a searched node that raised alpha is a PV node.
+		assert(best_value < beta);
 		node_type = NodeType::PV_NODE;
 		bound = BoundType::EXACT;
 	}
