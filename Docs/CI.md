@@ -147,7 +147,7 @@ when a change touches the build configuration or the toolchain.
 
 **Cross-path gate** (`cross-path-windows`, #1140). `-Mode CrossPath` builds HEAD uncached, Release
 and Debug, in two detached worktrees at different path lengths and compares every Debug object and
-lib (Catch2's included) and the Release engine and test exes. It is what a compiler cache shared
+lib of the test target, which compiles every engine source too (Catch2's included) and the Release engine and test exes. It is what a compiler cache shared
 across worktrees rests on: such a cache hands one tree's object to another, so an absolute path baked
 into it is a wrong hit on a green build, and nothing else detects one. Not compared: the engine's
 ThinLTO bitcode objects (their absolute `source_filename` never reaches the exe), Debug exes and PDBs

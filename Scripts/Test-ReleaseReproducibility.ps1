@@ -49,7 +49,8 @@
                    byte-for-byte the object the other would build, so a cross-tree hit
                    cannot hand over a path baked in by the tree that stored it. Compares
                    every Debug object and lib (the dependencies' included) and the
-                   Release engine and test exes. Not compared: the engine's ThinLTO
+                   Release engine and test exes. Debug builds only the test target, which
+                   compiles every engine source too. Not compared: the engine's ThinLTO
                    bitcode objects (their absolute source_filename never reaches the
                    exe), Debug exes and PDBs (/pdbsourcepath names the linking tree by
                    design), and CMake's configure probes. Both trees share
@@ -579,8 +580,12 @@ function Invoke-CrossPathBuild {
         [Parameter(Mandatory)][ValidateSet('Release', 'Debug')][string]$Configuration
     )
 
-    Write-Host "`n==> $Configuration in $TreeRoot" -ForegroundColor Cyan
-    & (Join-Path $TreeRoot 'build.ps1') all -Config $Configuration | Out-Host
+    # Debug builds the test target alone: it compiles every engine source as well as its
+    # own and Catch2's, so the engine target would only compile them a second time. Its
+    # one source of its own, StratChessEvolved.cpp, is covered by the Release exe.
+    $verb = if ($Configuration -eq 'Debug') { 'tests' } else { 'all' }
+    Write-Host "`n==> $Configuration ($verb) in $TreeRoot" -ForegroundColor Cyan
+    & (Join-Path $TreeRoot 'build.ps1') $verb -Config $Configuration | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "$Configuration build in $TreeRoot failed (build.ps1 exited $LASTEXITCODE)."
     }
