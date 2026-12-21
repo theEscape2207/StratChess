@@ -1,13 +1,16 @@
 // StratChessTests.cpp
-// main() is provided by Catch2::Catch2WithMain.
+// main() is defined here, not taken from Catch2::Catch2WithMain: a source inside this worktree
+// shares the compiler cache across worktrees, Catch2's own catch_main.cpp never does (#1151).
 // Test suites: one .cpp per area under StratChessTests/ (see Docs/TestDesign.md for the map).
 
+#include <catch2/catch_session.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_test_case_info.hpp>
 #include <catch2/catch_test_run_info.hpp>
 #include <catch2/interfaces/catch_interfaces_reporter.hpp>
 #include <catch2/reporters/catch_reporter_event_listener.hpp>
 #include <catch2/reporters/catch_reporter_registrars.hpp>
+#include <catch2/internal/catch_leak_detector.hpp>
 #include "Utils/Logger.h"
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/base_sink.h>
@@ -93,3 +96,12 @@ namespace {
 } // namespace
 
 CATCH_REGISTER_LISTENER(QuietConsoleLogListener)
+
+int main(int argc, char* argv[])
+{
+	// As in Catch2's catch_main.cpp: its destructor runs Catch::cleanUp() at exit, so leak
+	// checkers see Catch2's singletons freed.
+	static const Catch::LeakDetector leakDetector;
+	(void)leakDetector;
+	return Catch::Session().run(argc, argv);
+}
