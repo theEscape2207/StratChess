@@ -522,6 +522,7 @@ jobs:
         uses: ./.github/actions/setup-llvm
 
       - name: Cross-path reproducibility
+        shell: pwsh
         run: |
           pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath
           exit $LASTEXITCODE

@@ -64,7 +64,7 @@
 .PARAMETER CrossPathScope
     Print 'true' when the diff since -BaseRef warrants -Mode CrossPath, else 'false', and
     exit. True for a build-configuration change (CMakeLists.txt, cmake/, CMakePresets.json,
-    build.ps1), a change to this script or the shared guard-scope machinery, or a diff
+    build.ps1, the LLVM pin in Scripts/LlvmToolchain.psd1), a change to this script or the shared guard-scope machinery, or a diff
     that could not be computed. CI's classify job reads it.
 
 .PARAMETER BaseRef
@@ -267,7 +267,9 @@ function Get-BuildPlan {
 
 # Where a CrossPath difference would come from: the build configuration. -like patterns
 # over repository-relative paths, for Resolve-GuardScope.
-$script:CrossPathWatch = @('*CMakeLists.txt', 'cmake/*', 'CMakePresets.json', 'build.ps1')
+# The LLVM pin too: a compiler bump is how a path came back last time (anonymous-namespace
+# mangling under clang 22, #1140).
+$script:CrossPathWatch = @('*CMakeLists.txt', 'cmake/*', 'CMakePresets.json', 'build.ps1', 'Scripts/LlvmToolchain.psd1')
 
 function Test-CrossPathWarranted {
     <#
@@ -507,6 +509,7 @@ function Invoke-SelfTest {
         @{ Name = 'a cmake/ module change runs it'; Files = @('cmake/DependencySources.cmake'); Failed = $false; Expected = 'True' }
         @{ Name = 'a preset change runs it'; Files = @('CMakePresets.json'); Failed = $false; Expected = 'True' }
         @{ Name = 'a build.ps1 change runs it'; Files = @('build.ps1'); Failed = $false; Expected = 'True' }
+        @{ Name = 'an LLVM pin change runs it'; Files = @('Scripts/LlvmToolchain.psd1'); Failed = $false; Expected = 'True' }
         @{ Name = 'a change to this gate runs it'; Files = @('Scripts/Test-ReleaseReproducibility.ps1'); Failed = $false; Expected = 'True' }
         @{ Name = 'a diff that could not be computed runs it'; Files = @(); Failed = $true; Expected = 'True' }
         @{ Name = 'FALSIFY: an engine-only change does not run it'; Files = @('StratEngine/Eval.cpp'); Failed = $false; Expected = 'False' }
@@ -549,9 +552,15 @@ if ($CrossPathScope) {
     exit 0
 }
 
+function Get-PresetName {
+    param([Parameter(Mandatory)][ValidateSet('Release', 'Debug')][string]$Configuration)
+    if ($Configuration -eq 'Debug') { return 'windows-clang-cl-debug' }
+    return 'windows-clang-cl'
+}
+
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $buildScript = Join-Path $repoRoot 'build.ps1'
-$preset = if ($Config -eq 'Debug') { 'windows-clang-cl-debug' } else { 'windows-clang-cl' }
+$preset = Get-PresetName -Configuration $Config
 $buildDir = Join-Path $repoRoot "build\$preset"
 
 # The cache is private to this run in both modes: Cache needs a genuinely cold one to
@@ -574,8 +583,7 @@ function Invoke-CrossPathBuild {
         throw "$Configuration build in $TreeRoot failed (build.ps1 exited $LASTEXITCODE)."
     }
 
-    $treePreset = if ($Configuration -eq 'Debug') { 'windows-clang-cl-debug' } else { 'windows-clang-cl' }
-    $treeBuildDir = Join-Path $TreeRoot "build\$treePreset"
+    $treeBuildDir = Join-Path $TreeRoot "build\$(Get-PresetName -Configuration $Configuration)"
     $treeCache = Join-Path $treeBuildDir 'CMakeCache.txt'
 
     # CCACHE_DISABLE is what keeps these builds uncached; it bypasses ccache and nothing
@@ -611,6 +619,7 @@ function Invoke-CrossPathGate {
     # The lengths differ, so a path anywhere in an artifact shows up as a difference.
     $treeNames = @('a', 'tree-b-with-a-noticeably-longer-path')
     $envNames = @('CCACHE_DISABLE', 'CMAKE_CXX_COMPILER_LAUNCHER', 'STRAT_DEPS_SOURCE_CACHE')
+    # build.ps1 exports STRAT_DEPS_SOURCE_CACHE into this process, hence restored too.
     $savedEnv = @{}
     foreach ($envName in $envNames) { $savedEnv[$envName] = [Environment]::GetEnvironmentVariable($envName) }
 
@@ -620,15 +629,8 @@ function Invoke-CrossPathGate {
     try {
         $env:CCACHE_DISABLE = '1'
         Remove-Item Env:\CMAKE_CXX_COMPILER_LAUNCHER -ErrorAction SilentlyContinue
-        # Pinned here, not left to each tree's build.ps1, so both trees are handed one
-        # value; the same default build.ps1 computes, beside the main checkout.
-        if (-not $env:STRAT_DEPS_SOURCE_CACHE) {
-            $commonDir = & git -C $repoRoot rev-parse --path-format=absolute --git-common-dir
-            if ($LASTEXITCODE -ne 0 -or -not $commonDir) { throw "Cannot resolve the main checkout of $repoRoot." }
-            $mainCheckout = $commonDir -replace '[\\/]\.git[\\/]?$', ''
-            $env:STRAT_DEPS_SOURCE_CACHE = (Join-Path (Split-Path $mainCheckout -Parent) 'StratChessSupport\DepSources') -replace '\\', '/'
-        }
-        Write-Host "  Dependency sources: $env:STRAT_DEPS_SOURCE_CACHE" -ForegroundColor DarkGray
+        # STRAT_DEPS_SOURCE_CACHE is left to build.ps1 (CI's value, or its default beside the
+        # main checkout both trees share); Test-SameDepSources checks the trees agreed.
 
         foreach ($treeName in $treeNames) {
             $tree = Join-Path $workRoot $treeName
@@ -698,6 +700,10 @@ function Invoke-CrossPathGate {
 }
 
 if ($Mode -eq 'CrossPath') {
+    if ($PSBoundParameters.ContainsKey('Config')) {
+        Write-Host 'FAIL: -Mode CrossPath builds Release and Debug both; drop -Config.' -ForegroundColor Red
+        exit 1
+    }
     Write-Host '==> Cross-path reproducibility (Release and Debug, two worktrees of HEAD)' -ForegroundColor Cyan
     Write-Host '  Four uncached builds; this takes minutes.' -ForegroundColor DarkGray
     exit (Invoke-CrossPathGate)

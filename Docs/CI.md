@@ -156,7 +156,7 @@ ThinLTO bitcode objects (their absolute `source_filename` never reaches the exe)
 workflow's `STRAT_DEPS_SOURCE_CACHE` and the script fails if their caches disagree: a tree without it
 clones the dependencies in-tree and builds different objects. **It runs per PR only when
 `classify` finds a build-configuration change** (`CMakeLists.txt`, `cmake/`, `CMakePresets.json`,
-`build.ps1`, the script itself, or a failed diff: `-CrossPathScope`), and in Nightly on every
+`build.ps1`, the LLVM pin `Scripts/LlvmToolchain.psd1`, the script itself, or a failed diff: `-CrossPathScope`), and in Nightly on every
 `main`. Accepted gap: a non-build change that bakes in a path surfaces at the next Nightly, not on
 its PR; unlikely now that `__FILE__` is tree-relative. Four uncached builds, ~3 min locally; nothing
 runs it in `Validate-PrePR.ps1`. Skipped, it reports success to `build-and-test-result`.
