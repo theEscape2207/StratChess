@@ -328,14 +328,14 @@ function Invoke-CompilerCacheSelfTest {
             [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $case.Dir)
             [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $case.Port)
             Set-SccacheEnvironment -CacheDir $dir
-            $passed = ($env:SCCACHE_DIR -eq $case.ExpectDir) -and ($env:SCCACHE_SERVER_PORT -eq $case.ExpectPort)
-            $count++; Write-CacheCase $case.Name $passed "got '$env:SCCACHE_DIR' on '$env:SCCACHE_SERVER_PORT'"
+            $passed = ($env:SCCACHE_DIR -eq $case.ExpectDir) -and ($env:SCCACHE_SERVER_PORT -eq $case.ExpectPort) -and ($env:SCCACHE_BASEDIRS_GIT_ROOT -eq 'true')
+            $count++; Write-CacheCase $case.Name $passed "got '$env:SCCACHE_DIR' on '$env:SCCACHE_SERVER_PORT', git root '$env:SCCACHE_BASEDIRS_GIT_ROOT'"
         }
     }
     finally {
         [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $savedDir)
         [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $savedPort)
-        foreach ($name in 'SCCACHE_CACHE_SIZE', 'SCCACHE_IGNORE_SERVER_IO_ERROR') { [Environment]::SetEnvironmentVariable($name, $null) }
+        foreach ($name in 'SCCACHE_CACHE_SIZE', 'SCCACHE_IGNORE_SERVER_IO_ERROR', 'SCCACHE_BASEDIRS_GIT_ROOT') { [Environment]::SetEnvironmentVariable($name, $null) }
     }
     return [pscustomobject]@{ Count = $count; Failures = $script:compilerCacheFailures }
 }
