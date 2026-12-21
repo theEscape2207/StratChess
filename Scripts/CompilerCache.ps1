@@ -129,6 +129,11 @@ function Set-SccacheEnvironment {
     $env:SCCACHE_CACHE_SIZE = $script:SccacheCacheSize
     # A server that dies mid-build falls back to local compiles instead of failing edges.
     $env:SCCACHE_IGNORE_SERVER_IO_ERROR = '1'
+    # Strips each compile's own worktree root from the hash, so a new worktree's first build
+    # hits what another one stored. sccache reads it per compile, so this build's process
+    # environment is enough; a user-wide value would reach every other sccache user too.
+    # Sound only while objects don't depend on the tree's path: the cross-path gate.
+    $env:SCCACHE_BASEDIRS_GIT_ROOT = 'true'
 }
 
 # Why a running server does not match this build, or '' when it does. $Stats is the parsed

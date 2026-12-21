@@ -331,11 +331,14 @@ function Invoke-CompilerCacheSelfTest {
             $passed = ($env:SCCACHE_DIR -eq $case.ExpectDir) -and ($env:SCCACHE_SERVER_PORT -eq $case.ExpectPort)
             $count++; Write-CacheCase $case.Name $passed "got '$env:SCCACHE_DIR' on '$env:SCCACHE_SERVER_PORT'"
         }
+        [Environment]::SetEnvironmentVariable('SCCACHE_BASEDIRS_GIT_ROOT', $null)
+        Set-SccacheEnvironment -CacheDir $dir
+        $count++; Write-CacheCase 'worktrees share the cache: git-root basedirs is on' ($env:SCCACHE_BASEDIRS_GIT_ROOT -eq 'true') "got '$env:SCCACHE_BASEDIRS_GIT_ROOT'"
     }
     finally {
         [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $savedDir)
         [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $savedPort)
-        foreach ($name in 'SCCACHE_CACHE_SIZE', 'SCCACHE_IGNORE_SERVER_IO_ERROR') { [Environment]::SetEnvironmentVariable($name, $null) }
+        foreach ($name in 'SCCACHE_CACHE_SIZE', 'SCCACHE_IGNORE_SERVER_IO_ERROR', 'SCCACHE_BASEDIRS_GIT_ROOT') { [Environment]::SetEnvironmentVariable($name, $null) }
     }
     return [pscustomobject]@{ Count = $count; Failures = $script:compilerCacheFailures }
 }
