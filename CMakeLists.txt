@@ -171,12 +171,15 @@ endif()
 
 FetchContent_MakeAvailable(spdlog nlohmann_json catch2)
 
+# StratChessTests.cpp defines main(), so Catch2WithMain stays unbuilt: its catch_main.cpp sits in
+# the shared dependency checkout, outside every worktree, and never hits a cache another worktree
+# filled.
+set_target_properties(Catch2WithMain PROPERTIES EXCLUDE_FROM_ALL ON)
+
 # Catch2 is built outside strat_configure_target, so without this its objects carry a COFF
 # timestamp and differ on every build, cached or not.
 if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    foreach(strat_catch2_target IN ITEMS Catch2 Catch2WithMain)
-        target_compile_options(${strat_catch2_target} PRIVATE /Brepro)
-    endforeach()
+    target_compile_options(Catch2 PRIVATE /Brepro)
 endif()
 
 # Catch2's 107 sources are compiled as one unit per 16, not one each. They are
@@ -195,8 +198,7 @@ set_target_properties(Catch2 PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 16
 
 # Catch2 exposes its headers as plain PUBLIC include directories and has no
 # option to mark them SYSTEM, so it is done here by copying the interface list
-# onto the SYSTEM property. Only Catch2 declares them; Catch2WithMain inherits
-# both properties by linking it PUBLIC.
+# onto the SYSTEM property.
 get_target_property(strat_catch2_includes Catch2 INTERFACE_INCLUDE_DIRECTORIES)
 set_target_properties(Catch2 PROPERTIES
     INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${strat_catch2_includes}")
@@ -299,21 +301,18 @@ endif()
 # visibility: Catch2's own sources need the settings, and ours already have them
 # from strat_configure_target.
 if(STRAT_STDLIB_DEBUG OR STRAT_SANITIZE)
-    foreach(catch2_tgt IN ITEMS Catch2 Catch2WithMain)
-        if(STRAT_STDLIB_DEBUG)
-            target_compile_definitions(${catch2_tgt} PRIVATE
-                _GLIBCXX_DEBUG _GLIBCXX_DEBUG_PEDANTIC)
+    if(STRAT_STDLIB_DEBUG)
+        target_compile_definitions(Catch2 PRIVATE _GLIBCXX_DEBUG _GLIBCXX_DEBUG_PEDANTIC)
+    endif()
+    if(STRAT_SANITIZE)
+        set(catch2_san_flags -fsanitize=${STRAT_SANITIZE} -fno-omit-frame-pointer)
+        if(NOT STRAT_SANITIZE_RECOVER)
+            list(APPEND catch2_san_flags -fno-sanitize-recover=all)
         endif()
-        if(STRAT_SANITIZE)
-            set(catch2_san_flags -fsanitize=${STRAT_SANITIZE} -fno-omit-frame-pointer)
-            if(NOT STRAT_SANITIZE_RECOVER)
-                list(APPEND catch2_san_flags -fno-sanitize-recover=all)
-            endif()
-            target_compile_options(${catch2_tgt} PRIVATE ${catch2_san_flags})
-            target_link_options(${catch2_tgt} PRIVATE ${catch2_san_flags})
-            target_compile_definitions(${catch2_tgt} PRIVATE _GLIBCXX_ASSERTIONS)
-        endif()
-    endforeach()
+        target_compile_options(Catch2 PRIVATE ${catch2_san_flags})
+        target_link_options(Catch2 PRIVATE ${catch2_san_flags})
+        target_compile_definitions(Catch2 PRIVATE _GLIBCXX_ASSERTIONS)
+    endif()
 endif()
 
 function(strat_configure_target tgt)
@@ -546,7 +545,7 @@ target_compile_definitions(StratChessTests PRIVATE
     STRAT_ENABLE_TEST_ACCESS STRAT_TT_STATS=1 STRAT_SEARCH_PROFILE=1
     STRAT_TESTS_DATA_DIR="${strat_tests_data_dir}"
     STRAT_PROJECT_VERSION="${PROJECT_VERSION}")
-target_link_libraries(StratChessTests PRIVATE Catch2::Catch2WithMain)
+target_link_libraries(StratChessTests PRIVATE Catch2::Catch2)
 
 # The depfile override above sets CMake variables; this asserts what CMake generated from
 # them. It sits in the build graph, ahead of both executables' object compiles, because
