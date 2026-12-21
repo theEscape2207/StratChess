@@ -501,12 +501,17 @@ jobs:
   # worktrees hands one tree's object to another, so an absolute path baked into it would
   # be a wrong hit on a green build; this is the only thing that detects one (#1140).
   # Runs on build-configuration diffs, where such a path comes from; Nightly runs it on
-  # every main. Four uncached builds, so no ccache. Docs/CI.md -> Cross-path gate.
+  # every main. Uncached builds, so no ccache. Docs/CI.md -> Cross-path gate.
   cross-path-windows:
     needs: classify
     if: needs.classify.outputs.cross_path == 'true'
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 30
+    # One leg per configuration, in parallel: four uncached builds in one job took ~10 min.
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Release, Debug]
     steps:
       - uses: actions/checkout@v7
 
@@ -524,7 +529,7 @@ jobs:
       - name: Cross-path reproducibility
         shell: pwsh
         run: |
-          pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath
+          pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath -Config ${{ matrix.config }}
           exit $LASTEXITCODE
 
   # Required formatting and fast clang-tidy Gate checks over changed C++ sources.

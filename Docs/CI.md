@@ -158,8 +158,8 @@ clones the dependencies in-tree and builds different objects. **It runs per PR o
 `classify` finds a build-configuration change** (`CMakeLists.txt`, `cmake/`, `CMakePresets.json`,
 `build.ps1`, the LLVM pin `Scripts/LlvmToolchain.psd1`, the script itself, or a failed diff: `-CrossPathScope`), and in Nightly on every
 `main`. Accepted gap: a non-build change that bakes in a path surfaces at the next Nightly, not on
-its PR; unlikely now that `__FILE__` is tree-relative. Four uncached builds, ~3 min locally; nothing
-runs it in `Validate-PrePR.ps1`. Skipped, it reports success to `build-and-test-result`.
+its PR; unlikely now that `__FILE__` is tree-relative. Two uncached builds per leg, one leg per configuration in parallel
+(one job of four took ~10 min); nothing runs it in `Validate-PrePR.ps1`. Skipped, it reports success to `build-and-test-result`.
 
 **Release rests on a different basis from Debug's, not a weaker one:** the engine target
 links with ThinLTO, where the compiler emits bitcode rather than COFF, so the compile-side `/Brepro`

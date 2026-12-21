@@ -34,7 +34,7 @@ entry, such as filling its lab result, re-dates it.
   engine's ThinLTO bitcode objects, Debug exes and PDBs, and CMake's configure probes; fails if the
   trees' `STRAT_DEPS_SOURCE_CACHE` disagree. Falsified by dropping `-ffile-prefix-map`: 157 objects
   differ.
-- CI job `cross-path-windows`: per PR on build-configuration and LLVM-pin diffs (`classify` decides through
+- CI job `cross-path-windows`, one parallel leg per configuration (`-Config`): per PR on build-configuration and LLVM-pin diffs (`classify` decides through
   `-CrossPathScope`), and nightly on every `main`. Accepted gap: a non-build change that bakes in a
   path surfaces at the next Nightly.
 

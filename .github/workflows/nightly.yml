@@ -460,7 +460,12 @@ jobs:
   # build-configuration diffs, so a path baked in from elsewhere surfaces here (#1140).
   cross-path-windows:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 30
+    # One leg per configuration, in parallel: four uncached builds in one job took ~10 min.
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Release, Debug]
     steps:
       - uses: actions/checkout@v7
 
@@ -476,7 +481,7 @@ jobs:
       - name: Cross-path reproducibility
         shell: pwsh
         run: |
-          pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath
+          pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath -Config ${{ matrix.config }}
           exit $LASTEXITCODE
 
   nightly-result:

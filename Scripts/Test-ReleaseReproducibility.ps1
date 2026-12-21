@@ -54,12 +54,14 @@
                    exe), Debug exes and PDBs (/pdbsourcepath names the linking tree by
                    design), and CMake's configure probes. Both trees share
                    STRAT_DEPS_SOURCE_CACHE, which is asserted: a tree without it clones
-                   the dependencies inside itself and its objects differ. -Config does
-                   not apply. CI runs it per PR on build-configuration diffs and nightly.
+                   the dependencies inside itself and its objects differ.
+                   -Config narrows it to one configuration (two builds), which is how CI
+                   runs it: one job per configuration, in parallel. Without -Config it
+                   builds both. CI runs it per PR on build-configuration diffs and nightly.
 
 .PARAMETER Config
     Build configuration. Defaults to Release: the configuration that ships, and the
-    one that had no basis.
+    one that had no basis. -Mode CrossPath builds both unless -Config is given.
 
 .PARAMETER CrossPathScope
     Print 'true' when the diff since -BaseRef warrants -Mode CrossPath, else 'false', and
@@ -76,10 +78,10 @@
 .HOW TO INVOKE
     pwsh -File Scripts/Test-ReleaseReproducibility.ps1
     pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -Mode Cache
-    pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath
+    pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath [-Config Debug]
     pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -SelfTest
 
-    Two full builds, three in -Mode Cache, four in -Mode CrossPath, so budget minutes
+    Two full builds, three in -Mode Cache, four in -Mode CrossPath (two with -Config), so budget minutes
     rather than seconds. Run it when a change touches the build configuration or the
     toolchain. Only -Mode CrossPath runs automatically, in CI.
 #>
@@ -615,6 +617,10 @@ function Invoke-CrossPathGate {
         where it runs. Both trees share the main checkout's git directory, so build.ps1
         resolves the same pinned LLVM and the same dependency sources for both.
     #>
+    param(
+        [Parameter(Mandatory)][ValidateSet('Release', 'Debug')][string[]]$Configurations
+    )
+
     $workRoot = Join-Path ([System.IO.Path]::GetTempPath()) "strat-crosspath-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     # The lengths differ, so a path anywhere in an artifact shows up as a difference.
     $treeNames = @('a', 'tree-b-with-a-noticeably-longer-path')
@@ -639,7 +645,7 @@ function Invoke-CrossPathGate {
             $createdTrees.Add($tree)
 
             $combined = @{}
-            foreach ($buildConfig in @('Release', 'Debug')) {
+            foreach ($buildConfig in $Configurations) {
                 $built = Invoke-CrossPathBuild -TreeRoot $tree -Configuration $buildConfig
                 foreach ($key in $built.Hash.Keys) { $combined["$buildConfig/$key"] = $built.Hash[$key] }
                 $depValues.Add($built.DepSources)
@@ -682,8 +688,10 @@ function Invoke-CrossPathGate {
         return 1
     }
     # Both builds would have to lose an exe for the comparison alone to miss it.
-    if ($releaseCount -ne $script:ScopedFile.Count -or $debugCount -eq 0) {
-        Write-Host "`nFAIL: expected $($script:ScopedFile.Count) Release exes and some Debug objects;" -ForegroundColor Red
+    $expectedRelease = if ($Configurations -contains 'Release') { $script:ScopedFile.Count } else { 0 }
+    $debugMissing = ($Configurations -contains 'Debug') -and $debugCount -eq 0
+    if ($releaseCount -ne $expectedRelease -or $debugMissing) {
+        Write-Host "`nFAIL: expected $expectedRelease Release exes, and Debug objects if Debug was built;" -ForegroundColor Red
         Write-Host 'the scope filter or a target name moved.' -ForegroundColor Yellow
         return 1
     }
@@ -700,13 +708,11 @@ function Invoke-CrossPathGate {
 }
 
 if ($Mode -eq 'CrossPath') {
-    if ($PSBoundParameters.ContainsKey('Config')) {
-        Write-Host 'FAIL: -Mode CrossPath builds Release and Debug both; drop -Config.' -ForegroundColor Red
-        exit 1
-    }
-    Write-Host '==> Cross-path reproducibility (Release and Debug, two worktrees of HEAD)' -ForegroundColor Cyan
-    Write-Host '  Four uncached builds; this takes minutes.' -ForegroundColor DarkGray
-    exit (Invoke-CrossPathGate)
+    # -Config defaults to Release for the other modes; here only an explicit one narrows.
+    $crossConfigs = @(if ($PSBoundParameters.ContainsKey('Config')) { $Config } else { 'Release', 'Debug' })
+    Write-Host "==> Cross-path reproducibility ($($crossConfigs -join ' and '), two worktrees of HEAD)" -ForegroundColor Cyan
+    Write-Host "  $(2 * $crossConfigs.Count) uncached builds; this takes minutes." -ForegroundColor DarkGray
+    exit (Invoke-CrossPathGate -Configurations $crossConfigs)
 }
 
 $useCache = $false
