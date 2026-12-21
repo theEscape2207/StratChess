@@ -24,6 +24,15 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Tests define their own main() (#1151)
+
+### Changed
+- **`StratChessTests.cpp` defines `main()`** and links `Catch2::Catch2`; `Catch2WithMain` is no
+  longer built. Its `catch_main.cpp` sits in the shared Catch2 checkout, a git clone of its own, so
+  `SCCACHE_BASEDIRS_GIT_ROOT` stripped that clone's root rather than the worktree's and the one
+  compile missed in every new worktree. A new worktree now hits all 155 compiles in both configs.
+  `main()` keeps Catch2's `LeakDetector`, whose destructor runs `Catch::cleanUp()` at exit.
+
 ## 2026-12-21: Worktrees share the sccache cache (#1140, slice 4)
 
 ### Changed
