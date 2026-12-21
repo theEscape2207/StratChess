@@ -43,10 +43,32 @@
                    reference the comparison asserts the property Docs/CI.md's ccache
                    gate rests on -- that building through the cache ships what the
                    compiler alone produces. Skipped when no cache is installed.
+    CrossPath   -- four uncached builds: Release and Debug in each of two detached
+                   worktrees of HEAD at different path lengths. Asserts what a cache
+                   shared across worktrees rests on: an object built in one tree is
+                   byte-for-byte the object the other would build, so a cross-tree hit
+                   cannot hand over a path baked in by the tree that stored it. Compares
+                   every Debug object and lib (the dependencies' included) and the
+                   Release engine and test exes. Not compared: the engine's ThinLTO
+                   bitcode objects (their absolute source_filename never reaches the
+                   exe), Debug exes and PDBs (/pdbsourcepath names the linking tree by
+                   design), and CMake's configure probes. Both trees share
+                   STRAT_DEPS_SOURCE_CACHE, which is asserted: a tree without it clones
+                   the dependencies inside itself and its objects differ. -Config does
+                   not apply. CI runs it per PR on build-configuration diffs and nightly.
 
 .PARAMETER Config
     Build configuration. Defaults to Release: the configuration that ships, and the
     one that had no basis.
+
+.PARAMETER CrossPathScope
+    Print 'true' when the diff since -BaseRef warrants -Mode CrossPath, else 'false', and
+    exit. True for a build-configuration change (CMakeLists.txt, cmake/, CMakePresets.json,
+    build.ps1), a change to this script or the shared guard-scope machinery, or a diff
+    that could not be computed. CI's classify job reads it.
+
+.PARAMETER BaseRef
+    Ref the -CrossPathScope diff is taken against. Default 'origin/main'.
 
 .PARAMETER SelfTest
     Run synthetic scope and comparison tests and exit. Pure: no build, no toolchain.
@@ -54,22 +76,29 @@
 .HOW TO INVOKE
     pwsh -File Scripts/Test-ReleaseReproducibility.ps1
     pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -Mode Cache
+    pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath
     pwsh -File Scripts/Test-ReleaseReproducibility.ps1 -SelfTest
 
-    Two full builds, three in -Mode Cache, so budget minutes rather than seconds. Run
-    it when a change touches the build configuration or the toolchain; nothing runs it
-    automatically.
+    Two full builds, three in -Mode Cache, four in -Mode CrossPath, so budget minutes
+    rather than seconds. Run it when a change touches the build configuration or the
+    toolchain. Only -Mode CrossPath runs automatically, in CI.
 #>
 
 [CmdletBinding(DefaultParameterSetName = 'Run')]
 param(
     [Parameter(ParameterSetName = 'Run')]
-    [ValidateSet('Determinism', 'Cache')]
+    [ValidateSet('Determinism', 'Cache', 'CrossPath')]
     [string]$Mode = 'Determinism',
 
     [Parameter(ParameterSetName = 'Run')]
     [ValidateSet('Release', 'Debug')]
     [string]$Config = 'Release',
+
+    [Parameter(Mandatory, ParameterSetName = 'CrossPathScope')]
+    [switch]$CrossPathScope,
+
+    [Parameter(ParameterSetName = 'CrossPathScope')]
+    [string]$BaseRef = 'origin/main',
 
     [Parameter(Mandatory, ParameterSetName = 'SelfTest')]
     [switch]$SelfTest
@@ -77,6 +106,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'GuardScope.ps1')
 
 # Everything this project builds itself, and nothing else. Directory prefixes rather
 # than a wildcard over the tree: CMake's configure probes live beside these and are
@@ -164,16 +195,18 @@ function Get-ArtifactHash {
         Build-relative path -> SHA-256, over the scoped artifacts of one build tree.
     #>
     param(
-        [Parameter(Mandatory)][string]$BuildDir
+        [Parameter(Mandatory)][string]$BuildDir,
+        # Build-relative paths in, the kept subset out. Select-ScopedArtifact by default.
+        [scriptblock]$Selector = { param($Path) Select-ScopedArtifact -Path $Path }
     )
 
     $table = @{}
     $files = @(Get-ChildItem -LiteralPath $BuildDir -Recurse -File |
-        Where-Object { $_.Extension -in '.obj', '.exe' })
+        Where-Object { $_.Extension -in '.obj', '.lib', '.exe' })
 
     foreach ($file in $files) {
         $relative = [System.IO.Path]::GetRelativePath($BuildDir, $file.FullName) -replace '\\', '/'
-        if (@(Select-ScopedArtifact -Path @($relative)).Count -eq 0) { continue }
+        if (@(& $Selector @($relative)).Count -eq 0) { continue }
         $table[$relative] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     }
 
@@ -230,6 +263,104 @@ function Get-BuildPlan {
         [pscustomobject]@{ Label = 'Build 1 of 2 (compiler cache disabled)'; CacheEnabled = $false; Compare = $true }
         [pscustomobject]@{ Label = 'Build 2 of 2 (compiler cache disabled)'; CacheEnabled = $false; Compare = $true }
     )
+}
+
+# Where a CrossPath difference would come from: the build configuration. -like patterns
+# over repository-relative paths, for Resolve-GuardScope.
+$script:CrossPathWatch = @('*CMakeLists.txt', 'cmake/*', 'CMakePresets.json', 'build.ps1')
+
+function Test-CrossPathWarranted {
+    <#
+      .SYNOPSIS
+        Whether a Get-ChangeTier.ps1 result warrants -Mode CrossPath.
+      .DESCRIPTION
+        A change outside the watched files that bakes in an absolute path is caught by
+        the next nightly run, not on its PR: an accepted gap (#1140), since __FILE__
+        is tree-relative and the build configuration is where such a path comes from.
+    #>
+    param(
+        [Parameter(Mandatory)][object]$Change
+    )
+
+    $scope = Resolve-GuardScope -Change $Change -Detector @('Scripts/Test-ReleaseReproducibility.ps1') `
+        -Watch $script:CrossPathWatch
+    return ($scope.Mode -ne 'Scoped') -or (@($scope.Files).Count -gt 0)
+}
+
+function Select-CrossPathArtifact {
+    <#
+      .SYNOPSIS
+        The subset of build-relative paths -Mode CrossPath compares for one configuration.
+      .DESCRIPTION
+        Release: the two exes only. Its non-engine objects are covered by Debug's, and the
+        engine's ThinLTO bitcode keeps an absolute source_filename that never reaches the
+        exe. Debug: every object and lib, the dependencies' included, except CMake's
+        configure probes (any CMakeFiles/ subdirectory that is not a <target>.dir, and
+        FetchContent sub-builds): ShowIncludes/main.obj differs between two uncached
+        runs in one tree. Debug exes are not .obj/.lib, so they are out by construction.
+    #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Path,
+        [Parameter(Mandatory)][ValidateSet('Release', 'Debug')][string]$Configuration
+    )
+
+    $kept = [System.Collections.Generic.List[string]]::new()
+    foreach ($candidate in $Path) {
+        if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+        $normalised = $candidate -replace '\\', '/'
+
+        if ($Configuration -eq 'Release') {
+            if ($script:ScopedFile -contains $normalised) { $kept.Add($normalised) }
+            continue
+        }
+        if ($normalised -notmatch '\.(obj|lib)$') { continue }
+        if ($normalised -match '(^|/)CMakeFiles/(?![^/]+\.dir/)') { continue }
+        if ($normalised -match '(^|/)[^/]+-subbuild/') { continue }
+        $kept.Add($normalised)
+    }
+
+    return $kept
+}
+
+function Get-CMakeCacheValue {
+    <#
+      .SYNOPSIS
+        One entry's value from a CMakeCache.txt, or '' when it is absent.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$CachePath,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    if (-not (Test-Path -LiteralPath $CachePath)) { return '' }
+    $match = Select-String -LiteralPath $CachePath -Pattern "^$([regex]::Escape($Name)):\w+=(.*)$" |
+        Select-Object -First 1
+    if (-not $match) { return '' }
+    return $match.Matches[0].Groups[1].Value.Trim()
+}
+
+function Test-SameDepSources {
+    <#
+      .SYNOPSIS
+        '' when every recorded STRAT_DEPS_SOURCE_CACHE is set and equal, else the reason.
+      .DESCRIPTION
+        A tree configured without it clones the dependencies inside itself, and its
+        objects then differ from the other tree's by path: a failure that names the
+        configuration, not the toolchain. Checked so the gate fails on that, saying so.
+    #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Value
+    )
+
+    if (@($Value).Count -eq 0) { return 'no build tree recorded STRAT_DEPS_SOURCE_CACHE' }
+    if (@($Value | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        return 'a build tree was configured without STRAT_DEPS_SOURCE_CACHE'
+    }
+    $distinct = @($Value | Sort-Object -Unique)
+    if ($distinct.Count -gt 1) {
+        return "the build trees disagree on STRAT_DEPS_SOURCE_CACHE: $($distinct -join ' vs ')"
+    }
+    return ''
 }
 
 function Invoke-SelfTest {
@@ -341,6 +472,61 @@ function Invoke-SelfTest {
     Assert-Equal -Name 'every mode compares exactly two builds' `
         -Expected '2' -Actual "$(@($cache | Where-Object { $_.Compare }).Count)"
 
+    # --- cross-path scope -------------------------------------------------------
+    $debugCandidates = @(
+        'CMakeFiles/StratChessEvolved.dir/StratEngine/Eval.cpp.obj'
+        'CMakeFiles/StratChessTests.dir/StratChessTests/SeeTests.cpp.obj'
+        '_deps/catch2-build/src/CMakeFiles/Catch2.dir/Unity/unity_0_cxx.cxx.obj'
+        '_deps/catch2-build/src/Catch2d.lib'
+        'StratChessEvolved.exe'
+        'StratChessTests.exe'
+        'StratChessTests.pdb'
+        'CMakeFiles/ShowIncludes/main.obj'
+        'CMakeFiles/_CMakeLTOTest-CXX/bin/CMakeFiles/foo.dir/foo.cpp.obj'
+        'CMakeFiles/_CMakeLTOTest-CXX/bin/foo.lib'
+        '_deps/catch2-subbuild/CMakeFiles/x.obj'
+    )
+    $debugKept = @(Select-CrossPathArtifact -Path $debugCandidates -Configuration Debug)
+    Assert-Equal -Name 'CrossPath Debug keeps project and dependency objects and libs' `
+        -Expected '4' -Actual "$($debugKept.Count)"
+    Assert-Equal -Name "CrossPath Debug keeps Catch2's lib" `
+        -Expected 'True' -Actual "$($debugKept -contains '_deps/catch2-build/src/Catch2d.lib')"
+    # The probe the 2026-12-21 measurement found differing between two uncached runs.
+    Assert-Equal -Name 'FALSIFY: CrossPath Debug drops the ShowIncludes probe' `
+        -Expected 'False' -Actual "$($debugKept -contains 'CMakeFiles/ShowIncludes/main.obj')"
+    Assert-Equal -Name 'CrossPath Debug drops exes and PDBs' `
+        -Expected '0' -Actual "$(@($debugKept | Where-Object { $_ -match '\.(exe|pdb)$' }).Count)"
+
+    $releaseKept = @(Select-CrossPathArtifact -Path $debugCandidates -Configuration Release)
+    Assert-Equal -Name 'CrossPath Release keeps the two exes and no ThinLTO object' `
+        -Expected 'StratChessEvolved.exe,StratChessTests.exe' -Actual "$($releaseKept -join ',')"
+
+    # --- cross-path trigger ----------------------------------------------------
+    $triggerCases = @(
+        @{ Name = 'a CMakeLists.txt change runs it'; Files = @('CMakeLists.txt'); Failed = $false; Expected = 'True' }
+        @{ Name = 'a cmake/ module change runs it'; Files = @('cmake/DependencySources.cmake'); Failed = $false; Expected = 'True' }
+        @{ Name = 'a preset change runs it'; Files = @('CMakePresets.json'); Failed = $false; Expected = 'True' }
+        @{ Name = 'a build.ps1 change runs it'; Files = @('build.ps1'); Failed = $false; Expected = 'True' }
+        @{ Name = 'a change to this gate runs it'; Files = @('Scripts/Test-ReleaseReproducibility.ps1'); Failed = $false; Expected = 'True' }
+        @{ Name = 'a diff that could not be computed runs it'; Files = @(); Failed = $true; Expected = 'True' }
+        @{ Name = 'FALSIFY: an engine-only change does not run it'; Files = @('StratEngine/Eval.cpp'); Failed = $false; Expected = 'False' }
+        @{ Name = 'a CMakeLists.txt added in a subdirectory runs it'; Files = @('StratEngine/CMakeLists.txt'); Failed = $false; Expected = 'True' }
+        @{ Name = 'FALSIFY: a docs-only change does not run it'; Files = @('Docs/CI.md'); Failed = $false; Expected = 'False' }
+    )
+    foreach ($case in $triggerCases) {
+        $change = [pscustomobject]@{ ChangedFiles = $case.Files; DiffFailed = $case.Failed }
+        Assert-Equal -Name $case.Name -Expected $case.Expected -Actual "$(Test-CrossPathWarranted -Change $change)"
+    }
+
+    # --- dependency-source agreement ------------------------------------------
+    $sameDeps = Test-SameDepSources -Value @('C:/s/DepSources', 'C:/s/DepSources', 'C:/s/DepSources', 'C:/s/DepSources')
+    Assert-Equal -Name 'trees sharing one dependency-source cache agree' -Expected '' -Actual $sameDeps
+    # The trap the 2026-12-21 probe found.
+    Assert-Equal -Name 'FALSIFY: a tree without the dependency-source cache fails' `
+        -Expected 'True' -Actual "$((Test-SameDepSources -Value @('C:/s/DepSources', '')) -ne '')"
+    Assert-Equal -Name 'FALSIFY: trees on different dependency-source caches fail' `
+        -Expected 'True' -Actual "$((Test-SameDepSources -Value @('C:/s/DepSources', 'C:/t/DepSources')) -ne '')"
+
     $failures = $script:selfTestFailures
     if ($failures -gt 0) {
         Write-Host "$failures self-test case(s) FAILED." -ForegroundColor Red
@@ -355,6 +541,14 @@ if ($SelfTest) {
     exit 1
 }
 
+if ($CrossPathScope) {
+    $change = & (Join-Path $PSScriptRoot 'Get-ChangeTier.ps1') -BaseRef $BaseRef
+    $warranted = Test-CrossPathWarranted -Change $change
+    Write-Host "CrossPath gate warranted: $warranted" -ForegroundColor DarkGray
+    Write-Output $warranted.ToString().ToLowerInvariant()
+    exit 0
+}
+
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $buildScript = Join-Path $repoRoot 'build.ps1'
 $preset = if ($Config -eq 'Debug') { 'windows-clang-cl-debug' } else { 'windows-clang-cl' }
@@ -363,6 +557,151 @@ $buildDir = Join-Path $repoRoot "build\$preset"
 # The cache is private to this run in both modes: Cache needs a genuinely cold one to
 # start from, and Determinism must not be served by an existing one.
 $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) "strat-repro-cache-$([guid]::NewGuid().ToString('N'))"
+
+function Invoke-CrossPathBuild {
+    <#
+      .SYNOPSIS
+        Build all of one tree's configuration uncached, and hash what CrossPath compares.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$TreeRoot,
+        [Parameter(Mandatory)][ValidateSet('Release', 'Debug')][string]$Configuration
+    )
+
+    Write-Host "`n==> $Configuration in $TreeRoot" -ForegroundColor Cyan
+    & (Join-Path $TreeRoot 'build.ps1') all -Config $Configuration | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "$Configuration build in $TreeRoot failed (build.ps1 exited $LASTEXITCODE)."
+    }
+
+    $treePreset = if ($Configuration -eq 'Debug') { 'windows-clang-cl-debug' } else { 'windows-clang-cl' }
+    $treeBuildDir = Join-Path $TreeRoot "build\$treePreset"
+    $treeCache = Join-Path $treeBuildDir 'CMakeCache.txt'
+
+    # CCACHE_DISABLE is what keeps these builds uncached; it bypasses ccache and nothing
+    # else, so any other launcher would make this a comparison of cache hits.
+    $launcher = Get-CMakeCacheValue -CachePath $treeCache -Name 'CMAKE_CXX_COMPILER_LAUNCHER'
+    if ($launcher -and $launcher -ne 'ccache') {
+        throw "$treeBuildDir compiles through '$launcher', which CCACHE_DISABLE does not bypass."
+    }
+
+    # The selector runs inside Get-ArtifactHash and reads $Configuration from this scope.
+    $table = Get-ArtifactHash -BuildDir $treeBuildDir -Selector {
+        param($Path) Select-CrossPathArtifact -Path $Path -Configuration $Configuration
+    }
+    Write-Host "  $($table.Count) artifact(s) hashed." -ForegroundColor DarkGray
+
+    return [pscustomobject]@{
+        Hash       = $table
+        DepSources = Get-CMakeCacheValue -CachePath $treeCache -Name 'STRAT_DEPS_SOURCE_CACHE'
+    }
+}
+
+function Invoke-CrossPathGate {
+    <#
+      .SYNOPSIS
+        -Mode CrossPath: build HEAD in two detached worktrees at different path lengths
+        and compare. Returns the exit code.
+      .DESCRIPTION
+        Committed HEAD, not the working tree: the gate is about one commit, and CI is
+        where it runs. Both trees share the main checkout's git directory, so build.ps1
+        resolves the same pinned LLVM and the same dependency sources for both.
+    #>
+    $workRoot = Join-Path ([System.IO.Path]::GetTempPath()) "strat-crosspath-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    # The lengths differ, so a path anywhere in an artifact shows up as a difference.
+    $treeNames = @('a', 'tree-b-with-a-noticeably-longer-path')
+    $envNames = @('CCACHE_DISABLE', 'CMAKE_CXX_COMPILER_LAUNCHER', 'STRAT_DEPS_SOURCE_CACHE')
+    $savedEnv = @{}
+    foreach ($envName in $envNames) { $savedEnv[$envName] = [Environment]::GetEnvironmentVariable($envName) }
+
+    $createdTrees = [System.Collections.Generic.List[string]]::new()
+    $tables = @{}
+    $depValues = [System.Collections.Generic.List[string]]::new()
+    try {
+        $env:CCACHE_DISABLE = '1'
+        Remove-Item Env:\CMAKE_CXX_COMPILER_LAUNCHER -ErrorAction SilentlyContinue
+        # Pinned here, not left to each tree's build.ps1, so both trees are handed one
+        # value; the same default build.ps1 computes, beside the main checkout.
+        if (-not $env:STRAT_DEPS_SOURCE_CACHE) {
+            $commonDir = & git -C $repoRoot rev-parse --path-format=absolute --git-common-dir
+            if ($LASTEXITCODE -ne 0 -or -not $commonDir) { throw "Cannot resolve the main checkout of $repoRoot." }
+            $mainCheckout = $commonDir -replace '[\\/]\.git[\\/]?$', ''
+            $env:STRAT_DEPS_SOURCE_CACHE = (Join-Path (Split-Path $mainCheckout -Parent) 'StratChessSupport\DepSources') -replace '\\', '/'
+        }
+        Write-Host "  Dependency sources: $env:STRAT_DEPS_SOURCE_CACHE" -ForegroundColor DarkGray
+
+        foreach ($treeName in $treeNames) {
+            $tree = Join-Path $workRoot $treeName
+            & git -C $repoRoot worktree add --detach $tree HEAD | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "git worktree add $tree failed (exit $LASTEXITCODE)." }
+            $createdTrees.Add($tree)
+
+            $combined = @{}
+            foreach ($buildConfig in @('Release', 'Debug')) {
+                $built = Invoke-CrossPathBuild -TreeRoot $tree -Configuration $buildConfig
+                foreach ($key in $built.Hash.Keys) { $combined["$buildConfig/$key"] = $built.Hash[$key] }
+                $depValues.Add($built.DepSources)
+            }
+            $tables[$treeName] = $combined
+        }
+    }
+    finally {
+        foreach ($envName in $envNames) {
+            [Environment]::SetEnvironmentVariable($envName, $savedEnv[$envName])
+        }
+        foreach ($tree in $createdTrees) {
+            & git -C $repoRoot worktree remove --force $tree 2>&1 | Out-Host
+        }
+        if (Test-Path -LiteralPath $workRoot) {
+            Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        & git -C $repoRoot worktree prune 2>&1 | Out-Host
+    }
+
+    $first = $tables[$treeNames[0]]
+    $second = $tables[$treeNames[1]]
+    $verdict = Compare-ArtifactHash -First $first -Second $second
+    $releaseCount = @($first.Keys | Where-Object { $_ -like 'Release/*' }).Count
+    $debugCount = @($first.Keys | Where-Object { $_ -like 'Debug/*' }).Count
+
+    Write-Host "`n--- Cross-path summary ---" -ForegroundColor Cyan
+    Write-Host ("  {0,-22} {1}" -f 'Release exes', $releaseCount) -ForegroundColor DarkGray
+    Write-Host ("  {0,-22} {1}" -f 'Debug objects and libs', $debugCount) -ForegroundColor DarkGray
+    Write-Host ("  {0,-22} {1}" -f 'Differing', $verdict.Differing.Count) -ForegroundColor DarkGray
+    Write-Host ("  {0,-22} {1}" -f 'Present in one tree', $verdict.Missing.Count) -ForegroundColor DarkGray
+    foreach ($item in @($verdict.Differing) + @($verdict.Missing)) {
+        Write-Host "  DIFF  $item" -ForegroundColor Red
+    }
+
+    $depReason = Test-SameDepSources -Value @($depValues)
+    if ($depReason) {
+        Write-Host "`nFAIL: $depReason. The trees were not configured alike, so a difference" -ForegroundColor Red
+        Write-Host 'would name the configuration, not the toolchain.' -ForegroundColor Yellow
+        return 1
+    }
+    # Both builds would have to lose an exe for the comparison alone to miss it.
+    if ($releaseCount -ne $script:ScopedFile.Count -or $debugCount -eq 0) {
+        Write-Host "`nFAIL: expected $($script:ScopedFile.Count) Release exes and some Debug objects;" -ForegroundColor Red
+        Write-Host 'the scope filter or a target name moved.' -ForegroundColor Yellow
+        return 1
+    }
+    if (-not $verdict.Ok) {
+        Write-Host "`nFAIL: an artifact depends on where the tree lives." -ForegroundColor Red
+        Write-Host 'Look for an absolute path the build bakes in: a define, a /FI or -I the prefix map' -ForegroundColor Yellow
+        Write-Host 'does not cover, or a dependency built without the path flags (#1140 slice 1).' -ForegroundColor Yellow
+        Write-Host 'A shared compiler cache would hand that path from one worktree to another.' -ForegroundColor Yellow
+        return 1
+    }
+
+    Write-Host "`nPASS: $($verdict.Compared) artifact(s) byte-identical across both trees." -ForegroundColor Green
+    return 0
+}
+
+if ($Mode -eq 'CrossPath') {
+    Write-Host '==> Cross-path reproducibility (Release and Debug, two worktrees of HEAD)' -ForegroundColor Cyan
+    Write-Host '  Four uncached builds; this takes minutes.' -ForegroundColor DarkGray
+    exit (Invoke-CrossPathGate)
+}
 
 $useCache = $false
 if ($Mode -eq 'Cache') {
