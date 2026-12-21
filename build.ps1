@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     Drives the CMake presets in CMakePresets.json and exposes simple build verbs.
-    Builds with clang-cl, the only Windows toolchain; defaults to Release.
+    Builds with clang-cl from the pinned LLVM in Scripts/LlvmToolchain.psd1, the only
+    Windows toolchain, installing it on first use; defaults to Release.
 
     Imports the Visual Studio developer environment itself, so this works from a
     plain PowerShell, a git hook or an agent session — clang-cl needs
@@ -106,6 +107,9 @@ $ShardedTests = Join-Path $RepoRoot 'Scripts\Invoke-ShardedTests.ps1'
 # Test-ArtifactFreshness and Get-BuildRelevantSources: shared with
 # Get-BuildArtifact.ps1, which needs the same verdict at read time.
 . (Join-Path $RepoRoot 'Scripts\BuildFreshness.ps1')
+# The pinned LLVM: install, version check, tree reconcile and foreign-tool guard. Its
+# self-test is Install-LlvmToolchain.ps1's.
+. (Join-Path $RepoRoot 'Scripts\LlvmToolchain.ps1')
 
 function Resolve-ProcessorArchitecture {
     param(
@@ -445,8 +449,8 @@ if ($currentBlameIgnoreRevs -ne '.git-blame-ignore-revs') {
 # Developer environment
 #
 # vcvars64.bat is the only supported way to get the compiler's INCLUDE/LIB and
-# the Windows SDK onto the environment. It also puts cmake and ninja on PATH;
-# VS's LLVM directory (clang-cl, lld-link, llvm-rc) is moved to the front below.
+# the Windows SDK onto the environment. It also puts cmake and ninja on PATH.
+# The compiler is not VS's: the pinned LLVM's bin goes first on PATH below.
 # ---------------------------------------------------------------------------
 function Import-VsDevEnvironment {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -484,23 +488,15 @@ function Import-VsDevEnvironment {
         }
     }
 
-    # vcvars64 appends VS's LLVM directory after the machine PATH, so a standalone
-    # LLVM install wins the bare `clang-cl` lookup the presets make. The Windows
-    # runner image has one with an older clang. Put VS's copy first, so CI, release
-    # and local builds all use the compiler the VS install ships.
-    $vsLlvmBin = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin'
-    $env:PATH = "$vsLlvmBin;$env:PATH"
-
-    # Check the compiler here rather than letting CMake fail later: a missing
-    # clang-cl otherwise surfaces as a configure error about a broken compiler,
-    # which does not say which VS component to install.
-    $clangCl = Get-Command clang-cl -ErrorAction SilentlyContinue
-    if (-not $clangCl -or (Split-Path $clangCl.Source -Parent) -ine $vsLlvmBin) {
-        Write-Error "clang-cl not found in $vsLlvmBin. Install the 'C++ Clang tools for Windows' VS component."
-        exit 1
-    }
-    $clangVersion = & $clangCl.Source --version | Select-Object -First 1
-    Write-Host "Compiler: $clangVersion ($($clangCl.Source))" -ForegroundColor DarkGray
+    # The pinned LLVM, installed into StratChessSupport\Toolchains on first use. There is
+    # no fallback to VS's clang-cl: two compilers could then produce a shipping exe and
+    # nothing would say which did, so any install or version failure throws and stops the
+    # build here. Its bin goes first on PATH and every other LLVM directory leaves it (VS's,
+    # which vcvars64 appends, and the runner image's): the compiler itself is named at
+    # configure, but CMake also searches PATH for optional tools.
+    $llvm = Initialize-PinnedLlvm -RepoRoot $RepoRoot
+    $script:LlvmBin = $llvm.Bin
+    Write-Host "Compiler: $($llvm.VersionLine) ($(Join-Path $llvm.Bin 'clang-cl.exe'))" -ForegroundColor DarkGray
 }
 
 # Shared dependency sources (cmake/DependencySources.cmake): one checkout per tag in
@@ -646,6 +642,11 @@ function Invoke-CMakeBuild {
             $env:CCACHE_COMPILERCHECK = 'content'
         }
 
+        # A tree configured with any compiler but the pin -- a bare 'clang-cl', VS's copy, an
+        # older pin -- loses its cache here and is configured afresh: CMake cannot switch
+        # compilers in place.
+        Reset-ForeignToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin
+
         # Configure only when there is no cache: Ninja re-runs CMake by itself when
         # CMakeLists.txt or CMakePresets.json change, so configuring every time only
         # adds latency. An existing tree still has its launcher decision reconciled --
@@ -655,7 +656,11 @@ function Invoke-CMakeBuild {
             Write-Host "`n==> Configuring $Preset" -ForegroundColor Cyan
             # --log-level=WARNING drops the ~20 lines of compiler-ABI/pthread probing
             # CMake emits on every reconfigure; warnings and errors still surface.
-            $configureArgs = @('--preset', $Preset, '--log-level=WARNING')
+            # The compiler is named here, not in the presets, so the manifest is the one
+            # place that says which clang-cl builds. A tree configured outside this script
+            # gets cl.exe, which CMakeLists.txt refuses, rather than whatever clang-cl
+            # PATH happens to hold.
+            $configureArgs = @('--preset', $Preset, '--log-level=WARNING') + @(Get-LlvmConfigureArgs -Bin $script:LlvmBin)
             if ($compilerCache) { $configureArgs += @('-D', 'CMAKE_CXX_COMPILER_LAUNCHER:STRING=ccache') }
 
             Invoke-CMakeConfigure -Arguments $configureArgs
@@ -665,6 +670,11 @@ function Invoke-CMakeBuild {
                                                  -LauncherWanted ([bool]$compilerCache)
             if ($action -ne 'none') { Repair-CompilerLauncher -Action $action -CachedLauncher $cachedLauncher }
         }
+
+        # Every LLVM tool the tree records must come from the pin. This is what keeps VS's
+        # clang 22 and the runner image's LLVM out for good, whatever CMake finds. Checked
+        # again after the build, since Ninja may re-run CMake itself.
+        Assert-PinnedToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin
 
         $label = if ($Targets) { $Targets -join ', ' } else { 'all targets' }
         Write-Host "`n==> Building $label ($Preset)" -ForegroundColor Cyan
@@ -681,6 +691,7 @@ function Invoke-CMakeBuild {
             Write-Error "Build failed (exit $LASTEXITCODE): $label"
             exit $LASTEXITCODE
         }
+        Assert-PinnedToolchainTree -BuildDir $BuildDir -Bin $script:LlvmBin
     } finally {
         Pop-Location
     }

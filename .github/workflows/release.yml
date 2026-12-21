@@ -76,6 +76,11 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
           "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
 
+      # The shipped compiler: the pin in Scripts/LlvmToolchain.psd1. Fails the job on any
+      # error; build.ps1 refuses every other LLVM.
+      - name: Set up pinned LLVM
+        uses: ./.github/actions/setup-llvm
+
       # Uncached, like Nightly's extended-tests: a wrong cached object must not reach
       # the shipped binary. build.ps1 adds no compiler cache under GITHUB_ACTIONS, and
       # this job sets up none. -Publish is the windows-clang-cl-publish preset, Release
@@ -106,8 +111,8 @@ jobs:
       # A skeleton the owner completes on the draft before publishing.
       - name: Write release notes
         run: |
-          # build.ps1 imports the VS environment into its own process only, so clang-cl
-          # is not on this step's PATH; CMake recorded the version it detected.
+          # build.ps1 puts the pinned LLVM on its own process's PATH only, so clang-cl
+          # is not on this step's; CMake recorded the version it detected.
           $compilerFile = Get-ChildItem build\windows-clang-cl-publish\CMakeFiles -Recurse -Filter CMakeCXXCompiler.cmake | Select-Object -First 1
           $clang = 'clang-cl ' + (Select-String -Path $compilerFile.FullName -Pattern 'set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)').Matches[0].Groups[1].Value
           @(

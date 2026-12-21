@@ -1,0 +1,32 @@
+name: Set up the pinned LLVM
+description: >
+  Install the LLVM release pinned in Scripts/LlvmToolchain.psd1 (Windows only) and output the
+  path of its clang-cl. Fails the job on any error: there is no fallback compiler.
+
+# build.ps1 would install the pin on its own; this step exists so that setup-ccache can hash
+# the compiler before the build, and so that a download, digest or extraction failure is
+# attributed to a named step rather than surfacing inside the build log.
+#
+# Deliberately unlike setup-ccache in two ways:
+#   - It fails the job. ccache is an accelerator with a working fallback; the compiler has
+#     none, and building with another clang-cl would ship an exe nothing identifies.
+#   - No actions/cache. A download per run is cheaper than adding ~270 MB to the
+#     repository's 10 GB cache budget and reasoning about its eviction.
+#
+# It installs to the path build.ps1 computes, <workspace parent>/StratChessSupport/Toolchains,
+# so the build finds the install valid and does not download again.
+
+outputs:
+  clang-cl:
+    description: Absolute path of the pinned clang-cl.exe.
+    value: ${{ steps.install.outputs['clang-cl'] }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install pinned LLVM
+      id: install
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File "${{ github.workspace }}/Scripts/Install-LlvmToolchain.ps1" -GitHubOutput
+        exit $LASTEXITCODE

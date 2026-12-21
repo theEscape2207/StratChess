@@ -5,16 +5,13 @@
     {
       "name": "windows-base",
       "hidden": true,
-      "description": "Run from a VS Developer PowerShell so clang-cl, llvm-rc, lld-link and ninja are on PATH, with VS's VC\\Tools\\Llvm\\x64\\bin first: the shell appends it after the machine PATH, where a standalone LLVM would win (build.ps1 does this itself).CMAKE_RC_COMPILER is llvm-rc: the Windows SDK rc.exe is the only tool in this chain that is not long-path aware and fails with RC1109 under a deep build path. llvm-rc has no such limit, and this repo has no .rc files of its own, so it only ever compiles the manifest CMake generates. It ships with the same VS 'C++ Clang tools for Windows' component clang-cl comes from.",
+      "description": "Names no compiler: build.ps1 passes CMAKE_CXX_COMPILER and CMAKE_RC_COMPILER at configure, from the pinned LLVM in Scripts/LlvmToolchain.psd1, so the manifest is the only place that says which clang-cl builds. A tree configured without them gets cl.exe, which CMakeLists.txt refuses, rather than whichever clang-cl PATH holds; run build.ps1 once before configuring from Visual Studio. The resource compiler is llvm-rc because the Windows SDK rc.exe is not long-path aware and fails with RC1109 under a deep build path.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": {
         "type": "equals",
         "lhs": "${hostSystemName}",
         "rhs": "Windows"
-      },
-      "cacheVariables": {
-        "CMAKE_RC_COMPILER": "llvm-rc"
       }
     },
     {
@@ -23,8 +20,7 @@
       "displayName": "Windows / clang-cl + Ninja (Release)",
       "description": "The shipping configuration, and the only Windows toolchain.",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_CXX_COMPILER": "clang-cl"
+        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {

@@ -30,6 +30,13 @@ inputs:
       Cache key prefix identifying this build configuration. Never share one between
       configurations -- see the object-cache step below.
     required: true
+  compiler:
+    description: >
+      Windows only: absolute path of the clang-cl the build will run, from setup-llvm. Its
+      SHA-256 becomes ccache's compiler_check. Left empty, Windows keeps ccache's default
+      mtime check, which misses after every runner-image change.
+    required: false
+    default: ''
 
 outputs:
   available:
@@ -131,6 +138,8 @@ runs:
       id: install-windows
       if: runner.os == 'Windows'
       shell: pwsh
+      env:
+        COMPILER: ${{ inputs.compiler }}
       run: |
         $version = '4.13.6'
         $sha256 = '3d7cebb05850ad704e197b3f1d3f0f924ab6c9fdfc561578e146184fe9d89380'
@@ -181,24 +190,19 @@ runs:
         }
 
         # compiler_check is pinned to clang-cl's SHA-256 instead of ccache's default, mtime.
-        # Runner images reinstall VS, so an unchanged clang-cl gets a new mtime on every image,
-        # and a leg on one image then misses every object of a cache saved on another (evidence:
-        # draft PR #1044). This is the clang-cl build.ps1 runs: the same vswhere -latest lookup,
-        # and build.ps1 refuses any clang-cl outside that VS's LLVM directory (the image also
-        # carries a standalone LLVM). If hashing fails the default stays: misses, never a wrong hit.
+        # The pin is downloaded afresh on every run, so its mtime is new every time and the
+        # default would miss every object. The caller passes the clang-cl setup-llvm installed, which is the only one
+        # build.ps1 accepts. Hashing that file -- never VS's clang-cl -- is what stops a cache
+        # saved by an older compiler serving its objects to this one. If hashing fails the
+        # default stays: misses, never a wrong hit.
         try {
-            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-            $vsRoot = (& $vswhere -latest -property installationPath) | Select-Object -First 1
-            if ($LASTEXITCODE -ne 0) { throw "vswhere exit $LASTEXITCODE" }
-            $clang = Join-Path $vsRoot 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
-            $clangSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $clang -ErrorAction Stop).Hash
+            if (-not $env:COMPILER) { throw 'no compiler input' }
+            $clangSha = (Get-FileHash -Algorithm SHA256 -LiteralPath $env:COMPILER -ErrorAction Stop).Hash
             if (-not $clangSha) { throw 'empty hash' }
             "CCACHE_COMPILERCHECK=string:$clangSha" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-            Write-Host "ccache compiler_check = string:$clangSha ($clang)"
+            Write-Host "ccache compiler_check = string:$clangSha ($env:COMPILER)"
         } catch {
-            # The pwsh wrapper ends the step with `exit $LASTEXITCODE`; vswhere's must not leak there.
-            $global:LASTEXITCODE = 0
-            Write-Host "::warning::clang-cl not hashed ($_); ccache keeps compiler_check=mtime, so a runner-image change misses the whole cache."
+            Write-Host "::warning::clang-cl not hashed ($_); ccache keeps compiler_check=mtime, so it misses the whole cache."
         }
 
         # CCACHE_DIR is pinned rather than left at its %LOCALAPPDATA% default so the cache

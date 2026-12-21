@@ -253,10 +253,13 @@ conditions live in [SearchTelemetry.h](../StratEngine/SearchTelemetry.h).
 
 Configure CMake with `-DSTRAT_TT_STATS=1` for TT counts or `-DSTRAT_SEARCH_PROFILE=1` for search
 profiles, then rebuild the executable. Run the following from the repository root in a
-**Visual Studio Developer PowerShell**, so raw CMake can find the compiler and SDK:
+**Visual Studio Developer PowerShell**, so raw CMake can find the SDK, after one `build.ps1` run has
+installed the pinned compiler the presets do not name
+([Workflow → Raw CMake invocation](Workflow.md#raw-cmake-invocation-fallback)):
 
 ```powershell
-cmake --preset windows-clang-cl -B build/windows-clang-cl-profile -DSTRAT_TT_STATS=1 -DSTRAT_SEARCH_PROFILE=1
+$llvm = '<repos>/StratChessSupport/Toolchains/llvm-<Version>/bin'
+cmake --preset windows-clang-cl -B build/windows-clang-cl-profile -DSTRAT_TT_STATS=1 -DSTRAT_SEARCH_PROFILE=1 -D CMAKE_CXX_COMPILER=$llvm/clang-cl.exe -D CMAKE_RC_COMPILER=$llvm/llvm-rc.exe
 cmake --build build/windows-clang-cl-profile --target StratChessEvolved
 ```
 

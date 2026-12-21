@@ -193,6 +193,13 @@ the tag. Tracked in #180.
 ... Run-EloMatch.ps1 -ReferenceTag elo-reference-v1
 ```
 
+**v2 spans the toolchain boundary (#1143).** Its cached exe is a VS clang 22.1.3 build; from
+2026-12-21 every local candidate builds with the pinned LLVM 23.1.7. The two search the identical tree
+at nps parity ([`local.md`](local.md), 2026-12-21 row), so v2 stays the reference: a v3 cut at the
+adoption commit would be search-identical to it. A toolchain change that is not search-identical
+reopens the question. Rebuilding v2 from its tag on a cache miss uses that tag's `build.ps1` and so
+VS's compiler, which reproduces the original only while VS ships 22.1.3.
+
 v1 predates the CMake migration, so rebuilding it from its tag uses that tag's own MSBuild
 `build.ps1` and needs the sibling spdlog/nlohmann checkouts to still exist. `Run-EloMatch.ps1` warns
 when it rebuilds a pre-migration reference — but only on a cache *miss*. A cached v1 binary is used

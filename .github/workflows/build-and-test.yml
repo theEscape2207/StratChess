@@ -388,6 +388,12 @@ jobs:
           path: build/dep-sources
           key: dep-sources-win-spdlog-v1.17.0-json-v3.12.0-catch2-v3.16.1
 
+      # Before ccache, which hashes the clang-cl this installs into compiler_check.
+      # Fails the job on any error: there is no fallback compiler.
+      - name: Set up pinned LLVM
+        id: llvm
+        uses: ./.github/actions/setup-llvm
+
       # BOTH legs (#380). Release was cached first (#377) and moved the job by only
       # ~5 s, because this is a two-leg matrix and both legs must finish -- so the
       # job's duration is the slower one, and caching one leg just hands the floor
@@ -401,6 +407,7 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           key: ccache-windows-clang-cl-${{ matrix.config == 'Release' && 'release' || 'debug' }}
+          compiler: ${{ steps.llvm.outputs['clang-cl'] }}
 
       - name: Zero ccache stats
         if: steps.ccache.outputs.available == 'true'
@@ -410,9 +417,9 @@ jobs:
       # StratChessEvolved target alone, so a tests-only build never performs the
       # ThinLTO link that ships.
       #
-      # build.ps1 imports the VS developer environment itself, so no separate
-      # setup step is needed here. If a runner image ever lacks the VS Clang
-      # component, build.ps1 names the component to install.
+      # build.ps1 imports the VS developer environment itself (SDK, STL, CMake,
+      # Ninja) and builds with the pinned LLVM the step above installed; it logs
+      # the compiler's version and path, and refuses any other LLVM tool.
       #
       # The launcher reaches CMake as an environment variable rather than a -D,
       # because build.ps1 drives a preset and takes no pass-through for cache

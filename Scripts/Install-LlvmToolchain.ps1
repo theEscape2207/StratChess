@@ -220,6 +220,76 @@ function Invoke-SelfTest {
         }
     }
 
+    # The tree reconcile (D6): only the exact pinned clang-cl, however spelled, keeps a tree.
+    $pinnedCompiler = 'C:\S\Toolchains\llvm-23.1.7\bin\clang-cl.exe'
+    $treeCases = @(
+        @{ Name = 'a tree on the pinned clang-cl is kept'; Cached = $pinnedCompiler; Expected = 'none' }
+        @{ Name = 'a case or slash variant of the pin is kept'; Cached = 'c:/s/toolchains/LLVM-23.1.7/bin/clang-cl.exe'; Expected = 'none' }
+        @{ Name = "FALSIFY: the bare 'clang-cl' older presets recorded resets"; Cached = 'clang-cl'; Expected = 'reset' }
+        @{ Name = "FALSIFY: VS's clang-cl resets"; Cached = 'C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/Llvm/x64/bin/clang-cl.exe'; Expected = 'reset' }
+        @{ Name = 'FALSIFY: an older pin resets'; Cached = 'C:/S/Toolchains/llvm-23.1.6/bin/clang-cl.exe'; Expected = 'reset' }
+        @{ Name = 'a cache with no compiler entry resets'; Cached = ''; Expected = 'reset' }
+    )
+    foreach ($case in $treeCases) {
+        $got = Get-ToolchainTreeAction -CachedCompiler $case.Cached -PinnedCompiler $pinnedCompiler
+        if ($got -eq $case.Expected) { Write-Host "  PASS  $($case.Name)" -ForegroundColor Green }
+        else {
+            Write-Host "  FAIL  $($case.Name) (expected '$($case.Expected)', got '$got')" -ForegroundColor Red
+            $failures++
+        }
+    }
+
+    # The configure-time guard (D6). Expected lists the entries it must name, none when it passes.
+    $pinnedBin = 'C:\S\Toolchains\llvm-23.1.7\bin'
+    $pinnedCache = @(
+        '// comment line'
+        'CMAKE_CXX_COMPILER:FILEPATH=C:/S/Toolchains/llvm-23.1.7/bin/clang-cl.exe'
+        'CMAKE_LINKER:FILEPATH=c:/s/toolchains/llvm-23.1.7/bin/lld-link.exe'
+        'CMAKE_AR:FILEPATH=C:/S/Toolchains/llvm-23.1.7/bin/llvm-lib.exe'
+        'CMAKE_RC_COMPILER:UNINITIALIZED=C:/S/Toolchains/llvm-23.1.7/bin/llvm-rc.exe'
+        'CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS:FILEPATH=CMAKE_CXX_COMPILER_CLANG_SCAN_DEPS-NOTFOUND'
+    )
+    $guardCases = @(
+        @{ Name = 'a tree using only pinned tools passes'; Lines = $pinnedCache; Expected = @() }
+        @{ Name = 'FALSIFY: an llvm-ar from C:\Program Files\LLVM\bin fails and is named'
+           Lines = $pinnedCache + 'CMAKE_CXX_COMPILER_AR:FILEPATH=C:/Program Files/LLVM/bin/llvm-ar.exe'
+           Expected = @('CMAKE_CXX_COMPILER_AR=C:/Program Files/LLVM/bin/llvm-ar.exe') }
+        @{ Name = 'FALSIFY: a bare tool name fails, since PATH would resolve it'
+           Lines = $pinnedCache + 'CMAKE_RC_COMPILER:UNINITIALIZED=llvm-rc'
+           Expected = @('CMAKE_RC_COMPILER=llvm-rc') }
+        @{ Name = 'non-LLVM tools, flags and internal entries are ignored'
+           Lines = $pinnedCache + @(
+               'CMAKE_MAKE_PROGRAM:FILEPATH=C:/Program Files/CMake/bin/ninja.exe'
+               'CMAKE_CXX_COMPILER_LAUNCHER:STRING=ccache'
+               'CMAKE_CXX_FLAGS:STRING=/DWIN32 /clang:-Wall'
+               'CMAKE_CXX_COMPILER_ID_RUN:INTERNAL=C:/Program Files/LLVM/bin/clang.exe')
+           Expected = @() }
+    )
+    foreach ($case in $guardCases) {
+        $got = @(Find-ForeignLlvmTool -CacheLines $case.Lines -PinnedBin $pinnedBin)
+        if (($got -join '|') -ceq (@($case.Expected) -join '|')) { Write-Host "  PASS  $($case.Name)" -ForegroundColor Green }
+        else {
+            Write-Host "  FAIL  $($case.Name) (expected '$($case.Expected -join '; ')', got '$($got -join '; ')')" -ForegroundColor Red
+            $failures++
+        }
+    }
+
+    # The build PATH: the pin first, every other LLVM directory dropped, the rest in order.
+    $pathRoot = Join-Path $scratch 'path-case'
+    $vsLlvm = Join-Path $pathRoot 'vs-llvm'
+    $imageLlvm = Join-Path $pathRoot 'image-llvm'
+    $plainDir = Join-Path $pathRoot 'tools'
+    foreach ($d in $vsLlvm, $imageLlvm, $plainDir) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    New-Item -ItemType File -Path (Join-Path $vsLlvm 'clang-cl.exe') | Out-Null
+    New-Item -ItemType File -Path (Join-Path $imageLlvm 'clang.exe') | Out-Null
+    New-Item -ItemType File -Path (Join-Path $plainDir 'ninja.exe') | Out-Null
+    $gotPath = Get-PinnedToolchainPath -PathValue "$imageLlvm;$plainDir;;$vsLlvm" -Bin $pinnedBin
+    if ($gotPath -ceq "$pinnedBin;$plainDir") { Write-Host '  PASS  the build PATH puts the pin first and drops every other LLVM directory' -ForegroundColor Green }
+    else {
+        Write-Host "  FAIL  the build PATH: got '$gotPath'" -ForegroundColor Red
+        $failures++
+    }
+
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
     # Exits here rather than returning a verdict: anything leaking into the return value
     # would make an array, which is truthy whatever it holds.

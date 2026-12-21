@@ -220,11 +220,13 @@ $buildDir    = Join-Path $RepoRoot 'build\windows-clang-cl-coverage'
 $testExe     = Join-Path $buildDir 'StratChessTests.exe'
 $profileDir  = Join-Path $buildDir 'profile'
 
-# In-process, so the VS environment build.ps1 imports stays on this process's PATH.
+# In-process, so the VS environment and the pinned LLVM build.ps1 puts first stay on this
+# process's PATH.
 & $buildScript tests -Coverage
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# llvm-profdata and llvm-cov ship beside clang-cl in the VS LLVM component.
+# llvm-profdata and llvm-cov are members of the pinned LLVM install (Scripts/LlvmToolchain.psd1),
+# beside clang-cl.
 $llvmBin = Split-Path (Get-Command clang-cl).Source -Parent
 $profdata = Join-Path $llvmBin 'llvm-profdata.exe'
 $llvmCov  = Join-Path $llvmBin 'llvm-cov.exe'

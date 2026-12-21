@@ -24,6 +24,28 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Windows builds use the pinned LLVM 23.1.7 (#1143, slice 3)
+
+### Changed
+- **The shipping compiler is now clang-cl 23.1.7 from `Scripts/LlvmToolchain.psd1`, not the one
+  Visual Studio bundles (22.1.3).** `build.ps1`, `Measure-CpuProfile.ps1` and every Windows CI job
+  (`build-and-test`, Nightly `lint-deep-windows` and `coverage`, `release.yml`) build with it, and
+  nothing falls back to VS's: an install or version failure fails the build. Clang 23 keeps
+  anonymous-namespace names path-independent, which #1140's cross-worktree compiler cache needs.
+- `CMakePresets.json` names no compiler; `build.ps1` passes the pinned `clang-cl` and `llvm-rc` at
+  configure and drops every other LLVM directory from its PATH. An existing tree on another compiler
+  is configured afresh, once, and a guard fails any build whose cache records an LLVM tool outside the
+  pin. A Visual Studio configure of a tree `build.ps1` never configured is now refused (`cl.exe`).
+- CI: a new `setup-llvm` action installs the pin and fails the job on error, with no Actions cache.
+  `setup-ccache` hashes that `clang-cl` for `compiler_check` instead of VS's, so clang-22 objects
+  saved under the unchanged keys miss rather than serving 23 builds.
+- Lint stays on major 22, and `elo-reference-v2` (a VS-22 build) stays the reference: the two
+  compilers search the identical tree.
+
+### Results
+- nps parity with VS clang 22.1.3 on the identical tree: +0.68% [+0.42, +0.95] vs merge-base
+  (as built), slice B's ordered pair +1.14% [+0.72, +1.56] (`Measurements/local.md`, 2026-12-21).
+
 ## 2026-12-21: Installer for the pinned LLVM toolchain (#1143, slice 2)
 
 ### Added
