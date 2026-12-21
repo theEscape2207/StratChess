@@ -40,8 +40,8 @@
                    makes the mode mean anything. Comparing the cold cached build with
                    the warm one compares a cache entry against the copy it was made
                    from, which holds however wrong the cache is; against an uncached
-                   reference the comparison asserts the property Docs/CI.md's ccache
-                   gate rests on -- that building through the cache ships what the
+                   reference the comparison asserts the property the local sccache
+                   (Docs/Workflow.md -> Compiler cache) rests on -- that building through the cache ships what the
                    compiler alone produces. Skipped when no cache is installed.
     CrossPath   -- four uncached builds: Release and Debug in each of two detached
                    worktrees of HEAD at different path lengths. Asserts what a cache
@@ -219,7 +219,9 @@ function Get-ArtifactHash {
 function Get-CacheHitCount {
     <#
       .SYNOPSIS
-        Cache hits recorded in a `ccache --print-stats` dump (tab-separated key/value).
+        Cache hits in parsed `sccache --show-stats --stats-format=json`, summed over
+        languages. cache_hits already includes the direct-mode ones, which sccache also
+        reports on their own as direct_cache_hits, so only it is read.
       .DESCRIPTION
         -Mode Cache is worthless unless the second build actually read the cache: a
         launcher that silently did not engage turns it into a slower rerun of
@@ -227,13 +229,13 @@ function Get-CacheHitCount {
         the two apart.
     #>
     param(
-        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$StatsLine
+        [Parameter(Mandatory)][object]$Stats
     )
 
     $hits = 0
-    foreach ($line in $StatsLine) {
-        $match = [regex]::Match($line, '^(?<key>direct_cache_hit|preprocessed_cache_hit)\s+(?<value>\d+)\s*$')
-        if ($match.Success) { $hits += [int]$match.Groups['value'].Value }
+    $counter = $Stats.stats.PSObject.Properties['cache_hits']
+    if ($counter) {
+        foreach ($language in $counter.Value.counts.PSObject.Properties) { $hits += [long]$language.Value }
     }
 
     return $hits
@@ -439,22 +441,17 @@ function Invoke-SelfTest {
         -Expected 'False' -Actual "$($empty.Ok)"
 
     # --- cache warmth --------------------------------------------------------
-    $warmStats = @(
-        'cache_miss	3'
-        'direct_cache_hit	97'
-        'preprocessed_cache_hit	5'
-        'remote_storage_hit	0'
-    )
-    Assert-Equal -Name 'both hit kinds count towards warmth' `
-        -Expected '102' -Actual "$(Get-CacheHitCount -StatsLine $warmStats)"
+    # sccache 0.22's JSON shape, trimmed to the counters read.
+    # Measured shape: an all-hits build reported 156 cache_hits, all 156 also direct.
+    $warmStats = '{"stats":{"cache_hits":{"counts":{"C/C++":102}},"direct_cache_hits":{"counts":{"C/C++":97}},"cache_misses":{"counts":{"C/C++":3}}}}' | ConvertFrom-Json
+    Assert-Equal -Name 'direct-mode hits are not counted twice' -Expected '102' -Actual "$(Get-CacheHitCount -Stats $warmStats)"
 
     # The situation the warmth check exists for: a cache that was never consulted.
-    $coldStats = @('cache_miss	114', 'direct_cache_hit	0', 'preprocessed_cache_hit	0')
-    Assert-Equal -Name 'FALSIFY: a cache that served nothing reports zero hits' `
-        -Expected '0' -Actual "$(Get-CacheHitCount -StatsLine $coldStats)"
+    $coldStats = '{"stats":{"cache_hits":{"counts":{}},"direct_cache_hits":{"counts":{}},"cache_misses":{"counts":{"C/C++":114}}}}' | ConvertFrom-Json
+    Assert-Equal -Name 'FALSIFY: a cache that served nothing reports zero hits' -Expected '0' -Actual "$(Get-CacheHitCount -Stats $coldStats)"
 
-    Assert-Equal -Name 'a stats dump with no hit fields reports zero hits' `
-        -Expected '0' -Actual "$(Get-CacheHitCount -StatsLine @('cleanups_performed	0', ''))"
+    $noCounters = '{"stats":{"compile_requests":0}}' | ConvertFrom-Json
+    Assert-Equal -Name 'a stats dump with no hit counters reports zero hits' -Expected '0' -Actual "$(Get-CacheHitCount -Stats $noCounters)"
 
     # --- build plan ----------------------------------------------------------
     $determinism = @(Get-BuildPlan -Mode Determinism)
@@ -566,9 +563,11 @@ $buildScript = Join-Path $repoRoot 'build.ps1'
 $preset = Get-PresetName -Configuration $Config
 $buildDir = Join-Path $repoRoot "build\$preset"
 
-# The cache is private to this run in both modes: Cache needs a genuinely cold one to
-# start from, and Determinism must not be served by an existing one.
+# Cache mode's cache is private to this run, so it starts genuinely cold, and served by a
+# private server: sccache reads its directory once, at server start, so the shared server
+# on build.ps1's port would fill the shared cache instead. Determinism builds uncached.
 $cacheDir = Join-Path ([System.IO.Path]::GetTempPath()) "strat-repro-cache-$([guid]::NewGuid().ToString('N'))"
+$privateSccachePort = '4228'
 
 function Invoke-CrossPathBuild {
     <#
@@ -593,11 +592,11 @@ function Invoke-CrossPathBuild {
     $treeBuildDir = Join-Path $TreeRoot "build\$(Get-PresetName -Configuration $Configuration)"
     $treeCache = Join-Path $treeBuildDir 'CMakeCache.txt'
 
-    # CCACHE_DISABLE is what keeps these builds uncached; it bypasses ccache and nothing
-    # else, so any other launcher would make this a comparison of cache hits.
+    # Uncached means no launcher at all: STRAT_NO_COMPILER_CACHE keeps build.ps1 from
+    # setting one, and CMAKE_CXX_COMPILER_LAUNCHER is cleared so CI's ccache stays out.
     $launcher = Get-CMakeCacheValue -CachePath $treeCache -Name 'CMAKE_CXX_COMPILER_LAUNCHER'
-    if ($launcher -and $launcher -ne 'ccache') {
-        throw "$treeBuildDir compiles through '$launcher', which CCACHE_DISABLE does not bypass."
+    if ($launcher) {
+        throw "$treeBuildDir compiles through '$launcher'; this gate compares uncached builds."
     }
 
     # The selector runs inside Get-ArtifactHash and reads $Configuration from this scope.
@@ -629,7 +628,7 @@ function Invoke-CrossPathGate {
     $workRoot = Join-Path ([System.IO.Path]::GetTempPath()) "strat-crosspath-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     # The lengths differ, so a path anywhere in an artifact shows up as a difference.
     $treeNames = @('a', 'tree-b-with-a-noticeably-longer-path')
-    $envNames = @('CCACHE_DISABLE', 'CMAKE_CXX_COMPILER_LAUNCHER', 'STRAT_DEPS_SOURCE_CACHE')
+    $envNames = @('STRAT_NO_COMPILER_CACHE', 'CMAKE_CXX_COMPILER_LAUNCHER', 'STRAT_DEPS_SOURCE_CACHE')
     # build.ps1 exports STRAT_DEPS_SOURCE_CACHE into this process, hence restored too.
     $savedEnv = @{}
     foreach ($envName in $envNames) { $savedEnv[$envName] = [Environment]::GetEnvironmentVariable($envName) }
@@ -638,7 +637,7 @@ function Invoke-CrossPathGate {
     $tables = @{}
     $depValues = [System.Collections.Generic.List[string]]::new()
     try {
-        $env:CCACHE_DISABLE = '1'
+        $env:STRAT_NO_COMPILER_CACHE = '1'
         Remove-Item Env:\CMAKE_CXX_COMPILER_LAUNCHER -ErrorAction SilentlyContinue
         # STRAT_DEPS_SOURCE_CACHE is left to build.ps1 (CI's value, or its default beside the
         # main checkout both trees share); Test-SameDepSources checks the trees agreed.
@@ -720,14 +719,13 @@ if ($Mode -eq 'CrossPath') {
     exit (Invoke-CrossPathGate -Configurations $crossConfigs)
 }
 
-$useCache = $false
-if ($Mode -eq 'Cache') {
-    if (-not (Get-Command ccache -CommandType Application -ErrorAction SilentlyContinue)) {
-        Write-Host 'SKIP: -Mode Cache needs ccache on PATH, and it is not installed.' -ForegroundColor Yellow
-        Write-Host 'Docs/Workflow.md -> Compiler cache covers installing it.' -ForegroundColor Yellow
-        exit 0
-    }
-    $useCache = $true
+$useCache = $Mode -eq 'Cache'
+$sccacheExe = $null
+if ($useCache) {
+    # The pin build.ps1 uses, installed here first so the stats below read the same binary.
+    . (Join-Path $PSScriptRoot 'LlvmToolchain.ps1')
+    . (Join-Path $PSScriptRoot 'CompilerCache.ps1')
+    $sccacheExe = Install-PinnedSccache -ToolchainsDir (Get-LlvmToolchainsDir -RepoRoot $repoRoot)
 }
 
 function Invoke-ScopedBuild {
@@ -749,18 +747,18 @@ function Invoke-ScopedBuild {
         Remove-Item -LiteralPath $buildDir -Recurse -Force
     }
 
-    $previousDisable = $env:CCACHE_DISABLE
-    $previousDir = $env:CCACHE_DIR
+    $envNames = @('STRAT_NO_COMPILER_CACHE', 'SCCACHE_DIR', 'SCCACHE_SERVER_PORT')
+    $savedEnv = @{}
+    foreach ($envName in $envNames) { $savedEnv[$envName] = [Environment]::GetEnvironmentVariable($envName) }
     try {
-        # Removed rather than set empty: ccache reads CCACHE_DISABLE as "set at all",
-        # so an empty value would disable the cache in the mode that needs it on.
         if ($CacheEnabled) {
-            Remove-Item Env:\CCACHE_DISABLE -ErrorAction SilentlyContinue
+            Remove-Item Env:\STRAT_NO_COMPILER_CACHE -ErrorAction SilentlyContinue
+            $env:SCCACHE_DIR = $cacheDir
+            $env:SCCACHE_SERVER_PORT = $privateSccachePort
         }
         else {
-            $env:CCACHE_DISABLE = '1'
+            $env:STRAT_NO_COMPILER_CACHE = '1'
         }
-        $env:CCACHE_DIR = $cacheDir
         # Piped to Out-Host: a native command's stdout inside a function is part of
         # the function's return value, and this one returns a hash table.
         & $buildScript all -Config $Config | Out-Host
@@ -769,25 +767,37 @@ function Invoke-ScopedBuild {
         }
     }
     finally {
-        # Same asymmetry on the way out: restoring an unset variable as '' would leave
-        # the caller's shell with the cache disabled.
-        if ([string]::IsNullOrEmpty($previousDisable)) {
-            Remove-Item Env:\CCACHE_DISABLE -ErrorAction SilentlyContinue
-        }
-        else {
-            $env:CCACHE_DISABLE = $previousDisable
-        }
-        if ([string]::IsNullOrEmpty($previousDir)) {
-            Remove-Item Env:\CCACHE_DIR -ErrorAction SilentlyContinue
-        }
-        else {
-            $env:CCACHE_DIR = $previousDir
-        }
+        # SetEnvironmentVariable with $null removes the variable, so an unset one stays unset.
+        foreach ($envName in $envNames) { [Environment]::SetEnvironmentVariable($envName, $savedEnv[$envName]) }
     }
 
     $table = Get-ArtifactHash -BuildDir $buildDir
     Write-Host "  $($table.Count) scoped artifact(s) hashed." -ForegroundColor DarkGray
     return $table
+}
+
+# Runs the pinned sccache against this run's private server. Returns its stdout.
+function Invoke-PrivateSccache {
+    param([Parameter(Mandatory)][string[]]$Arguments)
+    $savedDir = $env:SCCACHE_DIR
+    $savedPort = $env:SCCACHE_SERVER_PORT
+    try {
+        $env:SCCACHE_DIR = $cacheDir
+        $env:SCCACHE_SERVER_PORT = $privateSccachePort
+        return @(& $sccacheExe @Arguments 2>$null)
+    }
+    finally {
+        [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $savedDir)
+        [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $savedPort)
+    }
+}
+
+# Hits since the last zeroing: the counters are zeroed before the warm build, so a hit the
+# cold build happened to get does not count.
+function Get-PrivateCacheHitCount {
+    $json = (Invoke-PrivateSccache -Arguments @('--show-stats', '--stats-format=json')) -join ''
+    if (-not $json) { return 0 }
+    return (Get-CacheHitCount -Stats ($json | ConvertFrom-Json))
 }
 
 Write-Host "==> Release reproducibility ($Mode, $Config)" -ForegroundColor Cyan
@@ -798,6 +808,8 @@ Write-Host "  $($plan.Count) full builds; this takes minutes." -ForegroundColor 
 try {
     $comparable = [System.Collections.Generic.List[hashtable]]::new()
     foreach ($step in $plan) {
+        # The warm build is the one cached build that is compared.
+        if ($step.CacheEnabled -and $step.Compare) { Invoke-PrivateSccache -Arguments @('--zero-stats') | Out-Null }
         $hash = Invoke-ScopedBuild -Label $step.Label -CacheEnabled $step.CacheEnabled
         if ($step.Compare) { $comparable.Add($hash) }
     }
@@ -807,22 +819,12 @@ try {
     # Read before the cache directory is removed below.
     $cacheHits = 0
     if ($useCache) {
-        $previousCacheDir = $env:CCACHE_DIR
-        try {
-            $env:CCACHE_DIR = $cacheDir
-            $cacheHits = Get-CacheHitCount -StatsLine @(& ccache --print-stats)
-        }
-        finally {
-            if ([string]::IsNullOrEmpty($previousCacheDir)) {
-                Remove-Item Env:\CCACHE_DIR -ErrorAction SilentlyContinue
-            }
-            else {
-                $env:CCACHE_DIR = $previousCacheDir
-            }
-        }
+        $cacheHits = Get-PrivateCacheHitCount
     }
 }
 finally {
+    # The private server holds the cache directory open; stop it before deleting that.
+    if ($useCache) { Invoke-PrivateSccache -Arguments @('--stop-server') | Out-Null }
     if (Test-Path -LiteralPath $cacheDir) {
         Remove-Item -LiteralPath $cacheDir -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -850,7 +852,7 @@ if ($useCache -and $cacheHits -eq 0) {
     Write-Host ''
     Write-Host 'FAIL: the warm build read nothing from the compiler cache, so this run did' -ForegroundColor Red
     Write-Host 'not compare a cached build against an uncached one. Check that build.ps1 still' -ForegroundColor Yellow
-    Write-Host 'picks ccache up from PATH (Docs/Workflow.md -> Compiler cache).' -ForegroundColor Yellow
+    Write-Host 'puts the pinned sccache in front of clang-cl (Docs/Workflow.md -> Compiler cache).' -ForegroundColor Yellow
     exit 1
 }
 

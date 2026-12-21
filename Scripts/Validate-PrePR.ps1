@@ -261,6 +261,11 @@ $script:SelfTestCoverers = @{
     # offline and that the shipped manifest parses.
     'Scripts/LlvmToolchain.ps1'  = 'Scripts/Install-LlvmToolchain.ps1'
     'Scripts/LlvmToolchain.psd1' = 'Scripts/Install-LlvmToolchain.ps1'
+
+    # The pinned sccache's library and manifest, read by build.ps1. build.ps1 -SelfTest
+    # asserts the install offline, the server verdict and that the shipped manifest parses.
+    'Scripts/CompilerCache.ps1'     = 'build.ps1'
+    'Scripts/SccacheToolchain.psd1' = 'build.ps1'
 }
 
 # Pure: takes the facts, returns the violations. The walk that produces the facts is

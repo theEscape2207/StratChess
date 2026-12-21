@@ -36,8 +36,8 @@
 
 .PARAMETER SelfTest
     Run build-wrapper regression tests without configuring or building. Covers the
-    processor-architecture fallback, the artifact-freshness verdict and the ccache
-    launcher lifecycle.
+    processor-architecture fallback, the artifact-freshness verdict, and the pinned
+    sccache's install, server check and launcher lifecycle.
 
 .NOTES
     After building, each artifact is checked against the newest source the build
@@ -110,6 +110,9 @@ $ShardedTests = Join-Path $RepoRoot 'Scripts\Invoke-ShardedTests.ps1'
 # The pinned LLVM: install, version check, tree reconcile and foreign-tool guard. Its
 # self-test is Install-LlvmToolchain.ps1's.
 . (Join-Path $RepoRoot 'Scripts\LlvmToolchain.ps1')
+# The pinned sccache: install, server settings and launcher ownership. Needs the LLVM
+# library above; its self-test is this script's.
+. (Join-Path $RepoRoot 'Scripts\CompilerCache.ps1')
 
 function Resolve-ProcessorArchitecture {
     param(
@@ -208,31 +211,120 @@ function Assert-ArtifactFresh {
     Write-Host "         Rebuild it with: .\build.ps1 all" -ForegroundColor Yellow
 }
 
-# Which way an already-configured build tree has to move to match this machine. A tree
-# records the launcher decision at configure time and this script reconfigures only when
-# there is no cache at all, so neither mismatch repairs itself:
+# Which way an already-configured build tree has to move to match this build. A tree
+# records its launcher at configure time and this script reconfigures only when there is
+# no cache at all, so no mismatch repairs itself:
 #
-#                       | PATH has ccache | PATH lacks ccache
-#   cache says ccache   | steady state    | hard failure at the first compile edge
-#   cache says none     | silent no-op    | steady state
+#                          | sccache wanted          | caching off
+#   cache says this pin    | steady state            | 'remove'
+#   cache says ccache, or  | 'set': stale launcher,  | 'remove'
+#     another sccache pin  |   or a dead one         |
+#   cache says none        | 'set': silent no-op     | steady state
 #
-# A launcher this script did not set is a third case, not a fourth cell: something else
-# configured that tree, so it is reported and left exactly as it is. Repairing by value --
-# 'ccache' and nothing else -- is what keeps an unset from deleting a developer's own
-# sccache or compiler wrapper.
+# Caching is off under STRAT_NO_COMPILER_CACHE (the reproducibility gates' uncached
+# builds). A launcher this script did not set is a further case: something else configured
+# that tree, so it is reported and left exactly as it is. Repairing by value -- only what
+# Test-OwnedCompilerLauncher claims -- keeps an unset from deleting a developer's own
+# wrapper. The pinned launcher is a full path into a versioned directory, so a pin bump
+# lands in the 'set' row rather than on a path that is gone.
 #
-# The launcher is recorded as the bare string 'ccache', never a resolved path, so a ccache
-# upgrade that moves the executable -- the WinGet package directory is versioned, with no
-# shim -- stays inside the left column rather than leaving a stored path that is gone.
-#
-# Kept here, beside Resolve-ProcessorArchitecture, because -SelfTest runs before the ccache
-# functions further down are defined.
+# Kept here, beside Resolve-ProcessorArchitecture, because -SelfTest runs before the
+# compiler-cache functions further down are defined.
 function Get-CompilerLauncherAction {
-    param([AllowEmptyString()][string]$CachedLauncher, [bool]$LauncherWanted)
+    param([AllowEmptyString()][string]$CachedLauncher, [AllowEmptyString()][string]$WantedLauncher)
 
-    if ($CachedLauncher -eq 'ccache') { return $LauncherWanted ? 'none' : 'remove' }
-    if ($CachedLauncher) { return $LauncherWanted ? 'foreign' : 'none' }
-    return $LauncherWanted ? 'add' : 'none'
+    if (-not $CachedLauncher) { return $WantedLauncher ? 'set' : 'none' }
+    if (-not (Test-OwnedCompilerLauncher -Launcher $CachedLauncher)) { return $WantedLauncher ? 'foreign' : 'none' }
+    if (-not $WantedLauncher) { return 'remove' }
+    if ((ConvertTo-ComparableToolPath $CachedLauncher) -eq (ConvertTo-ComparableToolPath $WantedLauncher)) { return 'none' }
+    return 'set'
+}
+
+# Scripts/CompilerCache.ps1's cases: the manifest, the install (no network: a fixture zip
+# stands in for the download) and the server-mismatch verdict. Returns the case count;
+# failures land in $script:compilerCacheFailures.
+function Invoke-CompilerCacheSelfTest {
+    $script:compilerCacheFailures = 0
+    $count = 0
+    function Write-CacheCase {
+        param([string]$Name, [bool]$Passed, [string]$Detail)
+        if ($Passed) { Write-Host "PASS: $Name" -ForegroundColor Green }
+        else { Write-Host "FAIL: $Name ($Detail)" -ForegroundColor Red; $script:compilerCacheFailures++ }
+    }
+
+    $pin = Get-SccachePin
+    $count++; Write-CacheCase 'the sccache manifest parses' ($pin.Exe -like '*/sccache.exe') "Exe '$($pin.Exe)'"
+
+    $scratch = Join-Path ([IO.Path]::GetTempPath()) "strat-sccache-selftest-$([guid]::NewGuid().ToString('N'))"
+    try {
+        $inner = Join-Path $scratch 'fixture\sccache-v9.9.9-x86_64-pc-windows-msvc'
+        New-Item -ItemType Directory -Path $inner -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $inner 'sccache.exe') -Value 'not a real exe'
+        $zip = Join-Path $scratch 'fixture.zip'
+        Compress-Archive -Path $inner -DestinationPath $zip
+        $fakePin = @{
+            Version = '9.9.9'
+            Url     = 'https://example.invalid/sccache.zip'
+            Sha256  = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+            Exe     = 'sccache-v9.9.9-x86_64-pc-windows-msvc/sccache.exe'
+        }
+        $downloads = [System.Collections.Generic.List[string]]::new()
+        $downloader = { param($Url, $Destination) $downloads.Add($Url); Copy-Item -LiteralPath $zip -Destination $Destination }.GetNewClosure()
+
+        $toolchains = Join-Path $scratch 'Toolchains'
+        $exe = Install-PinnedSccache -ToolchainsDir $toolchains -Pin $fakePin -Downloader $downloader
+        $expectedExe = Join-Path $toolchains 'sccache-9.9.9\sccache.exe'
+        $count++; Write-CacheCase 'an install lands in sccache-<Version>' (($exe -eq $expectedExe) -and (Test-Path -LiteralPath $exe)) "got '$exe'"
+        Install-PinnedSccache -ToolchainsDir $toolchains -Pin $fakePin -Downloader $downloader | Out-Null
+        $count++; Write-CacheCase 'a valid install is not downloaded again' ($downloads.Count -eq 1) "$($downloads.Count) download(s)"
+        $count++; Write-CacheCase 'the installed launcher is one build.ps1 owns' (Test-OwnedCompilerLauncher -Launcher ($exe -replace '\\', '/')) $exe
+
+        $badPin = $fakePin.Clone()
+        $badPin.Version = '9.9.8'
+        $badPin.Sha256 = '0' * 64
+        $threw = $false
+        try { Install-PinnedSccache -ToolchainsDir $toolchains -Pin $badPin -Downloader $downloader | Out-Null }
+        catch { $threw = $_.Exception.Message -match 'digest mismatch' }
+        $leftBehind = Test-Path -LiteralPath (Join-Path $toolchains 'sccache-9.9.8')
+        $count++; Write-CacheCase 'FALSIFY: a digest mismatch throws and installs nothing' ($threw -and -not $leftBehind) "threw=$threw, install left=$leftBehind"
+    }
+    finally {
+        Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    $count++; Write-CacheCase '512M is 536870912 bytes' ((Get-SccacheSizeBytes '512M') -eq 536870912) "$(Get-SccacheSizeBytes '512M')"
+
+    # The server verdict, on sccache 0.22's own JSON shape: cache_location escapes twice.
+    $dir = 'C:\S\StratChessSupport\Sccache'
+    $location = 'Local disk: "C:\\S\\StratChessSupport\\Sccache"'
+    $mismatchCases = @(
+        @{ Name = 'a server matching the pin is kept'; Version = '0.22.0'; Location = $location; Cap = 536870912; Expected = '' }
+        @{ Name = 'FALSIFY: an older server is stopped'; Version = '0.21.0'; Location = $location; Cap = 536870912; Expected = 'version' }
+        @{ Name = 'FALSIFY: a server on another cache directory is stopped'; Version = '0.22.0'; Location = 'Local disk: "C:\\Temp\\private"'; Cap = 536870912; Expected = 'cache' }
+        @{ Name = 'FALSIFY: a server with the default 10 GiB cap is stopped'; Version = '0.22.0'; Location = $location; Cap = 10737418240; Expected = 'cap' }
+    )
+    foreach ($case in $mismatchCases) {
+        $stats = [pscustomobject]@{ version = $case.Version; cache_location = $case.Location; max_cache_size = $case.Cap }
+        $reason = Get-SccacheServerMismatch -Stats $stats -Version '0.22.0' -CacheDir $dir -MaxSize 536870912
+        $passed = if ($case.Expected) { $reason -match "^$($case.Expected) " } else { $reason -eq '' }
+        $count++; Write-CacheCase $case.Name $passed "got '$reason'"
+    }
+
+    # A private directory without a private port would fill the shared cache instead.
+    $savedDir = $env:SCCACHE_DIR
+    $savedPort = $env:SCCACHE_SERVER_PORT
+    try {
+        $env:SCCACHE_DIR = 'C:\private'
+        Remove-Item Env:\SCCACHE_SERVER_PORT -ErrorAction SilentlyContinue
+        $threw = $false
+        try { Set-SccacheEnvironment -CacheDir $dir } catch { $threw = $true }
+        $count++; Write-CacheCase 'FALSIFY: SCCACHE_DIR without SCCACHE_SERVER_PORT is refused' $threw 'no throw'
+    }
+    finally {
+        [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $savedDir)
+        [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $savedPort)
+    }
+    return $count
 }
 
 function Invoke-SelfTest {
@@ -311,23 +403,33 @@ function Invoke-SelfTest {
            Artifact = 'Tests'; Excluded = 'StratChessEvolved'; Included = @('StratEngine', 'StratChessTests') }
     )
 
-    # Every launcher-lifecycle state. The two repairs are the point: without them a tree
-    # configured before ccache was installed caches nothing while looking healthy, and one
-    # configured with it fails on its first compile edge once ccache goes.
-    # The two foreign-launcher cases are the falsification: repairing on a boolean instead
-    # of on the recorded value silently deletes a developer's own sccache or wrapper.
+    # Every launcher-lifecycle state. The repairs are the point: without them a tree
+    # configured before the pin caches nothing while looking healthy, and one still naming
+    # ccache or an older pin compiles through a launcher that is stale or gone.
+    # The foreign-launcher cases are the falsification: repairing on a boolean instead of on
+    # the recorded value silently deletes a developer's own wrapper -- including their own
+    # sccache, which is not the pin.
+    $pinnedLauncher = 'C:/S/StratChessSupport/Toolchains/sccache-0.22.0/sccache.exe'
     $launcherCases = @(
-        @{ Name = 'ccache present and already recorded is left alone'; Recorded = 'ccache';  Wanted = $true;  Expected = 'none' }
-        @{ Name = 'ccache absent and not recorded is left alone';      Recorded = '';        Wanted = $false; Expected = 'none' }
-        @{ Name = 'ccache present but not recorded is added';          Recorded = '';        Wanted = $true;  Expected = 'add' }
-        @{ Name = 'ccache recorded but no longer present is removed';  Recorded = 'ccache';  Wanted = $false; Expected = 'remove' }
-        @{ Name = 'a foreign launcher is never replaced by ccache';    Recorded = 'sccache'; Wanted = $true;  Expected = 'foreign' }
-        @{ Name = 'a foreign launcher is never unset';                 Recorded = 'sccache'; Wanted = $false; Expected = 'none' }
+        @{ Name = 'the pinned sccache already recorded is left alone';    Recorded = $pinnedLauncher; Wanted = $pinnedLauncher; Expected = 'none' }
+        @{ Name = 'the pin recorded with other slashes and case is left alone'
+           Recorded = 'c:\s\stratchesssupport\toolchains\sccache-0.22.0\SCCACHE.EXE'; Wanted = $pinnedLauncher; Expected = 'none' }
+        @{ Name = 'caching off and nothing recorded is left alone';       Recorded = '';     Wanted = ''; Expected = 'none' }
+        @{ Name = 'nothing recorded gets the pin';                        Recorded = '';     Wanted = $pinnedLauncher; Expected = 'set' }
+        @{ Name = 'a ccache tree migrates to the pin';                    Recorded = 'ccache'; Wanted = $pinnedLauncher; Expected = 'set' }
+        @{ Name = 'an older pin moves to the current one'
+           Recorded = 'C:/S/StratChessSupport/Toolchains/sccache-0.21.0/sccache.exe'; Wanted = $pinnedLauncher; Expected = 'set' }
+        @{ Name = 'caching off removes the pin';                          Recorded = $pinnedLauncher; Wanted = ''; Expected = 'remove' }
+        @{ Name = 'caching off removes ccache';                           Recorded = 'ccache'; Wanted = ''; Expected = 'remove' }
+        @{ Name = 'FALSIFY: a foreign wrapper is never replaced';         Recorded = 'C:/tools/wrap.exe'; Wanted = $pinnedLauncher; Expected = 'foreign' }
+        @{ Name = 'FALSIFY: a foreign wrapper is never unset';            Recorded = 'C:/tools/wrap.exe'; Wanted = ''; Expected = 'none' }
+        @{ Name = "FALSIFY: a developer's own sccache is foreign"
+           Recorded = 'C:/Users/x/.cargo/bin/sccache.exe'; Wanted = $pinnedLauncher; Expected = 'foreign' }
     )
 
     $failures = 0
     foreach ($case in $launcherCases) {
-        $actual = Get-CompilerLauncherAction -CachedLauncher $case.Recorded -LauncherWanted $case.Wanted
+        $actual = Get-CompilerLauncherAction -CachedLauncher $case.Recorded -WantedLauncher $case.Wanted
         if ($actual -eq $case.Expected) {
             Write-Host "PASS: $($case.Name)" -ForegroundColor Green
         } else {
@@ -335,6 +437,9 @@ function Invoke-SelfTest {
             $failures++
         }
     }
+
+    $libraryCaseCount = Invoke-CompilerCacheSelfTest
+    $failures += $script:compilerCacheFailures
 
     foreach ($case in $partitionCases) {
         $set = Get-BuildRelevantSources -Root $RepoRoot -Artifact $case.Artifact
@@ -414,7 +519,7 @@ function Invoke-SelfTest {
         }
     }
 
-    $total = $cases.Count + $freshnessCases.Count + $partitionCases.Count + $launcherCases.Count + $regenerationCases.Count
+    $total = $cases.Count + $freshnessCases.Count + $partitionCases.Count + $launcherCases.Count + $regenerationCases.Count + $libraryCaseCount
     if ($failures) { Write-Host "$failures self-test case(s) FAILED." -ForegroundColor Red }
     else { Write-Host "$total self-test cases passed." -ForegroundColor Green }
     return $failures -eq 0
@@ -516,32 +621,24 @@ function Set-SharedDepSources {
     $env:STRAT_DEPS_SOURCE_CACHE = (Join-Path (Split-Path $mainCheckout -Parent) 'StratChessSupport\DepSources') -replace '\\', '/'
 }
 
-# ccache turns a repeated compile into a cache read: a full clang-cl build measured
-# 44.7 s cold and 11.7 s warm, for ~1% overhead when nothing hits. The cache is shared
-# by every worktree on the machine, in StratChessSupport, for the same reason the
+# The pinned sccache turns a repeated compile into a cache read (Docs/Workflow.md ->
+# Compiler cache): a warm rebuild of a tree takes ~6 s against ~40 s cold. Its cache is
+# shared by every worktree on the machine, in StratChessSupport, for the same reason the
 # dependency sources are.
 #
-# Returns the bare directory, or $null when caching is off: in CI (a runner is discarded
-# after every job) or when ccache is not installed. The caller treats $null as "no
-# launcher", which is also what removes one from a tree that has it recorded.
-function Get-SharedCompilerCache {
-    if ($env:GITHUB_ACTIONS -eq 'true') { return $null }
-    # -CommandType Application: only a real executable on PATH is usable here. A
-    # PowerShell alias, function or .ps1 named ccache would satisfy a bare Get-Command
-    # and then fail on every compile edge, since Ninja runs the launcher directly.
-    if (-not (Get-Command ccache -CommandType Application -ErrorAction SilentlyContinue)) { return $null }
-
-    $commonDir = & git -C $RepoRoot rev-parse --path-format=absolute --git-common-dir 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $commonDir) { return $null }
-
-    $mainCheckout = $commonDir -replace '[\\/]\.git[\\/]?$', ''
-    return (Join-Path (Split-Path $mainCheckout -Parent) 'StratChessSupport\Ccache')
+# Returns the launcher path, or '' when caching is off: under STRAT_NO_COMPILER_CACHE,
+# which the reproducibility gates set for their uncached builds. The caller treats '' as
+# "no launcher", which is also what removes one from a tree that has it recorded. CI never
+# gets here: its launcher comes from the workflow (Invoke-CMakeBuild).
+function Get-CompilerCacheLauncher {
+    if ($env:STRAT_NO_COMPILER_CACHE) { return '' }
+    return (Initialize-CompilerCache -RepoRoot $RepoRoot)
 }
 
 # What launcher, if any, this build tree already compiles through. Returns the recorded
-# value rather than a yes/no: the repair below owns 'ccache' and nothing else, so it has
-# to be able to tell a launcher it configured from one a developer did. An empty value is
-# none -- CMake keeps the variable with an empty value once it is unset.
+# value rather than a yes/no: the repair below owns only what Test-OwnedCompilerLauncher
+# claims, so it has to be able to tell a launcher it configured from one a developer did.
+# An empty value is none -- CMake keeps the variable with an empty value once it is unset.
 function Get-CMakeCacheLauncher {
     param([string]$CachePath)
 
@@ -551,59 +648,44 @@ function Get-CMakeCacheLauncher {
     return $match.Matches.Groups[1].Value.Trim()
 }
 
-# Repairs one of the two off-diagonal cells in place. Ninja then rebuilds the tree once,
-# because the launcher is part of every compile command line -- warm, that is the 12 s
-# build, not the 45 s one.
+# Repairs a mismatched tree in place. Ninja then rebuilds it once, because the launcher
+# is part of every compile command line -- warm, that is the ~6 s build, not the ~40 s one.
+# A ccache tree from before #1140 migrates here, and so does a tree naming an older pin.
 #
 # 'foreign' is not repaired at all: something else configured that tree, and unsetting a
-# launcher this script never set would silently disable a developer's own sccache or
-# wrapper. It is reported once and left alone.
+# launcher this script never set would silently disable a developer's own wrapper. It is
+# reported once and left alone.
 function Repair-CompilerLauncher {
-    param([string]$Action, [string]$CachedLauncher)
+    param([string]$Action, [string]$CachedLauncher, [string]$WantedLauncher)
 
     if ($Action -eq 'foreign') {
-        Write-Warning "$Preset compiles through '$CachedLauncher', not ccache - leaving it alone. Builds will not be cached."
+        Write-Warning "$Preset compiles through '$CachedLauncher', not the pinned sccache - leaving it alone. Builds will not use the shared cache."
         return
     }
 
-    $why = if ($Action -eq 'add') {
-        'ccache is installed but this build tree was configured without it'
+    $why = if ($Action -eq 'remove') {
+        'STRAT_NO_COMPILER_CACHE is set: building uncached'
+    } elseif ($CachedLauncher) {
+        "this build tree compiles through '$CachedLauncher', not the pinned sccache"
     } else {
-        'this build tree was configured for ccache, which is no longer on PATH'
+        'this build tree was configured without the compiler cache'
     }
     Write-Host "`n==> Reconfiguring $Preset ($why)" -ForegroundColor Cyan
 
-    $launcherArg = if ($Action -eq 'add') {
-        @('-D', 'CMAKE_CXX_COMPILER_LAUNCHER:STRING=ccache')
+    $launcherArg = if ($Action -eq 'set') {
+        @('-D', "CMAKE_CXX_COMPILER_LAUNCHER:STRING=$WantedLauncher")
     } else {
         @('-U', 'CMAKE_CXX_COMPILER_LAUNCHER')
     }
     Invoke-CMakeConfigure -Arguments (@('-S', $RepoRoot, '-B', $BuildDir, '--log-level=WARNING') + $launcherArg)
 }
 
-# CMake's TryCompile-<random> probe directories are named freshly on every fresh configure,
-# so their cache entries can never be hit again -- roughly 14 dead files each time.
-# CCACHE_DISABLE stops them at source rather than sizing the cap around them.
-#
-# Every configure that runs the probes goes through here. The regeneration Ninja launches
-# from inside `cmake --build` does not: CMake keeps try_compile results in the cache, so a
-# touched CMakeLists.txt regenerates with 0 new probe directories and 0 new ccache files.
+# No compiler-cache switch around configure: CMake's try_compile probes send no compile
+# through the launcher with this CMake (spike A9), so they leave no dead cache entries.
 function Invoke-CMakeConfigure {
     param([string[]]$Arguments)
 
-    # Restored rather than removed: a developer who exported CCACHE_DISABLE to bypass the
-    # cache for one session must still have it set after the configure step. ccache reads
-    # the environment in preference to its config file, so clearing it would silently
-    # re-enable caching.
-    $previous = $env:CCACHE_DISABLE
-    $env:CCACHE_DISABLE = '1'
-    try {
-        & cmake @Arguments
-    } finally {
-        if ($null -eq $previous) { Remove-Item Env:\CCACHE_DISABLE -ErrorAction SilentlyContinue }
-        else { $env:CCACHE_DISABLE = $previous }
-    }
-
+    & cmake @Arguments
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Configure failed (exit $LASTEXITCODE): $Preset"
         exit $LASTEXITCODE
@@ -623,24 +705,11 @@ function Invoke-CMakeBuild {
     Push-Location $RepoRoot
     try {
         Set-SharedDepSources
-        $compilerCache = Get-SharedCompilerCache
-        if ($compilerCache) {
-            # A caller that already chose a cache directory keeps it. The shared one is a
-            # default for interactive and hook builds, not a policy: overriding it
-            # unconditionally means a caller controlling cache state -- which is what
-            # Test-ReleaseReproducibility.ps1 -Mode Cache does -- silently measures the
-            # shared cache instead of the one it prepared.
-            if (-not $env:CCACHE_DIR) {
-                $env:CCACHE_DIR = $compilerCache
-            }
-            # ~55 MB per generation of the clang-cl presets, so 1G holds ~18 of them.
-            $env:CCACHE_MAXSIZE = '1G'
-            # Hash the compiler itself rather than trusting its mtime, which a rebuilt or
-            # replaced clang-cl leaves untouched. Costs ~1.4 s of an 11.7 s warm build.
-            # This value must be one ccache recognises: an unknown one is run as a COMMAND,
-            # fails once per compile, and leaves the build green, uncached and 3.6x slower.
-            $env:CCACHE_COMPILERCHECK = 'content'
-        }
+        # CI keeps its own ccache (Docs/CI.md), handed to CMake through the workflow's
+        # CMAKE_CXX_COMPILER_LAUNCHER environment variable at first configure, so a runner's
+        # tree is neither given the pin nor reconciled.
+        $inCi = $env:GITHUB_ACTIONS -eq 'true'
+        $launcher = if ($inCi) { '' } else { Get-CompilerCacheLauncher }
 
         # A tree configured with any compiler but the pin -- a bare 'clang-cl', VS's copy, an
         # older pin -- loses its cache here and is configured afresh: CMake cannot switch
@@ -661,14 +730,15 @@ function Invoke-CMakeBuild {
             # gets cl.exe, which CMakeLists.txt refuses, rather than whatever clang-cl
             # PATH happens to hold.
             $configureArgs = @('--preset', $Preset, '--log-level=WARNING') + @(Get-LlvmConfigureArgs -Bin $script:LlvmBin)
-            if ($compilerCache) { $configureArgs += @('-D', 'CMAKE_CXX_COMPILER_LAUNCHER:STRING=ccache') }
+            if ($launcher) { $configureArgs += @('-D', "CMAKE_CXX_COMPILER_LAUNCHER:STRING=$launcher") }
 
             Invoke-CMakeConfigure -Arguments $configureArgs
-        } else {
+        } elseif (-not $inCi) {
             $cachedLauncher = Get-CMakeCacheLauncher $cmakeCache
-            $action = Get-CompilerLauncherAction -CachedLauncher $cachedLauncher `
-                                                 -LauncherWanted ([bool]$compilerCache)
-            if ($action -ne 'none') { Repair-CompilerLauncher -Action $action -CachedLauncher $cachedLauncher }
+            $action = Get-CompilerLauncherAction -CachedLauncher $cachedLauncher -WantedLauncher $launcher
+            if ($action -ne 'none') {
+                Repair-CompilerLauncher -Action $action -CachedLauncher $cachedLauncher -WantedLauncher $launcher
+            }
         }
 
         # Every LLVM tool the tree records must come from the pin. This is what keeps VS's

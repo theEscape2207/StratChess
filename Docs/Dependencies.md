@@ -173,6 +173,18 @@ A search-identical bump keeps `elo-reference-v2` as the reference; one that is n
 question (`Measurements/README.md` → The two anchors). Add a Changelog entry naming the versions and
 the evidence.
 
+### sccache
+
+`Scripts/SccacheToolchain.psd1` pins the sccache that `build.ps1` puts in front of clang-cl,
+approved by the owner on 2026-12-21 (#1140). It caches compiles and never changes what they
+produce, so a bump needs less proof than an LLVM one: edit `Version`, `Url`, `Sha256` and
+`Exe`, then show that `Test-ReleaseReproducibility.ps1 -Mode Cache` passes and PR #521's
+header edit → revert → edit sequence still rebuilds every includer. `build.ps1` stops a server
+left over from the old version by itself. Read the release notes for changes to
+`mozilla/sccache#3155` and `#3156`, the two bugs the depfile override works around
+([`Workflow.md` → Compiler cache](Workflow.md#compiler-cache)). The pin is temporary: once winget
+ships 0.22 or later, it moves to a winget install that keeps up with upstream (outside #1140).
+
 ## Python packages
 
 `requirements.txt` pins what the Python scripts import; `nightly.yml` and local installs both use

@@ -260,7 +260,7 @@ function Invoke-SelfTest {
         @{ Name = 'non-LLVM tools, flags and internal entries are ignored'
            Lines = $pinnedCache + @(
                'CMAKE_MAKE_PROGRAM:FILEPATH=C:/Program Files/CMake/bin/ninja.exe'
-               'CMAKE_CXX_COMPILER_LAUNCHER:STRING=ccache'
+               'CMAKE_CXX_COMPILER_LAUNCHER:STRING=C:/S/Toolchains/sccache-0.22.0/sccache.exe'
                'CMAKE_CXX_FLAGS:STRING=/DWIN32 /clang:-Wall'
                'CMAKE_CXX_COMPILER_ID_RUN:INTERNAL=C:/Program Files/LLVM/bin/clang.exe')
            Expected = @() }

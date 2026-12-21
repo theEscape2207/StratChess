@@ -246,7 +246,7 @@ directory.
 | Start | `New-Worktree.ps1 -Name x` | `New-TaskBranch.ps1 -Name x` |
 | Finish | `Remove-Worktree.ps1 -Name x -SyncMaster` | `Remove-MergedBranches.ps1 -SyncMaster` |
 | Parallel tasks | Yes — park one, switch to another | No, sequential only |
-| Build directory | Cold per worktree; first build needs network, and ccache cannot help it | Stays warm across tasks |
+| Build directory | Cold per worktree; first build needs network, and the compiler cache cannot help it yet (#1140) | Stays warm across tasks |
 | Cleanup failure mode | Orphaned directories, unregistered worktrees | `git branch -D` |
 
 Use a worktree when work must be parked half-finished or run alongside another task. Use in-place for
@@ -349,7 +349,7 @@ is a green build (#513):
 - **Release reproducibility.** `Test-ReleaseReproducibility.ps1` builds repeatedly into one build
   directory and byte-compares this project's objects and both executables — `-Mode Determinism` (two
   uncached builds) or `-Mode Cache` (an uncached reference, a cold build that populates a private
-  cache, then one served from it, which is the property the ccache gate rests on). **Cache mode's
+  cache, then one served from it, which is the property the local compiler cache rests on). **Cache mode's
   reference is uncached deliberately:** cold-cached against warm-cached compares a cache entry with
   the copy it was made from and passes whatever the cache returns. Two full builds, three in Cache
   mode, so neither runs automatically: run them after a build-configuration or toolchain change.
@@ -596,8 +596,8 @@ is backed up.
 |---|---|---|
 | `DepSources\` | Shared checkouts of spdlog, nlohmann/json and Catch2, one per tag: [Dependency cache](#dependency-cache) | `build.ps1`, `Measure-CpuProfile.ps1` |
 | `Deps\` | The pre-#860 FetchContent cache, sources plus build trees | builds of commits older than #860 (`-BaselineRef`, `-Before`) |
-| `Ccache\` | Compiler cache for clang-cl builds | `build.ps1` |
-| `Toolchains\` | The pinned LLVM, one `llvm-<Version>\` per pin, and the `zstd-<Version>\` that unpacks it: [Pinned LLVM toolchain](#pinned-llvm-toolchain) | `build.ps1`, `Measure-CpuProfile.ps1` |
+| `Sccache\` | Compiler cache for clang-cl builds: [Compiler cache](#compiler-cache) | `build.ps1` |
+| `Toolchains\` | The pinned LLVM, one `llvm-<Version>\` per pin, and the `zstd-<Version>\` that unpacks it: [Pinned LLVM toolchain](#pinned-llvm-toolchain); the pinned `sccache-<Version>\` | `build.ps1`, `Measure-CpuProfile.ps1` |
 | `Equivalence\` | Cached baseline builds | `Compare-SearchEquivalence.ps1 -BaselineRef` |
 | `EngineTesting\` | fastchess, Stockfish, perftcheck, opening books, cached reference builds | `Run-EloMatch.ps1`, `Run-PerftCheck.ps1`, `analyze_external_quality.py` |
 | `DesignRecords\` | Design docs, their cross-agent reviews and `.progress.md` ledgers, kept after the plan is deleted | Design records, below |
@@ -671,71 +671,70 @@ current commit ignores it.
 
 ## Compiler cache
 
-When `ccache` is on PATH, `build.ps1` configures the clang-cl presets with
-`-D CMAKE_CXX_COMPILER_LAUNCHER=ccache` and points `CCACHE_DIR` at `<repos>/StratChessSupport/Ccache`, beside
-the main checkout like the dependency cache. Measured on a full `all` build: 44.1 s cold, **12.5 s
-warm**, with ~1% overhead when nothing hits. Nothing changes if it is absent, and CI never uses it —
-the workflows have their own ccache setup with their own keys (`Docs/CI.md`).
+`build.ps1` puts a pinned sccache in front of clang-cl for every local build:
+`Scripts/SccacheToolchain.psd1` names the release, installed on first use into
+`<repos>/StratChessSupport/Toolchains/sccache-<Version>/` like the LLVM pin, and its cache is
+`<repos>/StratChessSupport/Sccache`, shared by every worktree. No manual install, no PATH entry.
+Within one tree, deleting `build/`, reconfiguring, switching branches and bisecting all come back
+warm: an all-hits rebuild of a wiped Release tree took 19 s including configure, against ~60 s cold.
+**A new worktree's first build is still cold:** sharing across worktrees is #1140 slice 4. CI never
+uses it; the workflows keep their own ccache (`Docs/CI.md`), and `build.ps1` leaves a runner's
+launcher alone.
 
-**What actually hits.** `$in` and `$INCLUDES` reach the compiler as absolute paths and are hashed, so
-reuse is within one source path, not across worktrees: deleting `build/`, reconfiguring, switching
-branches and rebuilding, or bisecting all come back warm, while a **new worktree's first build is a
-full cold compile** like today.
+**Settings, all exported by `build.ps1` (`Scripts/CompilerCache.ps1`):**
+
+- **Its own server port, 4227**, not sccache's default 4226. A server reads `SCCACHE_DIR` and the
+  size cap once, at start, and a client uses whatever server holds its port, so another sccache on
+  the default port (say for Rust) would otherwise serve these compiles from its own cache.
+- **`SCCACHE_CACHE_SIZE=512M`.** Direct-mode manifests are a second LRU with the same cap, so the
+  directory holds about 1 GB.
+- **`SCCACHE_IGNORE_SERVER_IO_ERROR=1`.** A server that dies mid-build falls back to local compiles
+  instead of failing edges.
+- **A mismatched server is stopped before the build.** When something listens on the port,
+  `build.ps1` reads its stats and stops it if its version, cache directory or cap is not this
+  build's; the next compile starts the right one. Without that, a new pin keeps talking to the old
+  server with no warning. A refused connection costs nothing, so the check is free when no server
+  runs.
+- **Your own `SCCACHE_DIR` needs your own `SCCACHE_SERVER_PORT`**; set alone, `build.ps1` refuses
+  it, because the running server would fill the shared cache instead.
+  `Test-ReleaseReproducibility.ps1 -Mode Cache` uses this for its private cache.
+- **`STRAT_NO_COMPILER_CACHE=1` builds uncached:** `build.ps1` removes the launcher from the tree.
+  The reproducibility gates set it.
 
 **A hit would cost the object's dependency record, so the build does not use CMake's depfiles here.**
-CMake passes clang-cl `-clang:-MD -clang:-MF<path>`; ccache does not decode the `-clang:` prefix and
-stores no dependency file, so a hit replayed the object and left Ninja with **no** dependencies for
-it — silently, and a later header change then did not rebuild it (#519). `CMakeLists.txt` puts the
-build back on `/showIncludes` and `deps = msvc` whenever ccache sits in front of clang-cl: include
-notes travel on the stdout a hit does replay, so the record survives either way. A check wired into
-the build graph (`cmake/CheckNinjaDepsRules.cmake`) fails the build if a CMake upgrade quietly
-restores the GCC-style path — and it runs for bare `ninja` and `cmake --build` too, which is the
-point: those two bypass `build.ps1`'s `Assert-ArtifactFresh`, which stays as defence in depth. When
-to remove the override again: `.claude/plans/retained/ccache-showincludes-dependency-records.md`.
+CMake passes clang-cl `-clang:-MD -clang:-MF<path>`, and a direct-mode sccache hit writes no
+depfile (`mozilla/sccache#3155`; ccache, before it, did not decode `-clang:` at all). Ninja then
+records **no** dependencies for the object, silently, and a later header change does not rebuild it
+(#519). `CMakeLists.txt` puts the build on `/showIncludes` and `deps = msvc` whenever ccache or
+sccache sits in front of clang-cl: include notes travel on the stdout a hit does replay. A check
+wired into the build graph (`cmake/CheckNinjaDepsRules.cmake`) fails the build if a CMake upgrade
+quietly restores the GCC-style path. It runs for bare `ninja` and `cmake --build` too, which
+bypass `build.ps1`'s `Assert-ArtifactFresh`. When to remove the override:
+`.claude/plans/retained/ccache-showincludes-dependency-records.md`, with `#3155` as the trigger now.
 
-**Sharing across worktrees via `base_dir` was probed and rejected** (#510, ccache 4.14). Three
-findings, any one of which would be enough:
+**One cache must never see both depfile modes.** sccache does not hash `/showIncludes`
+(`mozilla/sccache#3156`), so an entry stored by a GCC-depfile compile would serve a `/showIncludes`
+one with no include lines. Keying the override on the launcher keeps every sccache compile in the
+`/showIncludes` mode, and `Sccache\` is a directory no GCC-depfile build ever wrote to. Don't point
+another build at it.
 
-- **It delivers nothing on its own.** The working directory stays in the hash, so two worktrees still
-  miss: 0 of 24 across worktrees with `base_dir` alone, 24 of 24 once `hash_dir = false` joins it.
-  That makes it one decision with #511, not two, and #511's lever is what lets a hit carry another
-  tree's absolute paths into `/Z7` CodeView records.
-- **Its `/FI` rewrite is wrong for clang-cl.** ccache rewrites the forced include relative to the
-  source file's directory; clang-cl resolves it against the working directory and `-I` paths. The
-  translation units under `StratEngine/Tools/` and `StratEngine/Utils/` get `/FI..\Compat.h`, which
-  resolves to nothing, so 6 of 30 fail preprocessing and are never cached at all.
-- **It does not extend to the dependency record.** ccache 4.14 ties its `/showIncludes` path
-  rewriting to its MSVC compiler type, and clang-cl is classified separately — so a replayed hit can
-  still carry the absolute paths of the tree that populated it.
+The rest is non-obvious in these ways:
 
-Upstream skips its entire `base_dir` suite on Windows, so none of this had a regression net.
-
-The rest of it is non-obvious in these ways:
-
-- **The launcher decision is recorded at configure time**, and `build.ps1` configures only when
-  `CMakeCache.txt` is missing. So installing or removing ccache does not reach an existing build tree
-  on its own: `build.ps1` compares the tree against the machine on every build and reconfigures in
-  place when they disagree, printing why. Ninja then rebuilds once, since the launcher is part of
-  every compile command line.
-- **It is recorded as the bare string `ccache`, never a resolved path**, so a ccache upgrade that
-  moves the executable — the WinGet package directory is versioned and ships no shim — does not
-  strand every configured tree on a path that is gone.
-- **Only the launcher `build.ps1` set is ever touched.** If a tree is configured for `sccache` or a
-  wrapper of your own, that is reported and left exactly as it is — the reconcile compares the
-  recorded value, not merely whether a launcher is present, so removing ccache from PATH cannot
-  unset somebody else's.
-- **`CCACHE_COMPILERCHECK=content` must stay a value ccache recognises.** An unknown one is run as a
-  *command*: it fails once per compile, ccache exits 0, and the build stays green while caching
-  nothing — 42 s instead of 12 s, with nothing said anywhere.
-- **A winget install is not on `PATH`, and the cache is then silently inert.** `winget install
-  Ccache.Ccache` unpacks into a **version-pinned** package directory
-  (`%LOCALAPPDATA%\Microsoft\WinGet\Packages\Ccache.Ccache_<source>\ccache-<version>-windows-x86_64`)
-  and lays down no shim in `WinGet\Links`, so `build.ps1` correctly reports ccache absent and strips
-  the launcher — with the tool installed. Add that directory to `PATH` to fix it, and expect to
-  update the entry on the next ccache upgrade, since the version is part of the path.
-- **`CCACHE_DISABLE` is yours.** `build.ps1` sets it for the configure step alone, because CMake's
-  per-configure `TryCompile-<random>` probes leave entries nothing can ever hit, and restores
-  whatever you had. Export it and the whole build honours it.
+- **The launcher is recorded at configure time**, and `build.ps1` configures only when
+  `CMakeCache.txt` is missing. So it compares the tree against the pin on every build and
+  reconfigures in place when they disagree, printing why: a tree configured without a launcher, a
+  ccache tree from before #1140, a tree naming an older pin. Ninja then rebuilds once, since the
+  launcher is part of every compile command line.
+- **It is recorded as the full path of `sccache.exe`** in its versioned directory, so a bare `ninja`
+  needs nothing on PATH, and a pin bump reads as a stale launcher rather than a path that is gone.
+- **Only launchers `build.ps1` set are ever touched**: `ccache` and a pinned
+  `Toolchains/sccache-*/sccache.exe`. A tree configured for a wrapper of your own, your own sccache
+  included, is reported and left exactly as it is.
+- **A comment-only edit can return an object with stale CodeView checksums** in Debug (#1142). ccache
+  had the same hazard; Release has no CodeView in its objects.
+- **ccache was dropped from local builds** (#1140): `base_dir` shares nothing across worktrees here
+  (0 of 142 hits in the 2026-12-21 probe), and Windows was stuck on ccache 4.14, since 4.14.1+
+  refuses every clang-cl compile. `StratChessSupport\Ccache\` is no longer read and can be deleted.
 
 ---
 
