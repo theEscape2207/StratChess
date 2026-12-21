@@ -214,8 +214,10 @@ ones a new version can break:
   `UNITY_BUILD_BATCH_SIZE`.
 - **Catch2 SYSTEM includes.** They are copied from the `Catch2` target. If a new version declares
   its include directories on another target, warnings in its headers break the `/WX` build.
-- **Catch2 sanitizer and libstdc++-debug settings.** They are applied to `Catch2` by
-  name. Nightly's `sanitize-extended` shows whether they still apply, or a local run of it before merge.
+- **Catch2 sanitizer and libstdc++-debug settings.** They are applied to `Catch2` by name.
+  Nightly's `sanitize-extended` shows whether they still apply, or a local run of it before merge.
+- **Catch2 `main()`.** `StratChessTests/StratChessTests.cpp` copies `catch_main.cpp`, including its
+  internal `catch_leak_detector.hpp`. Diff the new `catch_main.cpp` against it.
 - **Catch2 reporter/listener callbacks.** `StratChessTests/StratChessTests.cpp` registers
   `QuietConsoleLogListener`. Check reporter API changes and deprecations; exceptions must not
   escape callbacks (reporter constructors may throw).

@@ -1,6 +1,6 @@
 // StratChessTests.cpp
-// main() is defined here, not taken from Catch2::Catch2WithMain: a source inside this worktree
-// shares the compiler cache across worktrees, Catch2's own catch_main.cpp never does (#1151).
+// main() is defined here: a source inside the worktree shares the compiler cache across
+// worktrees, and Catch2's own catch_main.cpp, in the shared dependency checkout, never does.
 // Test suites: one .cpp per area under StratChessTests/ (see Docs/TestDesign.md for the map).
 
 #include <catch2/catch_session.hpp>
@@ -102,6 +102,5 @@ int main(int argc, char* argv[])
 	// As in Catch2's catch_main.cpp: its destructor runs Catch::cleanUp() at exit, so leak
 	// checkers see Catch2's singletons freed.
 	static const Catch::LeakDetector leakDetector;
-	(void)leakDetector;
 	return Catch::Session().run(argc, argv);
 }
