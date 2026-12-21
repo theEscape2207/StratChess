@@ -1,6 +1,6 @@
 # Measurements
 
-Every strength measurement this project has taken. These are **data files, not documentation** —
+Every strength measurement this project has taken, plus a few diagnostic ledgers (no `Verdict`). These are **data files, not documentation** —
 append-only records, mostly written by a script. How to *choose and run* an instrument is the
 `measure-strength` skill; how to *record what came back* is this file.
 

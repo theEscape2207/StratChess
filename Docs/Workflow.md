@@ -677,8 +677,7 @@ current commit ignores it.
 `<repos>/StratChessSupport/Sccache`, shared by every worktree. No manual install, no PATH entry.
 Within one tree, deleting `build/`, reconfiguring, switching branches and bisecting all come back
 warm: an all-hits rebuild of a wiped Release tree took 19 s including configure, against ~60 s cold.
-A new worktree's first build hits what other worktrees stored (see `SCCACHE_BASEDIRS_GIT_ROOT`
-below). CI never
+A new worktree's first build hits what other worktrees stored (`SCCACHE_BASEDIRS_GIT_ROOT` below). CI never
 uses it; the workflows keep their own ccache (`Docs/CI.md`), and `build.ps1` leaves a runner's
 launcher alone.
 
@@ -696,7 +695,8 @@ launcher alone.
   user-wide. Cross-worktree hits come from preprocessor mode, so a new tree still preprocesses every
   TU once; direct-mode entries stay per tree. A hit is only right if the object doesn't depend on
   the tree's path: an absolute path in a string literal is stripped from the hash and served to the
-  next tree. The cross-path gate (`Docs/CI.md`) checks that property. Measured saving:
+  next tree. The cross-path gate (`Docs/CI.md`) checks that property, per PR only on a build-configuration
+  change and nightly on `main`. Measured saving:
   [`Measurements/build-cache.md`](../Measurements/build-cache.md).
 - **A mismatched server is stopped before the build.** When something listens on the port,
   `build.ps1` reads its stats and stops it if its version, cache directory or cap is not this

@@ -32,7 +32,7 @@ entry, such as filling its lab result, re-dates it.
   tree stored (155/156 TUs; the miss is `catch_main.cpp`, #1151). Hits come from preprocessor mode,
   so every TU still preprocesses once per tree. A hit is right only while objects don't depend on the
   tree's path, which the cross-path gate checks; an absolute path in a string literal would be served
-  to the next tree.
+  to the next tree; the gate runs per PR only on build-configuration changes, and nightly.
 
 ### Results
 - A new worktree's first `build.ps1 all`: ~30 s saved in Release, ~24 s in Debug

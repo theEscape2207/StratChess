@@ -328,9 +328,12 @@ function Invoke-CompilerCacheSelfTest {
             [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $case.Dir)
             [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $case.Port)
             Set-SccacheEnvironment -CacheDir $dir
-            $passed = ($env:SCCACHE_DIR -eq $case.ExpectDir) -and ($env:SCCACHE_SERVER_PORT -eq $case.ExpectPort) -and ($env:SCCACHE_BASEDIRS_GIT_ROOT -eq 'true')
-            $count++; Write-CacheCase $case.Name $passed "got '$env:SCCACHE_DIR' on '$env:SCCACHE_SERVER_PORT', git root '$env:SCCACHE_BASEDIRS_GIT_ROOT'"
+            $passed = ($env:SCCACHE_DIR -eq $case.ExpectDir) -and ($env:SCCACHE_SERVER_PORT -eq $case.ExpectPort)
+            $count++; Write-CacheCase $case.Name $passed "got '$env:SCCACHE_DIR' on '$env:SCCACHE_SERVER_PORT'"
         }
+        [Environment]::SetEnvironmentVariable('SCCACHE_BASEDIRS_GIT_ROOT', $null)
+        Set-SccacheEnvironment -CacheDir $dir
+        $count++; Write-CacheCase 'worktrees share the cache: git-root basedirs is on' ($env:SCCACHE_BASEDIRS_GIT_ROOT -eq 'true') "got '$env:SCCACHE_BASEDIRS_GIT_ROOT'"
     }
     finally {
         [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $savedDir)
