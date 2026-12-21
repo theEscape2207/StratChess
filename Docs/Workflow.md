@@ -681,6 +681,13 @@ A new worktree's first build hits what other worktrees stored (`SCCACHE_BASEDIRS
 uses it; the workflows keep their own ccache (`Docs/CI.md`), and `build.ps1` leaves a runner's
 launcher alone.
 
+**A miss costs more than no cache, and that is accepted** (#1157, `Measurements/build-cache.md`):
+a full build with no hits takes ~10 s longer, Release 45 → 55 s and Debug 38 → 48 s. sccache
+preprocesses every missed TU once more to hash it (~0.35 s alone, ~0.45 s added per TU in
+total); direct mode's manifests are ~1 s of the ten, and turning them off is ruled out above. No
+setting skips that pass, so a one-file edit pays ~0.5 s and a widely included header pays it
+once per TU.
+
 **Settings, all exported by `build.ps1` (`Scripts/CompilerCache.ps1`):**
 
 - **Its own server port, 4227**, not sccache's default 4226. A server reads `SCCACHE_DIR` and the
