@@ -695,9 +695,10 @@ launcher alone.
   build's; the next compile starts the right one. Without that, a new pin keeps talking to the old
   server with no warning. A refused connection costs nothing, so the check is free when no server
   runs.
-- **Your own `SCCACHE_DIR` needs your own `SCCACHE_SERVER_PORT`**; set alone, `build.ps1` refuses
-  it, because the running server would fill the shared cache instead.
-  `Test-ReleaseReproducibility.ps1 -Mode Cache` uses this for its private cache.
+- **`SCCACHE_DIR` and `SCCACHE_SERVER_PORT` count only as a pair.** Set both and `build.ps1` keeps
+  them, which is how `Test-ReleaseReproducibility.ps1 -Mode Cache` gets a private cache. Either one
+  alone is taken for your own sccache setup (say for Rust) and replaced, so this build neither
+  takes over your server nor misses its own.
 - **`STRAT_NO_COMPILER_CACHE=1` builds uncached:** `build.ps1` removes the launcher from the tree.
   The reproducibility gates set it.
 
@@ -730,6 +731,9 @@ The rest is non-obvious in these ways:
 - **Only launchers `build.ps1` set are ever touched**: `ccache` and a pinned
   `Toolchains/sccache-*/sccache.exe`. A tree configured for a wrapper of your own, your own sccache
   included, is reported and left exactly as it is.
+- **No clang-cl version check.** sccache keys on the compiler's content, memoised per server by
+  path and mtime, and every LLVM pin lives in its own versioned directory, so a new compiler is a
+  new path. Only an in-place swap at one path and mtime would hit stale.
 - **A comment-only edit can return an object with stale CodeView checksums** in Debug (#1142). ccache
   had the same hazard; Release has no CodeView in its objects.
 - **ccache was dropped from local builds** (#1140): `base_dir` shares nothing across worktrees here

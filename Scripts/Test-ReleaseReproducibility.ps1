@@ -41,8 +41,9 @@
                    the warm one compares a cache entry against the copy it was made
                    from, which holds however wrong the cache is; against an uncached
                    reference the comparison asserts the property the local sccache
-                   (Docs/Workflow.md -> Compiler cache) rests on -- that building through the cache ships what the
-                   compiler alone produces. Skipped when no cache is installed.
+                   (Docs/Workflow.md -> Compiler cache) rests on -- that building
+                   through the cache ships what the compiler alone produces. Runs on
+                   a private sccache server and cache, so the shared one is untouched.
     CrossPath   -- four uncached builds: Release and Debug in each of two detached
                    worktrees of HEAD at different path lengths. Asserts what a cache
                    shared across worktrees rests on: an object built in one tree is
@@ -233,7 +234,9 @@ function Get-CacheHitCount {
     )
 
     $hits = 0
-    $counter = $Stats.stats.PSObject.Properties['cache_hits']
+    $section = $Stats.PSObject.Properties['stats']
+    if (-not $section) { return 0 }
+    $counter = $section.Value.PSObject.Properties['cache_hits']
     if ($counter) {
         foreach ($language in $counter.Value.counts.PSObject.Properties) { $hits += [long]$language.Value }
     }

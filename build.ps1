@@ -229,7 +229,8 @@ function Assert-ArtifactFresh {
 # lands in the 'set' row rather than on a path that is gone.
 #
 # Kept here, beside Resolve-ProcessorArchitecture, because -SelfTest runs before the
-# compiler-cache functions further down are defined.
+# build functions further down are defined; Test-OwnedCompilerLauncher comes from
+# Scripts/CompilerCache.ps1, dot-sourced above.
 function Get-CompilerLauncherAction {
     param([AllowEmptyString()][string]$CachedLauncher, [AllowEmptyString()][string]$WantedLauncher)
 
@@ -241,8 +242,8 @@ function Get-CompilerLauncherAction {
 }
 
 # Scripts/CompilerCache.ps1's cases: the manifest, the install (no network: a fixture zip
-# stands in for the download) and the server-mismatch verdict. Returns the case count;
-# failures land in $script:compilerCacheFailures.
+# stands in for the download) and the server-mismatch verdict. Returns the case and
+# failure counts.
 function Invoke-CompilerCacheSelfTest {
     $script:compilerCacheFailures = 0
     $count = 0
@@ -302,29 +303,41 @@ function Invoke-CompilerCacheSelfTest {
         @{ Name = 'FALSIFY: an older server is stopped'; Version = '0.21.0'; Location = $location; Cap = 536870912; Expected = 'version' }
         @{ Name = 'FALSIFY: a server on another cache directory is stopped'; Version = '0.22.0'; Location = 'Local disk: "C:\\Temp\\private"'; Cap = 536870912; Expected = 'cache' }
         @{ Name = 'FALSIFY: a server with the default 10 GiB cap is stopped'; Version = '0.22.0'; Location = $location; Cap = 10737418240; Expected = 'cap' }
+        @{ Name = 'a reply without a version is a mismatch, not a throw'; Version = $null; Location = $location; Cap = 536870912; Expected = 'version' }
     )
     foreach ($case in $mismatchCases) {
-        $stats = [pscustomobject]@{ version = $case.Version; cache_location = $case.Location; max_cache_size = $case.Cap }
+        $stats = [pscustomobject]@{ cache_location = $case.Location; max_cache_size = $case.Cap }
+        if ($null -ne $case.Version) { $stats | Add-Member -NotePropertyName version -NotePropertyValue $case.Version }
         $reason = Get-SccacheServerMismatch -Stats $stats -Version '0.22.0' -CacheDir $dir -MaxSize 536870912
         $passed = if ($case.Expected) { $reason -match "^$($case.Expected) " } else { $reason -eq '' }
         $count++; Write-CacheCase $case.Name $passed "got '$reason'"
     }
 
-    # A private directory without a private port would fill the shared cache instead.
+    # Directory and port travel together: a pair is a caller's private cache, a lone value a
+    # developer's own sccache, which must neither be taken over nor fill the shared cache.
     $savedDir = $env:SCCACHE_DIR
     $savedPort = $env:SCCACHE_SERVER_PORT
+    $envCases = @(
+        @{ Name = 'a private directory and port are both kept'; Dir = 'C:\private'; Port = '4228'; ExpectDir = 'C:\private'; ExpectPort = '4228' }
+        @{ Name = 'nothing set gets the shared cache and port'; Dir = $null; Port = $null; ExpectDir = $dir; ExpectPort = '4227' }
+        @{ Name = "FALSIFY: a developer's lone port is not taken over"; Dir = $null; Port = '4226'; ExpectDir = $dir; ExpectPort = '4227' }
+        @{ Name = "FALSIFY: a developer's lone directory is not used"; Dir = 'C:\rust-cache'; Port = $null; ExpectDir = $dir; ExpectPort = '4227' }
+    )
     try {
-        $env:SCCACHE_DIR = 'C:\private'
-        Remove-Item Env:\SCCACHE_SERVER_PORT -ErrorAction SilentlyContinue
-        $threw = $false
-        try { Set-SccacheEnvironment -CacheDir $dir } catch { $threw = $true }
-        $count++; Write-CacheCase 'FALSIFY: SCCACHE_DIR without SCCACHE_SERVER_PORT is refused' $threw 'no throw'
+        foreach ($case in $envCases) {
+            [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $case.Dir)
+            [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $case.Port)
+            Set-SccacheEnvironment -CacheDir $dir
+            $passed = ($env:SCCACHE_DIR -eq $case.ExpectDir) -and ($env:SCCACHE_SERVER_PORT -eq $case.ExpectPort)
+            $count++; Write-CacheCase $case.Name $passed "got '$env:SCCACHE_DIR' on '$env:SCCACHE_SERVER_PORT'"
+        }
     }
     finally {
         [Environment]::SetEnvironmentVariable('SCCACHE_DIR', $savedDir)
         [Environment]::SetEnvironmentVariable('SCCACHE_SERVER_PORT', $savedPort)
+        foreach ($name in 'SCCACHE_CACHE_SIZE', 'SCCACHE_IGNORE_SERVER_IO_ERROR') { [Environment]::SetEnvironmentVariable($name, $null) }
     }
-    return $count
+    return [pscustomobject]@{ Count = $count; Failures = $script:compilerCacheFailures }
 }
 
 function Invoke-SelfTest {
@@ -438,8 +451,8 @@ function Invoke-SelfTest {
         }
     }
 
-    $libraryCaseCount = Invoke-CompilerCacheSelfTest
-    $failures += $script:compilerCacheFailures
+    $library = Invoke-CompilerCacheSelfTest
+    $failures += $library.Failures
 
     foreach ($case in $partitionCases) {
         $set = Get-BuildRelevantSources -Root $RepoRoot -Artifact $case.Artifact
@@ -519,7 +532,7 @@ function Invoke-SelfTest {
         }
     }
 
-    $total = $cases.Count + $freshnessCases.Count + $partitionCases.Count + $launcherCases.Count + $regenerationCases.Count + $libraryCaseCount
+    $total = $cases.Count + $freshnessCases.Count + $partitionCases.Count + $launcherCases.Count + $regenerationCases.Count + $library.Count
     if ($failures) { Write-Host "$failures self-test case(s) FAILED." -ForegroundColor Red }
     else { Write-Host "$total self-test cases passed." -ForegroundColor Green }
     return $failures -eq 0
@@ -622,7 +635,7 @@ function Set-SharedDepSources {
 }
 
 # The pinned sccache turns a repeated compile into a cache read (Docs/Workflow.md ->
-# Compiler cache): a warm rebuild of a tree takes ~6 s against ~40 s cold. Its cache is
+# Compiler cache), so a wiped or re-switched tree rebuilds warm. Its cache is
 # shared by every worktree on the machine, in StratChessSupport, for the same reason the
 # dependency sources are.
 #
@@ -649,8 +662,8 @@ function Get-CMakeCacheLauncher {
 }
 
 # Repairs a mismatched tree in place. Ninja then rebuilds it once, because the launcher
-# is part of every compile command line -- warm, that is the ~6 s build, not the ~40 s one.
-# A ccache tree from before #1140 migrates here, and so does a tree naming an older pin.
+# is part of every compile command line -- served warm from the cache, not compiled cold.
+# A ccache tree from before sccache migrates here, and so does a tree naming an older pin.
 #
 # 'foreign' is not repaired at all: something else configured that tree, and unsetting a
 # launcher this script never set would silently disable a developer's own wrapper. It is
@@ -681,7 +694,7 @@ function Repair-CompilerLauncher {
 }
 
 # No compiler-cache switch around configure: CMake's try_compile probes send no compile
-# through the launcher with this CMake (spike A9), so they leave no dead cache entries.
+# through the launcher with this CMake, so they leave no dead cache entries.
 function Invoke-CMakeConfigure {
     param([string[]]$Arguments)
 

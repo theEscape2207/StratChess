@@ -7,7 +7,7 @@
 .DESCRIPTION
     One install per pin, shared by every worktree on the machine, at
     <repos>\StratChessSupport\Toolchains\llvm-<Version>, beside the main checkout like
-    DepSources and Ccache. CI computes the same path from its workspace.
+    DepSources and Sccache. CI computes the same path from its workspace.
 
     There is no fallback compiler. Every failure throws and names its step, because a
     build that quietly used another clang-cl would ship an exe nothing identifies.
@@ -113,11 +113,13 @@ function Assert-FileDigest {
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$Sha256,
-        [Parameter(Mandatory)][string]$What
+        [Parameter(Mandatory)][string]$What,
+        # The error's prefix: Scripts/CompilerCache.ps1 installs sccache through this too.
+        [string]$Tool = 'LLVM toolchain'
     )
     $actual = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
     if ($actual -ine $Sha256) {
-        throw "LLVM toolchain: $What digest mismatch: expected $($Sha256.ToLowerInvariant()), got $($actual.ToLowerInvariant())."
+        throw "$($Tool): $What digest mismatch: expected $($Sha256.ToLowerInvariant()), got $($actual.ToLowerInvariant())."
     }
 }
 
@@ -140,7 +142,8 @@ function Move-StagedInstall {
         [Parameter(Mandatory)][string]$Staging,
         [Parameter(Mandatory)][string]$Target,
         [Parameter(Mandatory)][hashtable]$Pin,
-        [Parameter(Mandatory)][scriptblock]$Validator
+        [Parameter(Mandatory)][scriptblock]$Validator,
+        [string]$Tool = 'LLVM toolchain'
     )
     if (Test-Path -LiteralPath $Target) {
         if (& $Validator -Root $Target -Pin $Pin) { return $false }
@@ -152,7 +155,7 @@ function Move-StagedInstall {
     catch {
         # The other installer's rename can also land between the check above and this one.
         if ((Test-Path -LiteralPath $Target) -and (& $Validator -Root $Target -Pin $Pin)) { return $false }
-        throw "LLVM toolchain: moving the staged install to $Target failed: $($_.Exception.Message)"
+        throw "$($Tool): moving the staged install to $Target failed: $($_.Exception.Message)"
     }
     return $true
 }

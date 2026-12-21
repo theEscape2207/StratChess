@@ -8,13 +8,17 @@
 
 .DESCRIPTION
     One install per pin at <repos>\StratChessSupport\Toolchains\sccache-<Version>, one
-    cache at <repos>\StratChessSupport\Sccache, shared by every worktree (#1140).
+    cache at <repos>\StratChessSupport\Sccache, shared by every worktree.
 
     sccache is a long-lived server that reads SCCACHE_DIR and SCCACHE_CACHE_SIZE once, at
     start, and a client talks to whatever server holds its port. So a server left over from
-    an older pin, or one started with another directory, keeps serving with no warning
-    (#1140 spike A6/A11). This project's builds use their own port, and Sync-SccacheServer
-    stops a server on it whose version, directory or size cap is not this build's.
+    an older pin, or one started with another directory, keeps serving with no warning.
+    This project's builds use their own port, and Sync-SccacheServer stops a server on it
+    whose version, directory or size cap is not this build's.
+
+    No check of the clang-cl version is needed: sccache keys on the compiler's content,
+    memoised per server by path and mtime, and every LLVM pin lives in its own versioned
+    directory, so a new compiler is a new path.
 #>
 
 Set-StrictMode -Version Latest
@@ -25,7 +29,7 @@ $script:SccacheStampName = '.strat-sccache-pin'
 # cache (`mozilla/sccache#3156`).
 $script:SccacheDefaultPort = '4227'
 # Objects are capped at this, and direct-mode manifests are a second LRU with the same cap,
-# so the directory holds about twice it (spike A8). Must be a value sccache parses: an
+# so the directory holds about twice it. Must be a value sccache parses: an
 # invalid one refuses to start the server.
 $script:SccacheCacheSize = '512M'
 
@@ -89,7 +93,7 @@ function Install-PinnedSccache {
         $zip = Join-Path $staging 'sccache.zip'
         try { & $Downloader $Pin.Url $zip | Out-Null }
         catch { throw "sccache: downloading $($Pin.Url) failed: $_" }
-        Assert-FileDigest -Path $zip -Sha256 $Pin.Sha256 -What "sccache $($Pin.Version) archive"
+        Assert-FileDigest -Path $zip -Sha256 $Pin.Sha256 -What "sccache $($Pin.Version) archive" -Tool 'sccache'
 
         $unpacked = Join-Path $staging 'unpacked'
         Expand-Archive -LiteralPath $zip -DestinationPath $unpacked
@@ -101,7 +105,7 @@ function Install-PinnedSccache {
         New-Item -ItemType Directory -Path $tree | Out-Null
         Copy-Item -LiteralPath $exe -Destination (Join-Path $tree 'sccache.exe')
         Set-Content -LiteralPath (Join-Path $tree $script:SccacheStampName) -Value $Pin.Sha256.ToLowerInvariant()
-        Move-StagedInstall -Staging $tree -Target $target -Pin $Pin -Validator ${function:Test-SccacheInstall} | Out-Null
+        Move-StagedInstall -Staging $tree -Target $target -Pin $Pin -Validator ${function:Test-SccacheInstall} -Tool 'sccache' | Out-Null
     }
     finally {
         Remove-Item -LiteralPath $staging -Recurse -Force -ErrorAction SilentlyContinue
@@ -109,18 +113,19 @@ function Install-PinnedSccache {
     return (Join-Path $target 'sccache.exe')
 }
 
-# The server settings, exported to this process so Ninja's compiles inherit them. A caller
-# that chose its own directory keeps it (Test-ReleaseReproducibility.ps1 -Mode Cache), but
-# only with its own port too: a running server keeps the directory it started with, so a
-# directory without a port would silently fill the shared cache instead.
+# The server settings, exported to this process so Ninja's compiles inherit them. The
+# directory and port go together: a running server keeps the directory it started with. A
+# caller that sets both keeps both (Test-ReleaseReproducibility.ps1 -Mode Cache uses a
+# private pair). One set alone is a developer's own sccache setting, say for Rust, and is
+# replaced: honouring a lone port would stop and take over that developer's server, and a
+# lone directory would never reach the server already running on this project's port.
 function Set-SccacheEnvironment {
     param([Parameter(Mandatory)][string]$CacheDir)
 
-    if ($env:SCCACHE_DIR -and -not $env:SCCACHE_SERVER_PORT) {
-        throw "sccache: SCCACHE_DIR is set ($env:SCCACHE_DIR) without SCCACHE_SERVER_PORT. A server already running on this project's port ($script:SccacheDefaultPort) keeps its own directory, so set a port of your own as well, or unset SCCACHE_DIR."
+    if (-not ($env:SCCACHE_DIR -and $env:SCCACHE_SERVER_PORT)) {
+        $env:SCCACHE_DIR = $CacheDir
+        $env:SCCACHE_SERVER_PORT = $script:SccacheDefaultPort
     }
-    if (-not $env:SCCACHE_DIR) { $env:SCCACHE_DIR = $CacheDir }
-    if (-not $env:SCCACHE_SERVER_PORT) { $env:SCCACHE_SERVER_PORT = $script:SccacheDefaultPort }
     $env:SCCACHE_CACHE_SIZE = $script:SccacheCacheSize
     # A server that dies mid-build falls back to local compiles instead of failing edges.
     $env:SCCACHE_IGNORE_SERVER_IO_ERROR = '1'
@@ -135,15 +140,21 @@ function Get-SccacheServerMismatch {
         [Parameter(Mandatory)][string]$CacheDir,
         [Parameter(Mandatory)][long]$MaxSize
     )
+    # Read through PSObject so a reply missing a field reads as a mismatch, not a StrictMode throw.
+    $field = @{}
+    foreach ($name in 'version', 'cache_location', 'max_cache_size') {
+        $property = $Stats.PSObject.Properties[$name]
+        $field[$name] = if ($property) { "$($property.Value)" } else { '' }
+    }
     $reasons = @()
-    if ("$($Stats.version)" -ne $Version) { $reasons += "version $($Stats.version), not $Version" }
+    if ($field.version -ne $Version) { $reasons += "version $($field.version), not $Version" }
     # cache_location reads 'Local disk: "<dir>"' with the path JSON-escaped once more.
-    $location = ("$($Stats.cache_location)" -replace '\\\\', '\') -replace '/', '\'
+    $location = ($field.cache_location -replace '\\\\', '\') -replace '/', '\'
     $wanted = ($CacheDir -replace '/', '\').TrimEnd('\')
     if ($location -notmatch "^Local disk: `"$([regex]::Escape($wanted))\\?`"$") {
-        $reasons += "cache $($Stats.cache_location), not $wanted"
+        $reasons += "cache $($field.cache_location), not $wanted"
     }
-    if ("$($Stats.max_cache_size)" -ne "$MaxSize") { $reasons += "cap $($Stats.max_cache_size), not $MaxSize" }
+    if ($field.max_cache_size -ne "$MaxSize") { $reasons += "cap $($field.max_cache_size), not $MaxSize" }
     return ($reasons -join '; ')
 }
 
@@ -170,14 +181,22 @@ function Sync-SccacheServer {
     if (-not (Test-SccacheServerListening -Port ([int]$env:SCCACHE_SERVER_PORT))) { return }
 
     $json = @(& $Exe --show-stats --stats-format=json 2>$null) -join ''
-    $reason = if ($LASTEXITCODE -ne 0 -or -not $json) { 'its stats could not be read' }
+    $stats = $null
+    if ($LASTEXITCODE -eq 0 -and $json) {
+        try { $stats = $json | ConvertFrom-Json } catch { $stats = $null }
+    }
+    $reason = if ($null -eq $stats) { 'its stats could not be read' }
               else {
-                  Get-SccacheServerMismatch -Stats ($json | ConvertFrom-Json) -Version $Pin.Version `
-                      -CacheDir $env:SCCACHE_DIR -MaxSize (Get-SccacheSizeBytes $env:SCCACHE_CACHE_SIZE)
+                  Get-SccacheServerMismatch -Stats $stats -Version $Pin.Version -CacheDir $env:SCCACHE_DIR -MaxSize (Get-SccacheSizeBytes $env:SCCACHE_CACHE_SIZE)
               }
     if (-not $reason) { return }
     Write-Host "sccache: restarting the server on port $env:SCCACHE_SERVER_PORT ($reason)" -ForegroundColor Cyan
     & $Exe --stop-server 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        # Something that is not an sccache server holds the port. Compiles still succeed, as
+        # local ones (SCCACHE_IGNORE_SERVER_IO_ERROR), but nothing is cached.
+        Write-Warning "sccache: could not stop what listens on port $env:SCCACHE_SERVER_PORT; this build compiles uncached until that port is free."
+    }
 }
 
 # sccache's size syntax, as bytes: a number with an optional K/M/G/T suffix, powers of 1024.
@@ -189,7 +208,7 @@ function Get-SccacheSizeBytes {
 }
 
 # Does a recorded CMAKE_CXX_COMPILER_LAUNCHER belong to this repository's builds? The bare
-# 'ccache' build.ps1 recorded before #1140, or any pinned sccache under a Toolchains
+# 'ccache' build.ps1 recorded before sccache, or any pinned sccache under a Toolchains
 # directory. Anything else is a developer's own launcher, and build.ps1 never touches it.
 function Test-OwnedCompilerLauncher {
     param([AllowEmptyString()][string]$Launcher)
