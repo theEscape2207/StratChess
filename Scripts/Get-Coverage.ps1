@@ -262,7 +262,7 @@ $merged = Join-Path $profileDir 'tests.profdata'
 & $profdata merge -sparse @($rawProfiles.FullName) -o $merged
 if ($LASTEXITCODE -ne 0) { Write-Error "llvm-profdata merge failed (exit $LASTEXITCODE)."; exit 1 }
 
-# The build's path map (CMakeLists.txt, #1140) records file names relative to the tree. The
+# The build's path map (CMakeLists.txt) records file names relative to the tree. The
 # compilation dir re-roots them, so the filter's leading separator matches and HTML finds sources.
 $covArgs = @($testExe, "-instr-profile=$merged", "-ignore-filename-regex=$IgnoreFilenameRegex",
     "-compilation-dir=$RepoRoot")

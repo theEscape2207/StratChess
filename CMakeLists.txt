@@ -147,7 +147,7 @@ strat_declare_dependency(catch2
     GIT_SHALLOW    TRUE)
 
 # Objects that do not depend on where the tree lives, so a compiler cache can share them across
-# worktrees (#1140). The prefix map and compilation dir turn every absolute path in debug info
+# worktrees. The prefix map and compilation dir turn every absolute path in debug info
 # into a tree-relative one (the build tree sits under the source tree, so one map covers sources,
 # generated files and _deps); the third flag drops CodeView's command-line record, which repeats
 # them. Directory-scoped and ahead of MakeAvailable so the dependencies get them too.
@@ -536,7 +536,7 @@ endif()
 # counting; neither changes a search decision. STRAT_TESTS_DATA_DIR lets a test read Tests/*.json
 # whatever its working directory: it is relative to the test exe's directory (CMAKE_BINARY_DIR,
 # where it links), never absolute, so trees with the same build layout compile the same literal
-# and a cache shared across worktrees cannot hand one tree another's path (#1140).
+# and a cache shared across worktrees cannot hand one tree another's path.
 file(RELATIVE_PATH strat_tests_data_dir ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR}/Tests)
 target_compile_definitions(StratChessTests PRIVATE
     STRAT_ENABLE_TEST_ACCESS STRAT_TT_STATS=1 STRAT_SEARCH_PROFILE=1
