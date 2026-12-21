@@ -456,8 +456,36 @@ jobs:
           pwsh -NoProfile -File Scripts/Test-Citations.ps1
           exit $LASTEXITCODE
 
+  # build-and-test.yml's cross-path-windows, on every main: PRs run it only on
+  # build-configuration diffs, so a path baked in from elsewhere surfaces here (#1140).
+  cross-path-windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    # One leg per configuration, in parallel: four uncached builds in one job took ~10 min.
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Release, Debug]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: build/dep-sources
+          key: dep-sources-win-spdlog-v1.17.0-json-v3.12.0-catch2-v3.16.1
+
+      - name: Set up pinned LLVM
+        uses: ./.github/actions/setup-llvm
+
+      - name: Cross-path reproducibility
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath -Config ${{ matrix.config }}
+          exit $LASTEXITCODE
+
   nightly-result:
-    needs: [deep-perft, extended-tests, sanitize-extended, tactical-stability, lint-tree, lint-deep-linux, lint-deep-windows, coverage, citations]
+    needs: [deep-perft, extended-tests, sanitize-extended, tactical-stability, lint-tree, lint-deep-linux, lint-deep-windows, coverage, citations, cross-path-windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -488,4 +516,5 @@ jobs:
           check "deep lint Windows" "${{ needs.lint-deep-windows.result }}"
           check "coverage"          "${{ needs.coverage.result }}"
           check "citations"         "${{ needs.citations.result }}"
+          check "cross-path"        "${{ needs.cross-path-windows.result }}"
           exit $fail
