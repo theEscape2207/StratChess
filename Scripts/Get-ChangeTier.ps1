@@ -126,6 +126,10 @@ function Get-TierForPath {
     if ($p -like '*Scripts/LlvmToolchain.psd1')             { return 'Build' }
     if ($p -like '*Scripts/LlvmToolchain.ps1')              { return 'Build' }
     if ($p -like '*Scripts/Install-LlvmToolchain.ps1')      { return 'Build' }
+    # The pinned sccache: a bug in either serves a stale or wrong object while the build
+    # reports success.
+    if ($p -like '*Scripts/SccacheToolchain.psd1')          { return 'Build' }
+    if ($p -like '*Scripts/CompilerCache.ps1')              { return 'Build' }
     # Lint configuration decides what CI enforces about every source file. Named rather
     # than left to the fail-closed default, which would call it Engine; naming it also
     # lets the self-test assert it.
@@ -234,6 +238,8 @@ if ($SelfTest) {
         @{ Name = 'LLVM manifest -> Build NOT Engine'; Files = @('Scripts/LlvmToolchain.psd1'); Expect = 'Build' }
         @{ Name = 'LLVM library -> Build';      Files = @('Scripts/LlvmToolchain.ps1');        Expect = 'Build' }
         @{ Name = 'LLVM installer -> Build';    Files = @('Scripts/Install-LlvmToolchain.ps1'); Expect = 'Build' }
+        @{ Name = 'sccache manifest -> Build NOT Engine'; Files = @('Scripts/SccacheToolchain.psd1'); Expect = 'Build' }
+        @{ Name = 'sccache library -> Build';   Files = @('Scripts/CompilerCache.ps1');        Expect = 'Build' }
     # The PR driver gates validation, so it must never take the Tooling shortcut.
     @{ Name = 'New-PullRequest -> Build NOT Tooling'; Files = @('Scripts/New-PullRequest.ps1'); Expect = 'Build' }
         @{ Name = 'classifier -> Build';        Files = @('Scripts/Get-ChangeTier.ps1');       Expect = 'Build' }

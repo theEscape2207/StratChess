@@ -24,6 +24,26 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Local builds move from ccache to a pinned sccache (#1140, slice 3)
+
+### Changed
+- **`build.ps1` fronts clang-cl with sccache 0.22.0**, pinned in `Scripts/SccacheToolchain.psd1`
+  and installed on first use into `StratChessSupport/Toolchains` (digest-checked, like the LLVM pin).
+  The cache is a fresh `StratChessSupport/Sccache`, capped at 512M, on a server port of its own (4227).
+  An existing ccache tree reconfigures onto the pin by itself, and so does a tree naming an older pin.
+  A server whose version, cache directory or cap is not this build's is stopped before the build. A
+  server that dies mid-build falls back to local compiles. Same-tree warm rebuilds stay at parity
+  (spike A1). Sharing across worktrees is slice 4. CI keeps ccache.
+- The `/showIncludes` depfile override now also matches sccache: it is what works around
+  `mozilla/sccache#3155` (no depfile on a direct-mode hit). Keying it on the launcher keeps depfile
+  modes from mixing in one cache (`#3156`).
+- `Test-ReleaseReproducibility.ps1 -Mode Cache` runs on a private sccache server and cache, and reads
+  hits from its JSON stats. The uncached modes set `STRAT_NO_COMPILER_CACHE`.
+
+### Removed
+- ccache from local builds, with `CCACHE_*` and the configure-time `CCACHE_DISABLE` wrapper (configure
+  sends no compile through the launcher). This lifts the Windows ccache 4.14 pin.
+
 ## 2026-12-21: Cross-path determinism gate (#1140, slice 2)
 
 ### Added
