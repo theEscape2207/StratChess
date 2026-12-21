@@ -24,6 +24,20 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Worktrees share the sccache cache (#1140, slice 4)
+
+### Changed
+- **`build.ps1` sets `SCCACHE_BASEDIRS_GIT_ROOT=true`** in its own process, never user-wide: sccache
+  strips each compile's worktree root from the hash, so a new worktree's first build hits what another
+  tree stored (155/156 TUs; the miss is `catch_main.cpp`, #1151). Hits come from preprocessor mode,
+  so every TU still preprocesses once per tree. A hit is right only while objects don't depend on the
+  tree's path, which the cross-path gate checks; an absolute path in a string literal would be served
+  to the next tree.
+
+### Results
+- A new worktree's first `build.ps1 all`: ~30 s saved in Release, ~24 s in Debug
+  ([`build-cache.md`](../Measurements/build-cache.md)).
+
 ## 2026-12-21: Local builds move from ccache to a pinned sccache (#1140, slice 3)
 
 ### Changed
