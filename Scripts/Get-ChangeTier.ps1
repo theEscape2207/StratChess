@@ -100,7 +100,7 @@ function Get-TierForPath {
     # hazard applies: a bug here disarms the only check that -falign-functions=64
     # survived to the binary, and the failure it guards is already silent.
     if ($p -like '*Scripts/Test-CodeAlignment.ps1')         { return 'Build' }
-    # Nothing invokes it automatically, but a bug in it reports a reproducible Release
+    # CI runs its CrossPath mode, and a bug in it reports a reproducible
     # build that is not one -- a false PASS about the property, which is the same
     # self-concealment. Build rather than Tooling for that reason alone.
     if ($p -like '*Scripts/Test-ReleaseReproducibility.ps1') { return 'Build' }

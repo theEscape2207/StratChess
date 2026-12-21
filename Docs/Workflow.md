@@ -352,7 +352,9 @@ is a green build (#513):
   cache, then one served from it, which is the property the ccache gate rests on). **Cache mode's
   reference is uncached deliberately:** cold-cached against warm-cached compares a cache entry with
   the copy it was made from and passes whatever the cache returns. Two full builds, three in Cache
-  mode, so nothing runs it automatically: run it after a build-configuration or toolchain change.
+  mode, so neither runs automatically: run them after a build-configuration or toolchain change.
+  `-Mode CrossPath` (two worktrees at different path lengths, the gate for a cross-worktree cache)
+  runs in CI: [`CI.md` → Cross-path gate](CI.md#the-per-pr-gate-build-and-testyml).
   Release rests on a different basis from #381's Debug one — under ThinLTO the compile-side `/Brepro`
   is inert and identity comes from frontend determinism, while the linker-side half settles the PE —
   and **the compile flag must stay** for the non-LTO compile edges that do emit COFF.

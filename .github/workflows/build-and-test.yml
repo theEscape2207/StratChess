@@ -64,6 +64,7 @@ jobs:
     outputs:
       tier: ${{ steps.tier.outputs.tier }}
       is_full: ${{ steps.tier.outputs.is_full }}
+      cross_path: ${{ steps.crosspath.outputs.run }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -99,6 +100,19 @@ jobs:
           $c.ChangedFiles | ForEach-Object { Write-Host "  $_" }
           "tier=$($c.Tier)" | Out-File $env:GITHUB_OUTPUT -Append
           "is_full=$($c.IsFull.ToString().ToLower())" | Out-File $env:GITHUB_OUTPUT -Append
+
+      # Whether cross-path-windows runs: a build-configuration diff, a change to the gate
+      # itself, or a diff that failed (the script's -CrossPathScope help has the list).
+      # In-process, so the answer is the script's one output value.
+      - name: Decide the cross-path gate
+        id: crosspath
+        run: |
+          $run = @(& ./Scripts/Test-ReleaseReproducibility.ps1 -CrossPathScope -BaseRef $env:BASE_REF)
+          if ($run.Count -ne 1 -or $run[0] -notin @('true', 'false')) {
+            Write-Host "Unexpected answer from -CrossPathScope: '$($run -join ',')'"
+            exit 1
+          }
+          "run=$($run[0])" | Out-File $env:GITHUB_OUTPUT -Append
 
       # Here, not behind a tier condition, because a script change is usually Tooling
       # tier. Scoped to the changed scripts, so a diff without one checks nothing; it
@@ -482,6 +496,36 @@ jobs:
           & $exe tactical stability 3 tactical_test_cases.json 4
           exit $LASTEXITCODE
 
+  # One commit built uncached in two worktrees at different path lengths must produce
+  # byte-identical Debug objects and libs and Release exes. A compiler cache shared across
+  # worktrees hands one tree's object to another, so an absolute path baked into it would
+  # be a wrong hit on a green build; this is the only thing that detects one (#1140).
+  # Runs on build-configuration diffs, where such a path comes from; Nightly runs it on
+  # every main. Four uncached builds, so no ccache. Docs/CI.md -> Cross-path gate.
+  cross-path-windows:
+    needs: classify
+    if: needs.classify.outputs.cross_path == 'true'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      # Both trees read the workflow's STRAT_DEPS_SOURCE_CACHE, which the gate asserts:
+      # a tree that clones its dependencies in-tree builds different objects.
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: build/dep-sources
+          key: dep-sources-win-spdlog-v1.17.0-json-v3.12.0-catch2-v3.16.1
+
+      - name: Set up pinned LLVM
+        uses: ./.github/actions/setup-llvm
+
+      - name: Cross-path reproducibility
+        run: |
+          pwsh -NoProfile -File Scripts/Test-ReleaseReproducibility.ps1 -Mode CrossPath
+          exit $LASTEXITCODE
+
   # Required formatting and fast clang-tidy Gate checks over changed C++ sources.
   # The shared PowerShell runner keeps local PrePR and CI behavior identical.
   #
@@ -575,7 +619,7 @@ jobs:
   # success on purpose -- a required check that never runs would block those PRs
   # forever.
   build-and-test-result:
-    needs: [classify, build-linux, tsan-linux, build-and-test, lint-linux]
+    needs: [classify, build-linux, tsan-linux, build-and-test, lint-linux, cross-path-windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -588,6 +632,7 @@ jobs:
           echo "tsan result=${{ needs.tsan-linux.result }}"
           echo "windows result=${{ needs.build-and-test.result }}"
           echo "lint result=${{ needs.lint-linux.result }}"
+          echo "cross-path result=${{ needs.cross-path-windows.result }}"
 
           # One shape for every leg. 'cancelled' is called out separately because a
           # job killed by timeout-minutes reports exactly that -- GitHub's
@@ -598,10 +643,12 @@ jobs:
           # Reading a clean diff for a fault that was never in it is the cost of
           # reporting it as a plain failure. Still exit 1 -- unverified is not passed.
           verdict() {
-            local label="$1" result="$2" pass="$3" fail="$4"
+            local label="$1" result="$2" pass="$3" fail="$4" skip="${5:-}"
             case "$result" in
               success)   echo "$pass" ;;
-              skipped)   echo "$label skipped: '${{ needs.classify.outputs.tier }}' tier cannot affect the build." ;;
+              skipped)
+                if [ -n "$skip" ]; then echo "$skip"
+                else echo "$label skipped: '${{ needs.classify.outputs.tier }}' tier cannot affect the build."; fi ;;
               cancelled) echo "$label was cancelled or hit its time bound. Nothing is known about the diff from this leg; re-run before investigating it."; return 1 ;;
               *)         echo "$fail"; return 1 ;;
             esac
@@ -627,5 +674,10 @@ jobs:
           verdict "Lint" "${{ needs.lint-linux.result }}" \
             "Required clang-format and clang-tidy Gate checks passed." \
             "Lint failed: formatting, clang-tidy findings, or lint infrastructure did not pass." || exit 1
+
+          verdict "Cross-path" "${{ needs.cross-path-windows.result }}" \
+            "Cross-path determinism passed." \
+            "Cross-path determinism failed: a build output depends on where the tree lives." \
+            "Cross-path skipped: no build-configuration change." || exit 1
 
           exit 0

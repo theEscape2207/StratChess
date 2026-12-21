@@ -142,8 +142,24 @@ comparing differently-named build directories reports differences a rebuild in p
 (two cold builds) and `-Mode Cache` (an uncached reference, then a build served from a freshly
 populated cache — **the reference is uncached on purpose**, since comparing the cold cached build
 with the warm one compares a cache entry against the copy it was made from and holds whatever the
-cache returns). It runs on demand — two full builds, three under `-Mode Cache`, and nothing invokes
-it automatically — so run it when a change touches the build configuration or the toolchain.
+cache returns). Those two run on demand — two full builds, three under `-Mode Cache` — so run them
+when a change touches the build configuration or the toolchain.
+
+**Cross-path gate** (`cross-path-windows`, #1140). `-Mode CrossPath` builds HEAD uncached, Release
+and Debug, in two detached worktrees at different path lengths and compares every Debug object and
+lib (Catch2's included) and the Release engine and test exes. It is what a compiler cache shared
+across worktrees rests on: such a cache hands one tree's object to another, so an absolute path baked
+into it is a wrong hit on a green build, and nothing else detects one. Not compared: the engine's
+ThinLTO bitcode objects (their absolute `source_filename` never reaches the exe), Debug exes and PDBs
+(`/pdbsourcepath` names the linking tree by design) and CMake's configure probes
+(`CMakeFiles/ShowIncludes` differs between two uncached runs of one tree). Both trees read the
+workflow's `STRAT_DEPS_SOURCE_CACHE` and the script fails if their caches disagree: a tree without it
+clones the dependencies in-tree and builds different objects. **It runs per PR only when
+`classify` finds a build-configuration change** (`CMakeLists.txt`, `cmake/`, `CMakePresets.json`,
+`build.ps1`, the script itself, or a failed diff: `-CrossPathScope`), and in Nightly on every
+`main`. Accepted gap: a non-build change that bakes in a path surfaces at the next Nightly, not on
+its PR; unlikely now that `__FILE__` is tree-relative. Four uncached builds, ~3 min locally; nothing
+runs it in `Validate-PrePR.ps1`. Skipped, it reports success to `build-and-test-result`.
 
 **Release rests on a different basis from Debug's, not a weaker one:** the engine target
 links with ThinLTO, where the compiler emits bitcode rather than COFF, so the compile-side `/Brepro`
@@ -355,6 +371,7 @@ its first Nightly. Its builds reuse `build-and-test.yml`'s ccache keys — see t
 | `lint-deep-linux` | Failing Deep profile over normalized shipping sources with Linux Clang |
 | `lint-deep-windows` | Failing Deep profile over normalized shipping sources, with the compile database from the pinned clang-cl and VS's clang-tidy 22, and `Validate-PrePR.ps1 -AllSelfTests` plus the script and workflow guards — every script self-test and every guard over the whole tree, against the PR gate's "only the ones the diff touched" |
 | `coverage` | `Get-Coverage.ps1` over the fast tier with the pinned clang-cl and its `llvm-profdata`/`llvm-cov`: total and per-file table in the step summary, annotated source as the `coverage-html` artifact. Report-only — it fails when the build, a test or `llvm-cov` does, never on the number. Uncached: no PR job shares its command line |
+| `cross-path-windows` | `Test-ReleaseReproducibility.ps1 -Mode CrossPath` on every `main`, where the PR gate runs it only on build-configuration diffs ([Cross-path gate](#the-per-pr-gate-build-and-testyml)) |
 | `citations` | `Test-Citations.ps1`: a skill, subagent or Markdown link citing something that no longer resolves, or a code comment citing an issue. PrePR runs it too; this catches what reached `main` around it |
 
 `perft run <depth> [fen]` prints a count but does not verify it, so the workflow does the comparison.

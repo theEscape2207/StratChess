@@ -24,6 +24,20 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Cross-path determinism gate (#1140, slice 2)
+
+### Added
+- **`Test-ReleaseReproducibility.ps1 -Mode CrossPath`**: HEAD built uncached, Release and Debug, in
+  two worktrees at different path lengths; every Debug object and lib (Catch2's included) and the
+  Release exes must match. It is the gate a compiler cache shared across worktrees needs (slices 3–4):
+  an absolute path baked into an object would otherwise be a wrong hit on a green build. Excludes the
+  engine's ThinLTO bitcode objects, Debug exes and PDBs, and CMake's configure probes; fails if the
+  trees' `STRAT_DEPS_SOURCE_CACHE` disagree. Falsified by dropping `-ffile-prefix-map`: 157 objects
+  differ.
+- CI job `cross-path-windows`: per PR on build-configuration diffs (`classify` decides through
+  `-CrossPathScope`), and nightly on every `main`. Accepted gap: a non-build change that bakes in a
+  path surfaces at the next Nightly.
+
 ## 2026-12-21: Path-independent Windows build outputs (#1140, slice 1)
 
 ### Changed
