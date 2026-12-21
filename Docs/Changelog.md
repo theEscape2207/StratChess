@@ -24,6 +24,26 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-21: Path-independent Windows build outputs (#1140, slice 1)
+
+### Changed
+- **clang-cl objects no longer depend on where the worktree lives**, the prerequisite for a
+  compiler cache shared across worktrees. `-ffile-prefix-map`, `-ffile-compilation-dir=.` and
+  `-gno-codeview-command-line` apply directory-wide, dependencies included; Catch2 gains `/Brepro`.
+  Two trees of one commit at different paths now build identical Debug objects and libs and identical
+  Release exes. The engine's ThinLTO bitcode objects still embed the absolute `source_filename`
+  (no clang option remaps it), which never reaches the exe. `__FILE__` now reads `./StratEngine/…`.
+- Links pass `/pdbsourcepath:<tree>`, so Debug PDBs point at the linking tree's sources and the
+  debugger needs no mapping. Debug exes and PDBs therefore still differ between trees: a cache shares
+  compiles, not links, and Release links write no PDB. Rejected: a fixed virtual root, which made them
+  identical at the cost of a source-path mapping for every debugging session.
+- `STRAT_TESTS_DATA_DIR` is relative to the test exe's directory, not an absolute literal that a
+  shared cache could hand to another tree. The tests resolve it from the running exe, so they work
+  from any working directory.
+- `Get-Coverage.ps1` passes `-compilation-dir` to `llvm-cov`; without it the tree-relative names let
+  test files into the engine totals and the HTML report found no sources.
+- The shipping exe is byte-identical to before (publish build vs `a21e2d84`).
+
 ## 2026-12-21: Windows builds use the pinned LLVM 23.1.7 (#1143, slice 3)
 
 ### Changed

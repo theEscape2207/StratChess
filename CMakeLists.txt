@@ -146,7 +146,34 @@ strat_declare_dependency(catch2
     GIT_TAG        v3.16.1
     GIT_SHALLOW    TRUE)
 
+# Objects that do not depend on where the tree lives, so a compiler cache can share them across
+# worktrees. The prefix map and compilation dir turn every absolute path in debug info
+# into a tree-relative one (the build tree sits under the source tree, so one map covers sources,
+# generated files and _deps); the third flag drops CodeView's command-line record, which repeats
+# them. Directory-scoped and ahead of MakeAvailable so the dependencies get them too.
+# Side effect: __FILE__ reads ./StratEngine/...
+#
+# With relative paths in the objects, lld-link would resolve PDB source paths against the build
+# directory, to files that do not exist; /pdbsourcepath re-roots them in this tree, so the
+# debugger finds sources with no setup. Being per-tree, it makes Debug exes and PDBs differ
+# between worktrees -- deliberately: a compiler cache shares compiles, not links, and Release
+# links write no PDB.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(/clang:-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.
+                        /clang:-ffile-compilation-dir=.
+                        /clang:-gno-codeview-command-line)
+    add_link_options(/pdbsourcepath:${CMAKE_SOURCE_DIR})
+endif()
+
 FetchContent_MakeAvailable(spdlog nlohmann_json catch2)
+
+# Catch2 is built outside strat_configure_target, so without this its objects carry a COFF
+# timestamp and differ on every build, cached or not.
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    foreach(strat_catch2_target IN ITEMS Catch2 Catch2WithMain)
+        target_compile_options(${strat_catch2_target} PRIVATE /Brepro)
+    endforeach()
+endif()
 
 # Catch2's 107 sources are compiled as one unit per 16, not one each. They are
 # dominated by header parsing, not by their own code: the whole library as a
@@ -507,10 +534,13 @@ if(STRAT_COVERAGE)
 endif()
 # STRAT_TT_STATS and STRAT_SEARCH_PROFILE are unconditional here, so the tests exercise the
 # counting; neither changes a search decision. STRAT_TESTS_DATA_DIR lets a test read Tests/*.json
-# whatever its working directory.
+# whatever its working directory: it is relative to the test exe's directory (CMAKE_BINARY_DIR,
+# where it links), never absolute, so trees with the same build layout compile the same literal
+# and a cache shared across worktrees cannot hand one tree another's path.
+file(RELATIVE_PATH strat_tests_data_dir ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR}/Tests)
 target_compile_definitions(StratChessTests PRIVATE
     STRAT_ENABLE_TEST_ACCESS STRAT_TT_STATS=1 STRAT_SEARCH_PROFILE=1
-    STRAT_TESTS_DATA_DIR="${CMAKE_SOURCE_DIR}/Tests"
+    STRAT_TESTS_DATA_DIR="${strat_tests_data_dir}"
     STRAT_PROJECT_VERSION="${PROJECT_VERSION}")
 target_link_libraries(StratChessTests PRIVATE Catch2::Catch2WithMain)
 
