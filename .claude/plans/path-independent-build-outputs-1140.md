@@ -29,7 +29,8 @@ nothing to detect it). Clang 23 removed the last compiler-side cause (anonymous-
   them too (D1);
 - add `/pdbsourcepath:${CMAKE_SOURCE_DIR}` to clang-cl links (D2);
 - replace the absolute `STRAT_TESTS_DATA_DIR` with a path relative to the test exe (D3);
-- add `/Brepro` to Catch2 and Catch2WithMain (D4).
+- add `/Brepro` to Catch2 and Catch2WithMain (D4);
+- give `Scripts/Get-Coverage.ps1`'s `llvm-cov` calls `-compilation-dir=$RepoRoot` (D5).
 
 **This change will not:**
 
@@ -54,7 +55,13 @@ In the MSVC-frontend clang branch, before `FetchContent_MakeAvailable`:
 `/clang:-gno-codeview-command-line`. `add_compile_options` rather than `strat_configure_target`, so
 spdlog and Catch2 objects are path-independent too (they would otherwise be the cache's permanent
 misses). The build tree lives under the source tree (`build/<preset>`), so one map covers sources,
-generated files and `_deps`.
+generated files and the private `_deps` build outputs. Dependency *sources* come from the shared
+source cache outside the tree (`cmake/DependencySources.cmake`); that location is the same for every
+worktree, so it needs no map.
+
+D1 makes the engine and test-source objects path-independent; D3 removes the test literal and D4
+the Catch2 timestamps. Together, under equal build layout, toolchain pin and dependency-source
+location, every object except the engine's ThinLTO bitcode is identical across trees.
 
 Unconditional, not behind an option: the spike's `STRAT_SPIKE_PATHMAP` toggle has no use once the
 flags are on, and a compile gate is a temporary state (feedback: end state is on or deleted).
@@ -70,7 +77,8 @@ build directory, giving paths that don't exist (#1140 B5). `/pdbsourcepath` re-r
 
 - **Chosen: the linking tree's own source dir.** PDB source paths point at real files, so the VS
   debugger and VSDiagnostics find sources with no setup. Cost: the Debug exe and its PDB differ
-  between trees (20 bytes in the exe: the `/Brepro` GUID and timestamp).
+  between trees (the RSDS record's absolute PDB path, and the `/Brepro` GUID and timestamp derived
+  from the PDB; the byte count depends on the path lengths).
 - **Rejected: a fixed virtual root (`C:/strat`) plus `/pdbaltpath:%_PDB%` and a relative `/MAP`**
   (#1143 slice A). Makes the Debug link outputs identical across trees, but every debugging session
   then needs a source-path mapping or a `C:\strat` junction: a manual step on every machine and tree.
@@ -95,6 +103,17 @@ Windows, `/proc/self/exe` elsewhere). Two trees with the same build layout compi
   literal; this is exactly B2's wrong hit.
 
 One consumer today (`EvalPawnCacheTests.cpp`); the helper sits beside it until a second one appears.
+
+### D5: Coverage reads paths against the repo root
+
+Under the coverage preset D1's driver flags also pass `-fcoverage-prefix-map=<tree>=.` and
+`-fcoverage-compilation-dir=.`, so coverage file names become `StratChessTests\…` with no leading
+separator. `Get-Coverage.ps1`'s `[\\/](_deps|StratChessTests)[\\/]` filter then lets the tests into
+the engine totals, and HTML from the build dir finds no sources (codex review 1, reproduced on a
+fixture). Adding `"-compilation-dir=$RepoRoot"` to the shared `$covArgs` re-roots every name, so
+the existing filter and HTML work unchanged. Rejected: loosening the regex to match a leading
+component — it fixes the totals but not the missing HTML sources. Rejected: excluding the coverage
+preset from D1 — a second flag set to keep apart, for a build no cache shares.
 
 ### D4: `/Brepro` on Catch2 and Catch2WithMain
 
@@ -123,28 +142,36 @@ spdlog is header-only here and nlohmann_json has no sources, so Catch2 is the on
 - Debug PDB source paths point at files in the linking tree.
 - The test suite finds `Tests/` from any working directory.
 - The depfile override and `CheckNinjaDepsRules` are untouched.
+- Coverage totals cover engine sources only, and the HTML report annotates them.
 
 ## Validation
 
-Build tier (CMake + one test file), Windows and Linux CI.
+Engine tier, full validation (`Get-ChangeTier.ps1` classes the test file as Engine).
 
 - Fast tier green, Release and Debug, local and CI (Linux exercises the `/proc/self/exe` branch).
 - Test exe run from `C:\` (outside the tree): the perft-FEN test passes.
-- Release engine exe SHA-256 equal to `origin/main` `a21e2d84`'s. If equal, no equivalence or bench
-  run is needed: same bytes. If not, `Compare-SearchEquivalence.ps1` + a bench pass.
+- Release engine exe SHA-256 equal to `origin/main` `a21e2d84`'s, both built with
+  `build.ps1 main -Publish` (an ordinary build embeds the commit hash, so it always differs). If
+  equal, no equivalence or bench run is needed: same bytes. If not, `Compare-SearchEquivalence.ps1`
+  with those two files as `-Before`/`-After`, then a bench pass.
 - `Test-ReleaseReproducibility.ps1 -Mode Determinism` and `-Mode Cache` pass.
-- One-off cross-tree check: a second worktree at a different path length, same commit, no launcher,
-  Release and Debug. Debug: all objects, Catch2 libs identical. Release: both exes identical. Slice 2
+- One-off cross-tree check: a second worktree at a different path length, same commit, same layout,
+  pin and dependency-source location, no launcher, Release and Debug, CMake probes excluded. Debug:
+  all objects (Catch2's included), Catch2 libs identical. Release: both exes identical. Slice 2
   turns this into the script mode.
 - `llvm-pdbutil dump -files` on the Debug engine PDB names `<tree>\StratEngine\…`.
-- First Windows CI run is a cold ccache run (every compile line changes); expected once.
+- `Get-Coverage.ps1 -Html -Markdown` run from outside the checkout: no test or dependency rows in
+  the totals, and an annotated engine source page exists. Exit status alone misses both failures.
+- Windows CI goes cold (every compile line changes): Release and Debug keys on the first PR run,
+  and again on main after merge, since a merge push cannot restore a PR's entries.
 
 No Elo match: the shipping exe is expected byte-identical; if not, the equivalence gate decides.
 
 ## Cost
 
-- **Size:** under 50 lines; `CMakeLists.txt`, `EvalPawnCacheTests.cpp`, `Docs/Changelog.md`.
-- **Blast radius:** build tier. One cold Windows CI cache run.
+- **Size:** under 50 lines; `CMakeLists.txt`, `EvalPawnCacheTests.cpp`, `Scripts/Get-Coverage.ps1`,
+  `Docs/Changelog.md`.
+- **Blast radius:** Engine tier (full validation). Cold Windows CI caches on the PR and on main.
 - **Review:** one code review.
 - **Optional part:** D4, 4 lines. Without it slice 2 needs a Catch2 exclusion list.
 
@@ -156,4 +183,5 @@ No Elo match: the shipping exe is expected byte-identical; if not, the equivalen
 | D2 per-tree root; Debug link outputs out of cross-tree scope | `CMakeLists.txt` comment, `Docs/Changelog.md` |
 | D3 exe-relative data dir, why not cwd | comment at the helper |
 | D4 Catch2 `/Brepro` | `CMakeLists.txt` comment |
+| D5 why coverage needs `-compilation-dir` | `Get-Coverage.ps1` comment |
 | cross-tree check result | `Docs/Changelog.md`, PR body |
