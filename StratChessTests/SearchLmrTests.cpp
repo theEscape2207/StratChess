@@ -1,7 +1,8 @@
 // SearchLmrTests.cpp — the late move reduction, its sqrt and log bases and its history adjustment.
 //
 // lmr_reduction() is pure, so the bounds and the placement of the adjustment are asserted on it
-// directly; the search cases prove pvs() actually feeds it each option.
+// directly; the search cases prove pvs() actually feeds it each option, and that the moves it exempts
+// are not reduced.
 
 #include <catch2/catch_test_macros.hpp>
 #include "SearchTestFixture.h"

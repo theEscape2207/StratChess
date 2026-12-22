@@ -29,12 +29,11 @@ entry, such as filling its lab result, re-dates it.
 ### Changed
 - **The "two extra plies is a regression" rule is gone** (`Docs/TestDesign.md`). A missed case now blocks
   until the PR names why the move is hidden: a bug is fixed and its depth stays; a depth rises only for a
-  pruning blind spot whose lab run passed. The old rule let #1137 hide a quiescence bug behind a bump and
-  forbade #1130's harmless one.
-- Rejected: one flat node budget for every case. With 36 search defects seeded one at a time, it caught 5
-  at 1 thread, all of which the unit tests also catch, against 14 for the fixed depths, and at 4 threads
-  one case flipped on the unmodified engine. A larger set scored by pass rate was rejected too: razoring
-  (+14.7 Elo) costs it about as many cases as a real defect does.
+  pruning blind spot whose lab run passed. The old rule counted plies, so it
+  treated #1130's harmless cost like #1137's real quiescence bug, and both depths were raised past it.
+- Rejected: one flat node budget for every case. Its headroom hides seeded defects that the
+  fixed depths catch, and one case flips at 4 threads. A larger set scored by pass rate was rejected too:
+  razoring (+14.7 Elo) costs it about as many cases as a real defect does.
 - Accepted cost: a pruning change can still trip the suite, and depths still mostly rise.
 
 ### Added

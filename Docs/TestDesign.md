@@ -793,6 +793,7 @@ is cut. Then:
 - **A known blind spot of a pruning feature whose lab run passed:** raise the depth to the first one that
   finds the move and still finds it at the next three. Put the cause in the case's `description` and in
   the PR.
+- **Any other named cause**, such as an evaluation or move-ordering change: the owner decides.
 - **No cause found:** the change does not merge. Never raise a depth just to clear a failure.
 
 **Growing the suite**: new candidates never go straight into `tactical_test_cases.json`.
