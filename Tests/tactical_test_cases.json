@@ -83,7 +83,7 @@
     {
       "id": "WAC-012",
       "category": "mate_in_2",
-      "description": "WAC.012 Qxf3+ (Black): queen sac on f3, Rg1# follows. Depth 7 -- razoring at margin 200 hides it at 5-6",
+      "description": "WAC.012 Qxf3+ (Black): queen sac on f3, Rg1# follows. Depth 7 -- razoring hides it at 5-6",
       "fen": "4k1r1/2p3r1/1pR1p3/3pP2p/3P2qP/P4N2/1PQ4P/5R1K b - - 0 1",
       "best_moves": ["g4f3"],
       "depth": 7

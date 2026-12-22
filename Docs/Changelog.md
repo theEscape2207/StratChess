@@ -30,7 +30,8 @@ entry, such as filling its lab result, re-dates it.
 - **`RazoringMargin` defaults to 200, from 250**: razoring takes a frame whose corrected eval is 200 cp per
   ply below alpha, so it fires more often. Lab +5.40 ± 2.58 (ci-per-change).
 - Accepted cost: tactical suite case WAC-012 (mate in 2) is found from depth 7, not 5, and its depth is raised
-  to match. That is past `Docs/TestDesign.md`'s one-ply limit; the owner accepted it, and #1139 replaces the rule.
+  to match. That is past `Docs/TestDesign.md`'s one-ply limit; the owner accepted it, and #1139 is to
+  replace the rule.
 
 ## 2026-12-21: Tests define their own main() (#1151)
 
