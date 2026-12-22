@@ -24,6 +24,16 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-22: Full-strength rating against Stockfish 19 (#1136)
+
+### Added
+- `Run-UciEloCalibration.ps1 -FullStrength` plays the unlimited engine against several Stockfish
+  levels in one gauntlet, and `fit_full_strength.py` fits one rating and the paired shift against an
+  earlier run. It keeps the 2026-11-20 scouting run's seed and opponent slots so the shared levels
+  replay the same openings; the cost is only 15 distinct openings per opponent.
+- Result: about 2816 on SF19's `UCI_Elo` scale, up from 2648 (`absolute-strength.md`). The two
+  runs met different opponents; the ledger's shift at the shared ones is the comparison.
+
 ## 2026-12-22: Every tactical suite position must pass (#1139, follow-up)
 
 ### Changed
