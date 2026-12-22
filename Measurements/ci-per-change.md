@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-22 | f478a9c3, `RazoringMargin=150`: razoring's margin per ply lowered from 200 (#1130; option-only run on `main`, run `51014591041`, 14 of 18 shards favour it) | f478a9c3 (same commit, margin 200 by option) | 26568 | 10+0.1 | **+2.81 +/- 3.02** | inconclusive, does not pass at the cap (SPRT [0, 3] undecided after wave 4, LLR +1.65, interval spans 0); default stays 200 |
 | 2026-12-22 | f478a9c3, `RazoringMargin=200`: razoring's margin per ply lowered from 250 (#1130; option-only run on `main`, run `50931692110`) | f478a9c3 (same commit, margin 250) | 36000 | 10+0.1 | **+5.40 +/- 2.58** | gain; default set to 200 |
 | 2026-12-20 | 68f12b04, quiescence fail-low floored at a delta-pruned move's bound + 1 (#1138; PR #1141, run `50622618062`, 7 of 18 shards favour it) | 23620615 | 26568 | 10+0.1 | **-0.69 +/- 3.05** | does not pass at the cap (SPRT [0, 3] undecided after wave 4, LLR -2.72); ships as a correctness fix, the predeclared harm veto (Elo + err < 0) not met |
 | 2026-12-16 | 12c378fb, `Razoring=true` arm A, depth 1-3, margin 250: a non-PV null-window frame far below alpha returns alpha when one quiescence search also fails low (#1014; PR #1128, run `49683687245`, 17 of 18 shards favour it) | ec64b6dc (`Razoring=false`, node-identical to main) | 6660 | 10+0.1 | **+14.72 +/- 6.06** (at stop) | gain (SPRT H1 [0, 3], LLR +4.17 at the first wave); default set to true, band 1-3 made a constant |
@@ -168,6 +169,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-22 -- f478a9c3, razoring margin 150 (#1130) (26568 games)
+
+Ptnml [921, 3091, 5116, 3164, 992], interval [-0.21, +5.83]. The run shows red because wave 2 lost shard 14 to its runner; the run replayed it, and the pool is complete. The tactical suite was not run at 150.
 
 ### 2026-12-22 -- f478a9c3, razoring margin 200 (#1130) (36000 games)
 
