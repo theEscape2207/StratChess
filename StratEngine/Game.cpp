@@ -159,13 +159,7 @@ void Game::LoadConfigFileSettings()
 	player_limits_[BLACK] = blackConfig.search_limits;
 }
 
-//***************************************
-// Method:      RunGame
-// Description: This is the main game loop
-// FullName:    private Game::RunGame
-// Returns:     void -
-// Remark:
-//***************************************
+// The main game loop.
 void Game::Run()
 {
 	Board& rBoard = board_;

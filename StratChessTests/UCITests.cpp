@@ -208,7 +208,7 @@ TEST_CASE("search_limits_for: fallback and depth policy", "[uci]")
 TEST_CASE("cmd_position: replay longer than MAX_PLY does not overflow ply history", "[uci]")
 {
 	// Every replayed move resets search depth before the next move can index
-	// the MAX_PLY-sized undo history. Compare the full resulting board state.
+	// the MAX_PLY-sized undo history. Compare the resulting depth and hash.
 	const std::string moves = long_game_moves(300);
 
 	UciHandlerTestFixture fix;
@@ -219,7 +219,7 @@ TEST_CASE("cmd_position: replay longer than MAX_PLY does not overflow ply histor
 	REQUIRE(fix.board().GetSearchDepth() == 0);
 
 	// Ground truth: the same sequence applied with a reset after every move
-	// (the known-good permanent-move pattern) must yield the identical position.
+	// (the known-good permanent-move pattern) must yield the same hash.
 	Board truth("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
 	std::istringstream ss(moves);
 	std::string tok;
