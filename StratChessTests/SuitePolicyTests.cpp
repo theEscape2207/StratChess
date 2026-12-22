@@ -1,8 +1,7 @@
-// SuitePolicyTests.cpp — Catch2 tests for TacticalTestRunner::evaluate_results()
+// SuitePolicyTests.cpp — the tactical suite's verdict policy, in TacticalTestRunner.
 //
-// Roadmap acceptance criterion for the tactical suite: pass 90%+ tactical
-// tests, 100% mate tests. evaluate_results enforces: overall pass rate >=
-// required threshold AND zero failures in any category starting with "mate".
+// Every position must pass, in every run. Which misses may be answered by raising a depth is a
+// review question (Docs/TestDesign.md → Full tactical suite in main executable), not a tolerance here.
 
 #include <catch2/catch_test_macros.hpp>
 #include "Tools/TacticalTestRunner.h"
@@ -10,96 +9,49 @@
 using Testing::TacticalResult;
 using Testing::TacticalTestRunner;
 
-static TacticalResult make_result(const char* id, const char* category, bool passed)
+static std::vector<TacticalResult> make_run(std::initializer_list<std::pair<const char*, bool>> entries)
 {
-	TacticalResult r;
-	r.id = id;
-	r.category = category;
-	r.passed = passed;
-	return r;
+	std::vector<TacticalResult> run;
+	for (const auto& [id, passed] : entries) {
+		TacticalResult r;
+		r.id = id;
+		r.passed = passed;
+		run.push_back(r);
+	}
+	return run;
 }
 
 TEST_CASE("all positions passing yields ok", "[suite_policy]")
 {
-	std::vector<TacticalResult> results = {
-	    make_result("M1-001", "mate_in_1", true),
-	    make_result("WAC-001", "mate_in_2", true),
-	    make_result("HANG-001", "hanging_piece", true),
-	};
-	const auto v = TacticalTestRunner::evaluate_results(results, 0.90);
+	const auto v = TacticalTestRunner::evaluate_results(make_run({{"A", true}, {"B", true}, {"C", true}}));
 	CHECK(v.ok);
 	CHECK(v.passed == 3);
 	CHECK(v.total == 3);
-	CHECK(v.failed_mate_ids.empty());
 }
 
-TEST_CASE("one mate failure fails the suite even above the overall threshold", "[suite_policy]")
+TEST_CASE("one miss fails the suite, however many positions pass", "[suite_policy]")
 {
-	// 19/20 = 95% overall — above 90% — but the failed position is a mate.
-	std::vector<TacticalResult> results;
-	results.reserve(20);
-	for (int i = 0; i < 19; ++i)
-		results.push_back(make_result("T", "tactical_win", true));
-	results.push_back(make_result("WAC-004", "mate_in_2", false));
+	auto run = make_run({{"MISS", false}});
+	for (int i = 0; i < 99; ++i)
+		run.push_back(make_run({{"T", true}}).front());
 
-	const auto v = TacticalTestRunner::evaluate_results(results, 0.90);
+	const auto v = TacticalTestRunner::evaluate_results(run);
 	CHECK_FALSE(v.ok);
-	REQUIRE(v.failed_mate_ids.size() == 1);
-	CHECK(v.failed_mate_ids[0] == "WAC-004");
-}
-
-TEST_CASE("non-mate failures within the threshold still pass", "[suite_policy]")
-{
-	// 9/10 = 90%, failure is non-mate -> ok at 0.90 threshold.
-	std::vector<TacticalResult> results;
-	results.reserve(10);
-	for (int i = 0; i < 9; ++i)
-		results.push_back(make_result("T", "tactical_win", true));
-	results.push_back(make_result("T-FAIL", "tactical_win", false));
-
-	const auto v = TacticalTestRunner::evaluate_results(results, 0.90);
-	CHECK(v.ok);
-	CHECK(v.failed_mate_ids.empty());
-}
-
-TEST_CASE("non-mate failures below the threshold fail", "[suite_policy]")
-{
-	// 8/10 = 80% < 90%.
-	std::vector<TacticalResult> results;
-	results.reserve(10);
-	for (int i = 0; i < 8; ++i)
-		results.push_back(make_result("T", "tactical_win", true));
-	results.push_back(make_result("T-FAIL1", "tactical_win", false));
-	results.push_back(make_result("T-FAIL2", "tactical_win", false));
-
-	const auto v = TacticalTestRunner::evaluate_results(results, 0.90);
-	CHECK_FALSE(v.ok);
+	CHECK(v.passed == 99);
+	CHECK(v.total == 100);
 }
 
 TEST_CASE("empty result set fails safe", "[suite_policy]")
 {
-	const auto v = TacticalTestRunner::evaluate_results({}, 0.90);
+	const auto v = TacticalTestRunner::evaluate_results({});
 	CHECK_FALSE(v.ok);
 	CHECK(v.total == 0);
-}
-
-// --- evaluate_stability() -------------------------------------------------
-// Stability policy: ok iff at least one run, all runs the same size, every
-// run individually satisfies evaluate_results(), and no position's pass flag
-// differs between runs (a "flip" = nondeterminism).
-
-static std::vector<TacticalResult> make_run(std::initializer_list<std::pair<const char*, bool>> entries)
-{
-	std::vector<TacticalResult> run;
-	for (const auto& [id, passed] : entries)
-		run.push_back(make_result(id, "tactical_win", passed));
-	return run;
 }
 
 TEST_CASE("identical passing runs are stable", "[suite_policy]")
 {
 	const auto run = make_run({{"A", true}, {"B", true}, {"C", true}});
-	const auto v = TacticalTestRunner::evaluate_stability({run, run, run}, 0.90);
+	const auto v = TacticalTestRunner::evaluate_stability({run, run, run});
 	CHECK(v.ok);
 	CHECK(v.runs == 3);
 	CHECK(v.flipped_ids.empty());
@@ -108,73 +60,43 @@ TEST_CASE("identical passing runs are stable", "[suite_policy]")
 
 TEST_CASE("a single run degenerates to the per-run gate verdict", "[suite_policy]")
 {
-	const auto run = make_run({{"A", true}, {"B", true}});
-	const auto v = TacticalTestRunner::evaluate_stability({run}, 0.90);
+	const auto v = TacticalTestRunner::evaluate_stability({make_run({{"A", true}, {"B", true}})});
 	CHECK(v.ok);
 	CHECK(v.runs == 1);
 }
 
-TEST_CASE("a position flipping between runs fails stability", "[suite_policy]")
+TEST_CASE("a position flipping between runs fails the run it missed in and is named", "[suite_policy]")
 {
-	// 10 positions per run so one failure (9/10 = 90%) still passes the
-	// per-run gate — the flip alone must fail stability.
-	std::vector<TacticalResult> run_pass, run_flip;
-	for (int i = 0; i < 9; ++i) {
-		run_pass.push_back(make_result("T", "tactical_win", true));
-		run_flip.push_back(make_result("T", "tactical_win", true));
-	}
-	run_pass.push_back(make_result("FLIP", "tactical_win", true));
-	run_flip.push_back(make_result("FLIP", "tactical_win", false));
+	const auto pass = make_run({{"A", true}, {"FLIP", true}});
+	const auto miss = make_run({{"A", true}, {"FLIP", false}});
 
-	const auto v = TacticalTestRunner::evaluate_stability({run_pass, run_flip}, 0.90);
+	const auto v = TacticalTestRunner::evaluate_stability({pass, miss});
 	CHECK_FALSE(v.ok);
-	CHECK(v.failed_run_indices.empty()); // both runs pass the per-run gate
-	REQUIRE(v.flipped_ids.size() == 1);
-	CHECK(v.flipped_ids[0] == "FLIP");
+	CHECK(v.failed_run_indices == std::vector<int>{2});
+	CHECK(v.flipped_ids == std::vector<std::string>{"FLIP"});
 }
 
-TEST_CASE("a consistent mate failure fails every run but is not a flip", "[suite_policy]")
+TEST_CASE("a miss every run repeats fails every run but is not a flip", "[suite_policy]")
 {
-	std::vector<TacticalResult> run;
-	run.reserve(20);
-	for (int i = 0; i < 19; ++i)
-		run.push_back(make_result("T", "tactical_win", true));
-	run.push_back(make_result("WAC-004", "mate_in_2", false)); // fails per-run gate
+	const auto run = make_run({{"A", true}, {"MISS", false}});
 
-	const auto v = TacticalTestRunner::evaluate_stability({run, run}, 0.90);
+	const auto v = TacticalTestRunner::evaluate_stability({run, run});
 	CHECK_FALSE(v.ok);
-	CHECK(v.flipped_ids.empty()); // deterministic — no flip
-	REQUIRE(v.failed_run_indices.size() == 2);
-	CHECK(v.failed_run_indices[0] == 1);
-	CHECK(v.failed_run_indices[1] == 2);
-}
-
-TEST_CASE("a consistent tolerated non-mate failure stays stable", "[suite_policy]")
-{
-	// 9/10 = 90% with a non-mate failure passes the gate; failing identically
-	// in every run is deterministic, so stability passes too.
-	std::vector<TacticalResult> run;
-	run.reserve(10);
-	for (int i = 0; i < 9; ++i)
-		run.push_back(make_result("T", "tactical_win", true));
-	run.push_back(make_result("T-FAIL", "tactical_win", false));
-
-	const auto v = TacticalTestRunner::evaluate_stability({run, run, run}, 0.90);
-	CHECK(v.ok);
+	CHECK(v.flipped_ids.empty());
+	CHECK(v.failed_run_indices == std::vector<int>{1, 2});
 }
 
 TEST_CASE("empty run set fails stability safe", "[suite_policy]")
 {
-	const auto v = TacticalTestRunner::evaluate_stability({}, 0.90);
+	const auto v = TacticalTestRunner::evaluate_stability({});
 	CHECK_FALSE(v.ok);
 	CHECK(v.runs == 0);
 }
 
 TEST_CASE("mismatched run sizes fail stability safe", "[suite_policy]")
 {
-	const auto a = make_run({{"A", true}, {"B", true}});
-	const auto b = make_run({{"A", true}});
-	const auto v = TacticalTestRunner::evaluate_stability({a, b}, 0.90);
+	const auto v =
+	    TacticalTestRunner::evaluate_stability({make_run({{"A", true}, {"B", true}}), make_run({{"A", true}})});
 	CHECK_FALSE(v.ok);
 	CHECK_FALSE(v.comparable);
 }

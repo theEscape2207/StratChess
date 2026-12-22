@@ -104,7 +104,7 @@ namespace {
 		const std::string command = argv[1];
 		if (command == "test") {
 			const std::string filename = (argc >= 3) ? argv[2] : "tactical_test_cases.json";
-			const bool ok = Testing::TacticalTestRunner::run_test_suite(0.90, true, filename);
+			const bool ok = Testing::TacticalTestRunner::run_test_suite(true, filename);
 			return ok ? 0 : 1;
 		}
 		if (command == "stability") {
@@ -138,7 +138,7 @@ namespace {
 				// no need to duplicate the ceiling check here.
 				threads = static_cast<unsigned>(parsed);
 			}
-			const bool ok = Testing::TacticalTestRunner::run_stability_suite(n_runs, 0.90, filename, threads);
+			const bool ok = Testing::TacticalTestRunner::run_stability_suite(n_runs, filename, threads);
 			return ok ? 0 : 1;
 		}
 		std::cerr << "Error: unknown tactical command '" << command << "'\n";

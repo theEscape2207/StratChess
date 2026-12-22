@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-22: Every tactical suite position must pass (#1139, follow-up)
+
+### Changed
+- **`tactical test` and `tactical stability` fail on any miss.** Non-mate misses were tolerated up to 10%, so
+  a run that needed a named cause could still report PASS. `main` already passes all 36.
+- Accepted cost: a staging file with one unconfirmed candidate now exits 1; its per-position verdicts
+  are unchanged.
+
+### Removed
+- The pass-rate parameter and the separate mate-category rule, which all-must-pass makes redundant.
+  `category` stays in the JSON as a label the runner no longer reads.
+
 ## 2026-12-22: A tactical suite miss needs a named cause (#1139)
 
 ### Changed

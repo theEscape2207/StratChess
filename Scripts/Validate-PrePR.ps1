@@ -6,7 +6,7 @@
     1. Builds main solution and test project in parallel.
     2. Runs the full extended test suite (including [slow]).
     3. Runs the exe tactical suite in stability mode (Tests/tactical_test_cases.json, 3 runs
-       at 1 thread and 10 at 4; 90% threshold per run + no pass/fail flips).
+       at 1 thread and 10 at 4; every position must pass in every run).
     4. Plays a whole headless AIPerplex vs AIPerplex game, which must end and exit 0.
     Preceded by cheap text-only gates: clang-format, blame-ignore coverage, workflow
     job timeouts and ccache path settings (when the diff touches CI configuration),
@@ -841,8 +841,7 @@ if ($LASTEXITCODE -ne 0) { $extFailed = $true }
 $checkResults['Extended tests'] = if ($extFailed) { 'FAIL' } else { 'PASS' }
 
 # --- Step 3: Exe tactical suite (stability mode) ---
-# Guards the pass threshold on Tests/tactical_test_cases.json, and fails a position that
-# passes in one run and fails in another. One thread checks that the search is deterministic;
+# Every position in Tests/tactical_test_cases.json must pass in every run. One thread checks that the search is deterministic;
 # four check that Lazy SMP helpers sharing the TT do not lose a tactic. Only the second
 # can see a threading fault, and only the first a fault the helpers' noise would hide.
 Write-Host "`n==> Tactical suite (stability, 1 and 4 threads)" -ForegroundColor Cyan
