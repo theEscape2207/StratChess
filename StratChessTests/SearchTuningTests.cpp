@@ -836,7 +836,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name ReverseFutilityMargin type spin default 100 min 0 max 1000",
 	    "option name ReverseFutilityTtRefine type check default true",
 	    "option name Razoring type check default true",
-	    "option name RazoringMargin type spin default 250 min 0 max 1000",
+	    "option name RazoringMargin type spin default 200 min 0 max 1000",
 	    "option name FrontierFutility type check default true",
 	    "option name FrontierFutilityMargin type spin default 200 min 0 max 1000",
 	    "option name FrontierFutilityMaxDepth type spin default 2 min 1 max 2",
