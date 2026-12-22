@@ -264,7 +264,7 @@ them.** This is the whole reason those two scripts exist:
 `New-TaskBranch.ps1` ignores untracked files: they survive a checkout unchanged and cannot enter a
 commit on their own. `New-PullRequest.ps1` is deliberately narrower: it warns and continues for
 untracked non-build files (such as tool caches), but refuses untracked `*.cpp` or `*.h` files and
-anything under `StratEngine/`, `StratChessEvolved/`, or `StratChessTests/`. Those files could be an
+anything under `StratEngine/`, `StratChessEvolved/`, `StratChessTests/` or `third_party/`. Those files could be an
 omitted build input or an unfinished change; add them if intentional, or remove/move them before
 running the script.
 
