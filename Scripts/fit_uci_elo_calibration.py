@@ -236,6 +236,8 @@ def read_attempt(path: Path, allow_smoke: bool = False) -> Attempt:
         raise InputError(f"{path}: run.json does not say complete")
     if run.get("smoke") and not allow_smoke:
         raise InputError(f"{path}: a smoke attempt is never fitted")
+    if run.get("fullStrength"):
+        raise InputError(f"{path}: a full-strength attempt has no UCI_Elo level; use fit_full_strength.py")
     start, end = int(run["openingStart"]), int(run["openingEnd"])
     games = []
     for headers, body in read_pgn(path / "games.pgn"):

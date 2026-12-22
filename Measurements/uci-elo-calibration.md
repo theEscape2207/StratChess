@@ -85,4 +85,5 @@ extending the scale below level 0 stays a separate decision.
 Levels 14 and 19 are clock-bound at 60+0.6 here: median depth 12-13 against pick depths 15 and 20.
 Between them the median depth rises only from 12 to 13, so their +175..+281 gap comes mainly from the
 pick rather than the search, and a faster or slower clock or
-machine moves the top of the scale. Level 19 at 2355 is the scale's top, not full strength: the 2026-11-20 scouting bracketed uncapped play at about 2600-2700 on this scale.
+machine moves the top of the scale. Level 19 at 2355 is the scale's top, not full strength: the 2026-11-20 scouting bracketed uncapped play at about 2600-2700 on this scale
+(newer runs: [`absolute-strength.md`](absolute-strength.md)).
