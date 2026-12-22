@@ -433,6 +433,8 @@ TEST_CASE("Reverse futility: a TT value never reaches frontier futility's fail-l
 			fix.set_reverse_futility(true);
 			fix.set_reverse_futility_tt_refine(refine);
 			fix.set_frontier_futility(true);
+			// At depth 1 the node is past razoring's margin, which would return before the move loop.
+			fix.set_razoring(false);
 			fix.arm_clock();
 
 			// 50 cp beyond the frontier margin at this depth (200, then 300).

@@ -24,6 +24,15 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-22: RazoringMargin 200 (#1130)
+
+### Changed
+- **`RazoringMargin` defaults to 200, from 250**: razoring takes a frame whose corrected eval is 200 cp per
+  ply below alpha, so it fires more often. Lab +5.40 ± 2.58 (ci-per-change).
+- Accepted cost: tactical suite case WAC-012 (mate in 2) is found from depth 7, not 5, and its depth is raised
+  to match. That is past `Docs/TestDesign.md`'s one-ply limit; the owner accepted it, and #1139 is to
+  replace the rule.
+
 ## 2026-12-21: Tests define their own main() (#1151)
 
 ### Changed

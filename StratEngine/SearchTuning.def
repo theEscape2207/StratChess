@@ -116,7 +116,7 @@ TUNING_FLAG(reverse_futility_tt_refine_enabled, true, false, true, true, "Revers
 // eval plus margin * depth is still below alpha runs one quiescence search, and returns alpha when that
 // fails low too. The margin is centipawns per ply.
 TUNING_FLAG(razoring_enabled,   true, false, true, true, "Razoring",       true)
-TUNING_FIELD(int,     razoring_margin, 250,  0,     1000, true, "RazoringMargin", true)
+TUNING_FIELD(int,     razoring_margin, 200,  0,     1000, true, "RazoringMargin", true)
 
 // Frontier futility pruning at depths 1 and 2. The margin is centipawns one quiet move may gain
 // positionally, the room delta_pruning_margin also trusts.
