@@ -24,6 +24,18 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-22: Repetitions back to a double pawn push are counted (#1169)
+
+### Fixed
+- **The engine could miss a threefold draw after a double pawn push.** The push hashes an en-passant
+  square even when nothing can capture there, so the position never matched its later occurrences.
+  Once a position is final (a played move or a FEN), its repetition entry drops the square unless the
+  capture is legal. TT keys and per-node work are unchanged.
+- Accepted limit: a double push made inside the search keeps the square until it is played.
+
+### Changed
+- `Board::ResetSearchDepth` is now `CommitPosition`, since it also settles that entry.
+
 ## 2026-12-22: Full-strength rating against Stockfish 19 (#1136)
 
 ### Added

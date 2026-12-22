@@ -144,9 +144,9 @@ TEST_CASE("Board::ExtractFEN preserves fullmove number (34)", "[board_api]")
 	CHECK(fen.substr(fen.rfind(' ') + 1) == "34");
 }
 
-// ── ResetSearchDepth (current_ply_ must not grow across long games) ──────
+// ── CommitPosition (current_ply_ must not grow across long games) ──────
 
-TEST_CASE("Board::ResetSearchDepth zeroes undo-stack depth after each committed move, regardless of total moves played",
+TEST_CASE("Board::CommitPosition zeroes undo-stack depth after each committed move, regardless of total moves played",
           "[board_api]")
 {
 	Board board(FEN_QUIET);
@@ -159,24 +159,24 @@ TEST_CASE("Board::ResetSearchDepth zeroes undo-stack depth after each committed 
 		// Depth reflects only this single commit, never the cumulative move
 		// count — proves current_ply_ does not accumulate across the game.
 		REQUIRE(board.GetSearchDepth() == 1);
-		board.ResetSearchDepth();
+		board.CommitPosition();
 
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(d6, d7)));
 		REQUIRE(board.GetSearchDepth() == 1);
-		board.ResetSearchDepth();
+		board.CommitPosition();
 
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(a2, a1)));
 		REQUIRE(board.GetSearchDepth() == 1);
-		board.ResetSearchDepth();
+		board.CommitPosition();
 
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(d7, d6)));
 		REQUIRE(board.GetSearchDepth() == 1);
-		board.ResetSearchDepth();
+		board.CommitPosition();
 	}
 }
 
 TEST_CASE(
-    "Board::ResetSearchDepth preserves full search-recursion headroom after a game longer than the old MAX_PLY ceiling",
+    "Board::CommitPosition preserves full search-recursion headroom after a game longer than the old MAX_PLY ceiling",
     "[board_api]")
 {
 	Board board(FEN_QUIET);
@@ -185,13 +185,13 @@ TEST_CASE(
 	// resetting the undo-stack depth after each — mirrors Game::Run's real commit pattern.
 	for (int i = 0; i < 65; ++i) {
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(a1, a2)));
-		board.ResetSearchDepth();
+		board.CommitPosition();
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(d6, d7)));
-		board.ResetSearchDepth();
+		board.CommitPosition();
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(a2, a1)));
-		board.ResetSearchDepth();
+		board.CommitPosition();
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(d7, d6)));
-		board.ResetSearchDepth();
+		board.CommitPosition();
 	}
 
 	// Now simulate search recursion on top of that (reset) baseline: 50 nested

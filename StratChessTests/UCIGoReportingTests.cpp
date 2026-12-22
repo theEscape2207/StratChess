@@ -198,6 +198,21 @@ TEST_CASE("cmd_go: 'go nodes N' stops on the node budget", "[uci]")
 	REQUIRE_FALSE(extract_bestmove(output).empty());
 }
 
+TEST_CASE("cmd_go: a threefold back to the position after a double push is found as the only draw", "[uci][repetition]")
+{
+	UciHandlerTestFixture fix;
+	fix.position("position fen 6qk/8/8/8/8/8/P7/K7 w - - 0 1 "
+	             "moves a2a4 h8h7 a1b2 h7h8 b2a1 h8h7 a1b2 h7h8");
+
+	const std::string output = fix.capture([&] {
+		fix.dispatch("go depth 6");
+		fix.join_search();
+	});
+
+	REQUIRE(extract_bestmove(output) == "b2a1");
+	REQUIRE(output.find("score cp 0 ") != std::string::npos);
+}
+
 TEST_CASE("cmd_go: 'go nodes 1' still returns a move", "[uci]")
 {
 	// The tightest budget expressible. The abort fires at the first poll, so no

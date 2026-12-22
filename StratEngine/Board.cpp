@@ -176,6 +176,7 @@ bool Board::setup_from_fen_impl(const std::string& fen, std::vector<std::string>
 	// history: a line returning to its own starting position is invisible, and a game-level
 	// three-fold whose first occurrence is the start position needs a fourth to be claimed.
 	push_position();
+	CommitPosition();
 
 	spdlog::default_logger()->debug("Board set up from FEN: {}", fen);
 	return true;
@@ -473,10 +474,27 @@ bool Board::DoMove(const Move& m)
 	return true;
 }
 
-// Call after a move that will never be undone (a real game move, or a UCI
-// position replay). current_ply_ then only ever has to span the depth of an
-// in-flight search excursion, never the length of the whole game.
-void Board::ResetSearchDepth() noexcept { current_ply_ = 0; }
+// current_ply_ then only ever has to span the depth of an in-flight search excursion, never the
+// length of the whole game.
+void Board::CommitPosition()
+{
+	current_ply_ = 0;
+
+	// The rules tell two positions apart by an en-passant square only if the capture is legal, but
+	// every double push sets one. Left in the history key, it hides this position's first occurrence
+	// from is_repetition(). Only the entry is corrected: zobrist_hash_ stays the TT key. A double push
+	// inside the search keeps the square in its entry, which saves this test on every such node.
+	if (state_.ep_square != NO_SQUARE && !has_legal_en_passant())
+		position_history_.back() = zobrist_hash_ ^ zobrist::ep_keys[state_.ep_square];
+}
+
+bool Board::has_legal_en_passant()
+{
+	MoveList moves;
+	MoveGenerator::ComputeLegalMoves(*this, moves);
+	return std::any_of(moves.begin(), moves.end(),
+	                   [this](const Move& move) { return MoveHelper::IsEnPassant(move) && IsLegalMove(move); });
+}
 
 // Mirror of DoMove(). Assumes the current player is the one who did NOT make the move.
 void Board::UndoMove(const Move& m)

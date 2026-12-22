@@ -197,7 +197,7 @@ void Game::Run()
 				spdlog::default_logger()->error("Player returned an illegal move - stopping the game");
 				break;
 			}
-			rBoard.ResetSearchDepth();
+			rBoard.CommitPosition();
 
 			// Tilfoej traekket til traeklisten og opdater spil-variable
 			AddGameMove(result.best_move);

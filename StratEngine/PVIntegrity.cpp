@@ -24,7 +24,7 @@ bool pv_replays_legally(const Board& root, std::span<const Move> line)
 
 		// Every replayed move is permanent here — nothing is undone — so the ply-history arrays
 		// only ever need to span one move at a time.
-		board.ResetSearchDepth();
+		board.CommitPosition();
 	}
 
 	return true;

@@ -449,7 +449,7 @@ void UciHandler::cmd_position(std::string_view line)
 			// so a single post-loop reset lets DoMove
 			// write out of bounds during any replay longer than MAX_PLY
 			// plies, and real games run past it (a 265-ply game crashed Release).
-			replay.ResetSearchDepth();
+			replay.CommitPosition();
 		}
 		board_ = std::move(replay);
 	}

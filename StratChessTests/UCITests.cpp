@@ -228,7 +228,7 @@ TEST_CASE("cmd_position: replay longer than MAX_PLY does not overflow ply histor
 		Move m = MoveFormatter::FromUCI(tok, truth);
 		REQUIRE(!m.is_null());
 		REQUIRE(truth.DoMove(m));
-		truth.ResetSearchDepth();
+		truth.CommitPosition();
 		++plies;
 	}
 	REQUIRE(plies >= 300); // the scenario really is longer than MAX_PLY
