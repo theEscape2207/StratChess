@@ -33,6 +33,8 @@ entry, such as filling its lab result, re-dates it.
   capture is legal. TT keys and per-node work are unchanged.
 - A search that starts right after such a push now also scores lines returning to it as draws, so its
   tree changes.
+- **A FEN whose en-passant square is occupied has that field cleared, with a diagnostic.** The capture
+  was generated anyway and erased the piece standing there.
 - Accepted limit: a double push made inside the search keeps the square until it is played.
 
 ### Changed

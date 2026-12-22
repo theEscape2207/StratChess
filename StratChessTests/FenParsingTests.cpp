@@ -171,6 +171,10 @@ TEST_CASE("FENParser: malformed FENs are rejected and inconsistent metadata is r
 		    {"4k3/8/8/4p3/4P3/8/8/4K3 b - e6 0 1", "-", "-", true},    // ep rank wrong for black to move
 		    {"4k3/8/8/8/8/8/8/4K3 w - e6 0 1", "-", "-", true},        // no black pawn behind e6
 		    {"4k3/8/8/8/8/8/8/4K3 b - e3 0 1", "-", "-", true},        // no white pawn behind e3
+		    {"7k/8/8/8/Pp6/p7/8/K7 b - a3 0 1", "-", "-", true},       // own pawn on a3, b4 beside it
+		    {"7k/8/8/8/Pp6/n7/8/K7 b - a3 0 1", "-", "-", true},       // own piece on a3
+		    {"7k/8/8/8/Pp6/N7/8/K7 b - a3 0 1", "-", "-", true},       // enemy piece on a3
+		    {"k7/8/P7/pP6/8/8/8/7K w - a6 0 1", "-", "-", true},       // the same for white to move
 		    {"4k3/8/8/8/4P3/8/8/4K3 b - e3 0 1", "-", "e3", false},    // consistent: kept
 		};
 		Board board;
@@ -182,6 +186,7 @@ TEST_CASE("FENParser: malformed FENs are rejected and inconsistent metadata is r
 			const std::vector<std::string> fields{std::istream_iterator<std::string>(fss),
 			                                      std::istream_iterator<std::string>()};
 			REQUIRE(fields.size() == 6);
+			CHECK(fields[0] == std::string(c.fen).substr(0, std::string(c.fen).find(' '))); // no repair moves a piece
 			CHECK(fields[2] == c.castling);
 			CHECK(fields[3] == c.ep);
 			// A repair is reported, so a GUI user can see the position was not loaded as written.

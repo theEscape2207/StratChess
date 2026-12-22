@@ -56,6 +56,9 @@ namespace {
 		}
 	}
 
+	// Both kings step away and back: the position returns, black to move.
+	void commit_king_cycle(Board& board) { commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}}); }
+
 	void commit_double_push(Board& board, eSquare from, eSquare to)
 	{
 		REQUIRE(board.DoMove(MoveFactory::MakeMove(from, to, MoveType::DOUBLE_PAWN_PUSH)));
@@ -194,7 +197,7 @@ TEST_CASE("TC10 - A double push nobody can capture counts as the first occurrenc
 	Board board("6qk/8/8/8/8/8/P7/K7 w - - 0 1");
 	commit_double_push(board, a2, a4);
 
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	commit_king_cycle(board);
 	REQUIRE_FALSE(board.is_repetition(1));
 
 	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}});
@@ -207,11 +210,11 @@ TEST_CASE("TC11 - A double push that could be captured is a different position",
 	Board board("6qk/8/8/8/1p6/8/P7/K7 w - - 0 1");
 	commit_double_push(board, a2, a4);
 
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	commit_king_cycle(board);
+	commit_king_cycle(board);
 	REQUIRE_FALSE(board.is_repetition(1)); // the second occurrence without the capture
 
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	commit_king_cycle(board);
 	REQUIRE(board.is_repetition(1));
 }
 
@@ -219,8 +222,8 @@ TEST_CASE("TC12 - A capturable en-passant square in a FEN makes the position dif
 {
 	Board board("6qk/8/8/8/Pp6/8/8/K7 b - a3 0 1");
 
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	commit_king_cycle(board);
+	commit_king_cycle(board);
 	REQUIRE_FALSE(board.is_repetition(1));
 }
 
@@ -238,8 +241,8 @@ TEST_CASE("TC14 - An uncapturable en-passant square in a FEN does not hide the f
 {
 	Board board("6qk/8/8/8/P7/8/8/K7 b - a3 0 1");
 
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
-	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	commit_king_cycle(board);
+	commit_king_cycle(board);
 	REQUIRE(board.is_repetition(1));
 }
 

@@ -171,9 +171,8 @@ bool Board::setup_from_fen_impl(const std::string& fen, std::vector<std::string>
 	state_.ep_square = state.epSquare;
 	state_.castling_rights = state.castlingRights;
 
-	// Seed the repetition history with the position itself. push_position() is otherwise
-	// only reached from DoMove, so without this a board set up from a FEN carries an empty
-	// history: a line returning to its own starting position is invisible, and a game-level
+	// Seed the repetition history with the position itself. Otherwise only moves add to it, so
+	// without this a board set up from a FEN carries an empty history: a line returning to its own starting position is invisible, and a game-level
 	// three-fold whose first occurrence is the start position needs a fourth to be claimed.
 	push_position();
 	CommitPosition();
@@ -491,7 +490,7 @@ void Board::CommitPosition()
 bool Board::has_legal_en_passant()
 {
 	MoveList moves;
-	MoveGenerator::ComputeLegalMoves(*this, moves);
+	MoveGenerator::ComputeCaptures(*this, moves);
 	return std::any_of(moves.begin(), moves.end(),
 	                   [this](const Move& move) { return MoveHelper::IsEnPassant(move) && IsLegalMove(move); });
 }
