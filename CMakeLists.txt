@@ -300,20 +300,37 @@ endif()
 # sets both at once, which is why this is not hypothetical. PRIVATE is the right
 # visibility: Catch2's own sources need the settings, and ours already have them
 # from strat_configure_target.
-if(STRAT_STDLIB_DEBUG OR STRAT_SANITIZE)
+function(strat_instrument_dependency tgt)
     if(STRAT_STDLIB_DEBUG)
-        target_compile_definitions(Catch2 PRIVATE _GLIBCXX_DEBUG _GLIBCXX_DEBUG_PEDANTIC)
+        target_compile_definitions(${tgt} PRIVATE _GLIBCXX_DEBUG _GLIBCXX_DEBUG_PEDANTIC)
     endif()
     if(STRAT_SANITIZE)
-        set(catch2_san_flags -fsanitize=${STRAT_SANITIZE} -fno-omit-frame-pointer)
+        set(dep_san_flags -fsanitize=${STRAT_SANITIZE} -fno-omit-frame-pointer)
         if(NOT STRAT_SANITIZE_RECOVER)
-            list(APPEND catch2_san_flags -fno-sanitize-recover=all)
+            list(APPEND dep_san_flags -fno-sanitize-recover=all)
         endif()
-        target_compile_options(Catch2 PRIVATE ${catch2_san_flags})
-        target_link_options(Catch2 PRIVATE ${catch2_san_flags})
-        target_compile_definitions(Catch2 PRIVATE _GLIBCXX_ASSERTIONS)
+        target_compile_options(${tgt} PRIVATE ${dep_san_flags})
+        target_link_options(${tgt} PRIVATE ${dep_san_flags})
+        target_compile_definitions(${tgt} PRIVATE _GLIBCXX_ASSERTIONS)
     endif()
+endfunction()
+strat_instrument_dependency(Catch2)
+
+# Fathom (Syzygy probing) is vendored: upstream has no release to pin, and a commit is something
+# strat_clone_dependency cannot take. Its C sources are compiled as C++, which upstream supports,
+# because everything above -- depfiles, compiler cache, rule check -- is set up for CXX only.
+# Warnings are off here and its headers are SYSTEM for ours; its code is not ours to fix. It needs
+# the engine's ISA flags: clang-cl rejects its popcnt intrinsic without them. No LTO: a root probe
+# runs once per move.
+add_library(fathom STATIC ${CMAKE_SOURCE_DIR}/third_party/fathom/tbprobe.c)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/third_party/fathom/tbprobe.c PROPERTIES LANGUAGE CXX)
+target_include_directories(fathom SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/fathom)
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    target_compile_options(fathom PRIVATE -mavx2 -mbmi2 -mcx16 /w /utf-8 /Brepro)
+else()
+    target_compile_options(fathom PRIVATE -mavx2 -mbmi2 -w)
 endif()
+strat_instrument_dependency(fathom)
 
 function(strat_configure_target tgt)
     # Magic.h builds its 64 x 4096 sliding-attack tables at compile time, which
@@ -403,7 +420,8 @@ function(strat_configure_target tgt)
     target_link_libraries(${tgt} PRIVATE
         Threads::Threads
         spdlog::spdlog_header_only
-        nlohmann_json::nlohmann_json)
+        nlohmann_json::nlohmann_json
+        fathom)
 endfunction()
 
 # ---------------------------------------------------------------------------
@@ -558,7 +576,7 @@ if(STRAT_CHECK_MSVC_DEPS)
         OUTPUT ${strat_deps_stamp}
         COMMAND ${CMAKE_COMMAND}
                 -D RULES_FILE=${CMAKE_BINARY_DIR}/CMakeFiles/rules.ninja
-                -D RULE_TARGETS=StratChessEvolved,StratChessTests
+                -D RULE_TARGETS=StratChessEvolved,StratChessTests,fathom
                 -P ${CMAKE_SOURCE_DIR}/cmake/CheckNinjaDepsRules.cmake
         COMMAND ${CMAKE_COMMAND} -E touch ${strat_deps_stamp}
         DEPENDS ${CMAKE_BINARY_DIR}/CMakeFiles/rules.ninja
@@ -568,4 +586,5 @@ if(STRAT_CHECK_MSVC_DEPS)
     add_custom_target(strat_check_depfile_rules DEPENDS ${strat_deps_stamp})
     add_dependencies(StratChessEvolved strat_check_depfile_rules)
     add_dependencies(StratChessTests strat_check_depfile_rules)
+    add_dependencies(fathom strat_check_depfile_rules)
 endif()
