@@ -39,6 +39,10 @@ import sys
 _SPIN = re.compile(r"^option name ([A-Za-z][A-Za-z0-9_]*) type spin default (-?[0-9]+) min (-?[0-9]+) max (-?[0-9]+)\s*$")
 _CHECK = re.compile(r"^option name ([A-Za-z][A-Za-z0-9_]*) type check default (true|false)\s*$")
 
+# The one string option: off by default, and the lab has no tables, so it is no part of a side's
+# settings. Any other default would be, and falls through to the refusal.
+_TABLEBASES_OFF = "option name SyzygyPath type string default <empty>"
+
 # What SearchTuningSchema::read_uci accepts for an arithmetic field: it rejects
 # any character outside this set before parsing (SearchTuningSchema.cpp:120), so
 # a sign, a plus or a digit separator is refused by the engine however sensible
@@ -54,8 +58,14 @@ RESERVED = ("Threads",)
 def parse_option_table(uci_output):
     """Return spin/check domains; reject ambiguous or unsupported advertisements."""
     table = {}
+    tablebases_seen = False
     for line in uci_output.splitlines():
         line = line.strip()
+        if line == _TABLEBASES_OFF:
+            if tablebases_seen:
+                raise ValueError("duplicate advertised option 'SyzygyPath'")
+            tablebases_seen = True
+            continue
         spin = _SPIN.match(line)
         check = _CHECK.match(line)
         if spin or check:
@@ -301,6 +311,8 @@ def self_test():
     for output, description in (
         (SELF_TEST_UCI + "option name Hash type spin default 64 min 1 max 4096\n", "duplicate advertised names fail"),
         ("option name Book type string default none\n", "unsupported advertised types fail"),
+        ("option name SyzygyPath type string default /tables\n", "a SyzygyPath that is on by default fails"),
+        (f"{_TABLEBASES_OFF}\n{_TABLEBASES_OFF}\n", "a duplicate SyzygyPath fails"),
         ("option name Hash type spin default 4 min 5 max 10\n", "out-of-domain defaults fail"),
         ("option name Bad Name type check default true\n", "unsupported advertised names fail"),
         ("option name Hash type spin default nope min 1 max 5\n", "malformed advertised values fail"),
@@ -311,6 +323,11 @@ def self_test():
             expect(description, True)
         else:
             expect(description, False)
+    with_tablebases = parse_option_table(SELF_TEST_UCI + _TABLEBASES_OFF + "\n")
+    expect("SyzygyPath, off by default, stays out of the settings", with_tablebases == table)
+    expect("a SyzygyPath override is refused",
+           any("advertises no option 'SyzygyPath'" in p
+               for p in validate("SyzygyPath=/tables", with_tablebases, "candidate")[0]))
     resolved, errors, _ = resolve_options("Hash=064", table, "candidate")
     expect("resolution includes normalized defaults and forced Threads",
            not errors and resolved == {"Threads": 1, "Hash": 64, "Contempt": 0, "ReverseFutility": True})

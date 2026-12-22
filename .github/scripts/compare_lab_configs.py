@@ -20,7 +20,7 @@ import tempfile
 from plan_arms import PlanError, label, parse_arms
 from validate_uci_options import apply_options, engine_option_table, resolve_options, SELF_TEST_UCI
 
-BUILD_INPUTS = ("CMakeLists.txt", "cmake", "StratEngine", "StratChessEvolved")
+BUILD_INPUTS = ("CMakeLists.txt", "cmake", "StratEngine", "StratChessEvolved", "third_party")
 DECIMAL = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 TIME_CONTROL = re.compile(rf"({DECIMAL})\+({DECIMAL})")
 LIMITATION = (
@@ -192,7 +192,7 @@ def compare(args):
               if source_equal is not None else "Source/build input entries: unavailable",
               "Staged binary bytes: " + ("equal" if binary_equal else "different")
               if binary_equal is not None else "Staged binary bytes: unavailable",
-              "Identity paths: CMakeLists.txt, cmake/, StratEngine/, StratChessEvolved/.",
+              "Identity paths: CMakeLists.txt, cmake/, StratEngine/, StratChessEvolved/, third_party/.",
               "Different inputs/bytes permit a code comparison; they do not prove different chess behaviour."]
     if all(side["table"] for side in sides.values()):
         lines += ["", "### Advertisement differences", "",
@@ -298,7 +298,7 @@ def self_test():
         git_output(repo, "config", "user.email", "fixture@example.invalid")
         git_output(repo, "config", "core.autocrlf", "false")
         for relative in ("CMakeLists.txt", "cmake/pins.cmake", "StratEngine/search.h",
-                         "StratChessEvolved/main.cpp", "Docs/fixture.md"):
+                         "StratChessEvolved/main.cpp", "third_party/fathom/tbchess.c", "Docs/fixture.md"):
             path = repo / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("initial\n", encoding="utf-8")
@@ -313,12 +313,13 @@ def self_test():
         docs = commit()
         code_revisions = []
         for relative in ("StratEngine/search.h", "CMakeLists.txt", "cmake/pins.cmake",
-                         "StratChessEvolved/main.cpp"):
+                         "StratChessEvolved/main.cpp", "third_party/fathom/tbchess.c"):
             (repo / relative).write_text("changed\n", encoding="utf-8")
             code_revisions.append(commit())
         expect("docs-only revisions retain equal engine/build entries",
                source_identity(repo, original)[1] == source_identity(repo, docs)[1])
-        for revision, description in zip(code_revisions, ("engine header", "CMake", "dependency pin", "CLI source")):
+        for revision, description in zip(code_revisions, ("engine header", "CMake", "dependency pin", "CLI source",
+                                                                "vendored source")):
             expect(f"{description} changes identity", source_identity(repo, docs)[1] != source_identity(repo, revision)[1])
 
         script = root / "stub.py"
@@ -431,6 +432,13 @@ sys.exit(int((root / (side + '.status')).read_text()))
         run("older table rejects override of absent option", False,
             ("advertises no option", "Resolved comparison: **incomplete**"), reference_options="ReverseFutility=false")
         (root / "reference.uci").write_text(SELF_TEST_UCI, encoding="utf-8")
+        (root / "candidate.uci").write_text(
+            SELF_TEST_UCI.replace("uciok", "option name SyzygyPath type string default <empty>\nuciok"), encoding="utf-8")
+        run("SyzygyPath against an older reference without it passes with empty overrides", True,
+            ("Different inputs/bytes permit a code comparison",), candidate_revision=code_revisions[0])
+        run("a SyzygyPath override is refused", False,
+            ("advertises no option 'SyzygyPath'",), candidate_options="SyzygyPath=/tables")
+        (root / "candidate.uci").write_text(SELF_TEST_UCI, encoding="utf-8")
         for value in ("0+0.1", "10", "10+NaN", "10+-0.1", "1e1+0.1", "10+0.1+0.1"):
             run(f"unsupported time control {value} fails closed", False, ("time control",), candidate_tc=value)
         run("missing source revision fails closed and retains diagnostics", False,
