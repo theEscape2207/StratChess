@@ -48,8 +48,7 @@ namespace Testing {
 		[[nodiscard]] static StabilityVerdict evaluate_stability(const std::vector<std::vector<TacticalResult>>& runs);
 
 		// Run all positions from the JSON file. Prints per-position results and summary.
-		// threads is supplied through AIPerplexConfig before each Search() call;
-		// default 1 keeps existing call sites' behavior unchanged.
+		// threads is supplied through AIPerplexConfig before each Search() call.
 		// Returns true iff every position passes.
 		[[nodiscard]] static bool run_test_suite(bool verbose = true,
 		                                         const std::string& json_filename = "tactical_test_cases.json",
@@ -57,7 +56,7 @@ namespace Testing {
 
 		// Run the whole suite n_runs consecutive times. Prints one summary line
 		// per run (plus any failing positions) and a final stability verdict.
-		// threads is forwarded to run_test_suite/run_position (see above); default 1.
+		// threads is forwarded to run_position().
 		// Returns true iff every position passes in every run.
 		[[nodiscard]] static bool run_stability_suite(int n_runs,
 		                                              const std::string& json_filename = "tactical_test_cases.json",
@@ -70,8 +69,7 @@ namespace Testing {
 		[[nodiscard]] static std::vector<TacticalPosition> load_test_cases(const std::string& json_filename);
 
 		// Run a single position. Constructs its own local Board from pos.fen internally.
-		// threads is supplied through AIPerplexConfig before Search(); default 1
-		// (single-threaded, matches pre-Gate-2 behavior) so existing callers are unaffected.
+		// threads is supplied through AIPerplexConfig before Search().
 		static TacticalResult run_position(const TacticalPosition& pos, unsigned threads = 1);
 	};
 
