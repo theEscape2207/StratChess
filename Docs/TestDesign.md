@@ -108,7 +108,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | Capture SEE pruning (eligibility, material floor, losing-tier read, linear threshold, recapture and check exemptions, fail-low UPPER at alpha, abort unwind) — every behavioural guard falsified by mutation; the UCI `capturesee skips` line is `[uci][capturesee]` in `UCIGoReportingTests.cpp` | `[search][capturesee]` | `SearchCaptureSeePruningTests.cpp` |
 | History pruning (eligibility and depth band, threshold strictness, continuation-row read, first-move, check, draw, castling and stale-killer exemptions, fail-low UPPER at alpha, off node-identical, abort unwind) — every behavioural guard falsified by mutation except the killer slot-1 compare, which one verification store cannot reach | `[search][histprune]` | `SearchHistoryPruningTests.cpp` |
 | Internal iterative reduction (eligibility guards, stored depth with the knob on, off and with a hash move — the reduction falsified by mutation; staged generation's same-tree test runs with it on from depth 2) | `[search][iir]` | `SearchIirTests.cpp` |
-| Late move reduction (sqrt and log base formulas, `[1, depth - 2]` bounds, `LmrCapSlack` 1 raising the cap to `depth - 1`, history shift applied after the cap, truncation, displaced-killer score, near sign switch at small divisors, divisor reaching `pvs()`, `LmrCutNodeExtra` ply on the floored base before the shift and under the cap, the option reaching `pvs()`) | `[search][lmr]` | `SearchLmrTests.cpp` |
+| Late move reduction (sqrt and log base formulas, `[1, depth - 2]` bounds, `LmrCapSlack` 1 raising the cap to `depth - 1`, history shift applied after the cap, truncation, displaced-killer score, near sign switch at small divisors, divisor reaching `pvs()`, `LmrCutNodeExtra` ply on the floored base before the shift and under the cap, the option reaching `pvs()`; checking moves, killers and evasions never reduced, each falsified by mutation) | `[search][lmr]` | `SearchLmrTests.cpp` |
 | Move ordering (Sort) | `[sort]` | `SortTests.cpp` |
 | Static exchange evaluation | `[see]` | `SeeTests.cpp` |
 | Board DoMove/UndoMove completeness | `[board]` | `BoardTests.cpp` |
@@ -782,14 +782,19 @@ name starts with `mate`** (`mate_in_1`, `mate_in_2`, `mate_in_3`, `mate_in_4`). 
 in `StratChessTests/SuitePolicyTests.cpp` (`[suite_policy]`) — a single mate-category
 failure fails the suite even if the overall pass rate is still above 90%.
 
-**A position's `depth` is calibrated against the search, and pruning can move it.** The invariant is
-"the target depth at which this engine finds the move", not a fixed property of the position, so a
-pruning heuristic that trades shallow accuracy for depth can push a case one ply out. WAC-001 is the
-worked example: reverse futility pruning (#87) costs exactly one ply on it — found at depth 6 and
-above, missed at 5 — so its `depth` is 6. **Raising a depth is only legitimate when the move is still
-found reliably just above the old one, and the cost is bounded and understood.** A case that needs
-two or more extra plies, or that fails at every depth, is a search regression wearing a calibration
-costume: leave the depth alone and fix the search.
+**A miss blocks until the PR names its cause**, including a non-mate miss the 90% threshold tolerates.
+Most cases sit at or near the first depth that holds their move. That lack of headroom makes pruning
+changes trip them, and it is also what lets the suite see defects: a flat node budget stopped the
+churn and missed defects the fixed depths catch. How many plies a case lost does not tell a bug from
+a cost, so find the mechanism: which feature hides the move when toggled, and at which node its line
+is cut. Then:
+
+- **A bug:** fix it and give it a deterministic unit test. The depth stays.
+- **A known blind spot of a pruning feature whose lab run passed:** raise the depth to the first one that
+  finds the move and still finds it at the next three. Put the cause in the case's `description` and in
+  the PR.
+- **Any other named cause**, such as an evaluation or move-ordering change: the owner decides.
+- **No cause found:** the change does not merge. Never raise a depth just to clear a failure.
 
 **Growing the suite**: new candidates never go straight into `tactical_test_cases.json`.
 Stage them in `Tests/tactical_staging.json` (same schema, transient — never committed),

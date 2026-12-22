@@ -1,7 +1,8 @@
 // SearchLmrTests.cpp — the late move reduction, its sqrt and log bases and its history adjustment.
 //
 // lmr_reduction() is pure, so the bounds and the placement of the adjustment are asserted on it
-// directly; the search cases prove pvs() actually feeds it each option.
+// directly; the search cases prove pvs() actually feeds it each option, and that the moves it exempts
+// are not reduced.
 
 #include <catch2/catch_test_macros.hpp>
 #include "SearchTestFixture.h"
@@ -20,6 +21,43 @@ namespace {
 	constexpr int kKillerScore = 900'000;
 	// Divisors small against the ordinary score range, the default among them.
 	constexpr int kSmallDivisors[] = {64, 256, 512};
+
+	// 29 legal moves: two captures and four promotions sort first, and two quiet checks land late.
+	// Verified against python-chess.
+	constexpr const char* kMixedFen = "7k/1P6/8/3p4/8/2N5/8/3QK3 w - - 0 1";
+
+	// White in check from the e8 rook with seven legal evasions, all quiet. Verified against python-chess.
+	constexpr const char* kInCheckFen = "4r1k1/5ppp/8/8/8/2N5/5P2/2BQKBN1 w - - 0 1";
+
+	// One depth-3 frame that reaches LMR with every move: nothing prunes the frame or its moves, and its
+	// depth-2 children are below lmr_min_depth, so lmr_profile().reduced counts this frame's moves alone.
+	AIPerlexTestFixture unpruned_fixture(const char* fen)
+	{
+		AIPerlexTestFixture fix(fen);
+		fix.set_reverse_futility(false);
+		fix.set_razoring(false);
+		fix.set_null_move_enabled(false);
+		fix.set_late_move_pruning(false);
+		fix.set_quiet_see_pruning(false);
+		fix.set_capture_see_pruning(false);
+		fix.arm_clock();
+		return fix;
+	}
+
+	// Alpha is far above anything these positions reach, so no move cuts and every one is visited.
+	int64_t reduced_moves(const AIPerlexTestFixture& fix)
+	{
+		constexpr int kHighAlpha = 5000;
+		REQUIRE(fix.search_node(/*depth=*/3, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false) <=
+		        kHighAlpha);
+		return fix.lmr_profile().reduced;
+	}
+
+	// The fixture's independent count of the late moves LMR may reduce.
+	AIPerlexTestFixture::LateMoveTally late_moves(const AIPerlexTestFixture& fix)
+	{
+		return fix.tally_late_moves(/*ply=*/1, SearchTuning{}.lmr_min_move_index);
+	}
 } // namespace
 
 TEST_CASE("LMR: divisor 0 is the base formula, whatever the score", "[search][lmr]")
@@ -261,4 +299,34 @@ TEST_CASE("LMR: the cut-node option reaches the search", "[search][lmr][nodes]")
 	on.get_move_at_threads(1, 8);
 
 	CHECK(on.mainnodes() != off.mainnodes());
+}
+
+TEST_CASE("LMR: a late move that gives check is not reduced", "[search][lmr]")
+{
+	const auto fix = unpruned_fixture(kMixedFen);
+	const auto tally = late_moves(fix);
+	REQUIRE(tally.late_checks > 0);
+	REQUIRE(tally.late_draws == 0);
+
+	CHECK(reduced_moves(fix) == tally.candidates);
+}
+
+TEST_CASE("LMR: a late killer is not reduced", "[search][lmr]")
+{
+	const auto fix = unpruned_fixture(kMixedFen);
+	fix.store_killer_uci(1, "c3a2");
+	fix.store_killer_uci(1, "e1f2");
+	const auto tally = late_moves(fix);
+	REQUIRE(tally.late_killers == 2);
+	REQUIRE(tally.late_draws == 0);
+
+	CHECK(reduced_moves(fix) == tally.candidates);
+}
+
+TEST_CASE("LMR: no evasion is reduced while in check", "[search][lmr]")
+{
+	const auto fix = unpruned_fixture(kInCheckFen);
+	REQUIRE(late_moves(fix).candidates > 0);
+
+	CHECK(reduced_moves(fix) == 0);
 }

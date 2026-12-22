@@ -24,6 +24,23 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-22: A tactical suite miss needs a named cause (#1139)
+
+### Changed
+- **The "two extra plies is a regression" rule is gone** (`Docs/TestDesign.md`). A missed case now blocks
+  until the PR names why the move is hidden: a bug is fixed and its depth stays; a depth rises only for a
+  pruning blind spot whose lab run passed. The old rule counted plies, so it
+  treated #1130's harmless cost like #1137's real quiescence bug, and both depths were raised past it.
+- Rejected: one flat node budget for every case. Its headroom hides seeded defects that the
+  fixed depths catch, and one case flips at 4 threads. A larger set scored by pass rate was rejected too:
+  razoring (+14.7 Elo) costs it about as many cases as a real defect does.
+- Accepted cost: a pruning change can still trip the suite, and depths still mostly rise.
+
+### Added
+- Unit tests that late move reduction exempts checking moves, killers and evasions, three of the four
+  seeded defects the unit tests missed. The fourth, quiescence not raising alpha on stand-pat, stays
+  uncovered; it looks like a cost in nodes only.
+
 ## 2026-12-22: RazoringMargin 200 (#1130)
 
 ### Changed
