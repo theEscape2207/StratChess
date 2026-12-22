@@ -17,7 +17,8 @@
         <stamp>-s<stage>-elo<UciElo>-sf<SfElo>[-smoke]\  config.json, match.log, games.pgn
     On a clean finish ONLY (fastchess exit 0, every game present, no time loss, illegal move,
     disconnect or stall) the driver writes run.json there:
-        complete, smoke, stage, uciElo, sfElo, games, openingStart, openingEnd, tc, concurrency,
+        complete, smoke, fullStrength, stage, uciElo, sfElo, games, openingStart, openingEnd,
+        openingSeed, tc, concurrency,
         machine, candidate {commit, dirty, engineName, exe, sha256}, stockfish {exe, sha256},
         book {path, sha256}, options {StratChess, Stockfish}, startedAt, finishedAt,
         wallSeconds, pvWarnings, bestmovePvMismatch.
@@ -30,6 +31,13 @@
     2380. The 2026-11-21 gauntlet ran under -Table 1320:0,2600:19 (1320, 1455, 1590, 1792, 1994,
     2264, 2600).
 
+    -FullStrength measures the unlimited engine instead: ONE gauntlet attempt, StratChess with
+    UCI_LimitStrength off against every -SfElo at once, -Games per opponent, in <stamp>-full[-smoke].
+    It repeats the 2026-11-20 scouting run's book (Tests\openings\openings-250.pgn, random order)
+    and seed. fastchess deals openings by opponent slot, so slots 3 and 4 (2400, 2800) replay the
+    scout's openings only while -SfElo keeps four opponents and -Games stays 60.
+    fit_full_strength.py reads the attempt and refuses a baseline whose openings differ.
+
 .HOW TO INVOKE (from bash, cmd, or PowerShell)
     Build the shipping exe first (.\build.ps1 main); this script does not build. Then:
     pwsh -ExecutionPolicy Bypass -File C:\...\Scripts\Run-UciEloCalibration.ps1 -Smoke
@@ -37,6 +45,8 @@
         -SfElo 1320,1320,1320,1535,1760,2144,2380 -Games 60 -OpeningStart 1
     pwsh ... Run-UciEloCalibration.ps1 -Stage 2 -UciElo <same> -SfElo <stage-1 report> -Games 240 -OpeningStart 31
     Then: python Scripts\fit_uci_elo_calibration.py <attempt dirs> [--table <same>] [--stage1-report | --smoke-check]
+    pwsh ... Run-UciEloCalibration.ps1 -FullStrength
+    Then: python Scripts\fit_full_strength.py <attempt dir> --baseline <earlier attempt dir>
     A partial re-run of the upper levels adds --levels <those levels> --keep <the lower anchors, elo:level,...>.
 
 .NOTES
@@ -66,6 +76,8 @@ param(
     [switch]$Smoke,
     # Default: this worktree's build\windows-clang-cl\StratChessEvolved.exe, freshness-checked.
     [string]$CandidateExe = '',
+    # One gauntlet with StratChess unlimited; takes no -UciElo, -Stage or -OpeningStart.
+    [switch]$FullStrength,
     # elo:level anchors the candidate's UCI_Elo runs through (StrengthLimit.cpp's kAnchors); labels
     # each attempt's level and prices it. Default: the shipped table.
     [string]$Table = '907:0,1103:2.00390625,1315:4.0078125,1535:7.00625,1760:10.0046875,2144:14.00136719,2380:19',
@@ -132,6 +144,19 @@ function Get-AttemptDirName {
     return "$Stamp-s$StageNumber-elo$Candidate-sf$Opponent$suffix"
 }
 
+function Get-AttemptPlan {
+    <# One attempt per (UciElo, SfElo) pair, or a single one holding every opponent. #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][int[]]$Candidate,
+        [Parameter(Mandatory)][int[]]$Opponent,
+        [switch]$SingleGauntlet
+    )
+    if ($SingleGauntlet) { return @{ UciElo = $null; Opponents = $Opponent } }
+    for ($i = 0; $i -lt $Candidate.Count; $i++) {
+        @{ UciElo = $Candidate[$i]; Opponents = @($Opponent[$i]) }
+    }
+}
+
 function ConvertTo-EloList {
     <# Splits each item on commas, so "1320,1455" (pwsh -File) and 1320, 1455 (in-process) agree. #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Item)
@@ -163,6 +188,8 @@ if ($SelfTest) {
         @{ Name = 'smoke attempt dir'; Got = { Get-AttemptDirName -Stamp '20261121-130000' -StageNumber 0 -Candidate 1320 -Opponent 1320 -IsSmoke }; Expect = '20261121-130000-s0-elo1320-sf1320-smoke' }
         @{ Name = 'one -File string splits'; Got = { (ConvertTo-EloList -Item @('1320,1455,2600')) -join '/' }; Expect = '1320/1455/2600' }
         @{ Name = 'in-process array passes through'; Got = { (ConvertTo-EloList -Item @('1320', '1455')) -join '/' }; Expect = '1320/1455' }
+        @{ Name = 'calibration plan: one attempt per pair'; Got = { @(Get-AttemptPlan -Candidate 907, 1103 -Opponent 1320, 1400 | ForEach-Object { "$($_.UciElo)v$($_.Opponents -join '+')" }) -join '/' }; Expect = '907v1320/1103v1400' }
+        @{ Name = 'full-strength plan: one attempt, every opponent in slot order'; Got = { @(Get-AttemptPlan -Candidate @() -Opponent 2600, 3000, 2400, 2800 -SingleGauntlet | ForEach-Object { "$($_.UciElo)v$($_.Opponents -join '+')" }) -join '/' }; Expect = 'v2600+3000+2400+2800' }
         @{ Name = 'forecast by level'; Got = { '{0}/{1}/{2}' -f (Get-GameSecondsForecast -Level 4.0078), (Get-GameSecondsForecast -Level 10.0047), (Get-GameSecondsForecast -Level 14.0125) }; Expect = '90/115/155' }
     )
     foreach ($c in $cases) {
@@ -188,7 +215,18 @@ $ErrorActionPreference = 'Stop'
 # --- Arguments ---------------------------------------------------------------------------------
 $UciElo = @(ConvertTo-EloList -Item $UciElo)
 $SfElo = @(ConvertTo-EloList -Item $SfElo)
-if ($Smoke) {
+if ($FullStrength) {
+    if ($UciElo.Count -or $Stage -ne 0 -or $OpeningStart -ne 1) {
+        Write-Host '-FullStrength takes no -UciElo, -Stage or -OpeningStart.' -ForegroundColor Red
+        exit 1
+    }
+    if ($SfElo.Count -eq 0) { $SfElo = @(2600, 3000, 2400, 2800) }
+    if ($Games -eq 0) { $Games = if ($Smoke) { 4 } else { 60 } }
+    if (@($SfElo | Select-Object -Unique).Count -ne $SfElo.Count) {
+        Write-Host "-SfElo must not repeat an opponent: $($SfElo -join ',')." -ForegroundColor Red
+        exit 1
+    }
+} elseif ($Smoke) {
     if ($UciElo.Count -eq 0) { $UciElo = @(1320) }
     if ($SfElo.Count -eq 0) { $SfElo = @(1320) }
     if ($Games -eq 0) { $Games = 20 }
@@ -196,7 +234,7 @@ if ($Smoke) {
     Write-Host '-Stage 1 or 2 is required outside -Smoke.' -ForegroundColor Red
     exit 1
 }
-if ($UciElo.Count -eq 0 -or $UciElo.Count -ne $SfElo.Count) {
+if (-not $FullStrength -and ($UciElo.Count -eq 0 -or $UciElo.Count -ne $SfElo.Count)) {
     Write-Host "-UciElo and -SfElo must be non-empty and the same length ($($UciElo.Count) vs $($SfElo.Count))." -ForegroundColor Red
     exit 1
 }
@@ -219,7 +257,8 @@ $mainRoot = (git -C $RepoRoot rev-parse --path-format=absolute --git-common-dir)
 $EngineTesting = Join-Path (Split-Path $mainRoot -Parent) 'StratChessSupport\EngineTesting'
 $fastchess = Join-Path $EngineTesting 'fastchess.exe'
 $stockfish = Join-Path $EngineTesting 'stockfish.exe'
-$bookPath = Join-Path $EngineTesting 'openings-large.pgn'
+$bookPath = if ($FullStrength) { Join-Path $RepoRoot 'Tests\openings\openings-250.pgn' } else { Join-Path $EngineTesting 'openings-large.pgn' }
+$scoutSeed = '11043066979131028276'  # the 2026-11-20 run's config.json
 $calibrationRoot = Join-Path $mainRoot 'logs\elo\calibration'
 
 if ($CandidateExe -eq '') {
@@ -245,17 +284,22 @@ $bookHash = (Get-FileHash $bookPath -Algorithm SHA256).Hash
 
 # --- Plan ----------------------------------------------------------------------------------------
 $tableAnchors = @(ConvertTo-Anchors -Text $Table)
-$phases = for ($i = 0; $i -lt $UciElo.Count; $i++) {
-    $lvl = Get-LevelForElo -Elo $UciElo[$i] -Anchors $tableAnchors
+$attempts = @(Get-AttemptPlan -Candidate $UciElo -Opponent $SfElo -SingleGauntlet:$FullStrength)
+$phases = foreach ($attempt in $attempts) {
+    # Full strength is clock-bound like the top level, and costs the same per game.
+    $lvl = if ($FullStrength) { $tableAnchors[-1].Level } else { Get-LevelForElo -Elo $attempt.UciElo -Anchors $tableAnchors }
+    $who = if ($FullStrength) { 'full strength' } else { "elo $($attempt.UciElo) (level $($lvl.ToString('0.####', [cultureinfo]::InvariantCulture)))" }
+    $phaseGames = $Games * $attempt.Opponents.Count
     @{
-        Name    = "elo $($UciElo[$i]) (level $($lvl.ToString('0.####', [cultureinfo]::InvariantCulture))) vs SF $($SfElo[$i]), $Games games"
+        Name    = "$who vs SF $($attempt.Opponents -join '/'), $phaseGames games"
         Quiet   = $true
-        Seconds = $Games * (Get-GameSecondsForecast -Level $lvl) / $Concurrency + 30
+        Seconds = $phaseGames * (Get-GameSecondsForecast -Level $lvl) / $Concurrency + 30
         Rough   = $true
     }
 }
-$stageLabel = if ($Smoke) { 'smoke' } else { "stage $Stage" }
-Write-Host "==> UCI_Elo calibration, $stageLabel | openings $OpeningStart-$openingEnd | tc=$Tc | concurrency=$Concurrency" -ForegroundColor Cyan
+$stageLabel = if ($Smoke) { 'smoke' } elseif ($FullStrength) { 'full strength' } else { "stage $Stage" }
+$openingLabel = if ($FullStrength) { "random order, seed $scoutSeed" } else { "$OpeningStart-$openingEnd" }
+Write-Host "==> UCI_Elo calibration, $stageLabel | openings $openingLabel | tc=$Tc | concurrency=$Concurrency" -ForegroundColor Cyan
 Write-Host "    candidate $CandidateExe ($($commit.Substring(0, 8))$(if ($isDirty) { '+dirty' }), sha256 $($candidateHash.Substring(0, 12)))"
 Write-Host "    attempts under $calibrationRoot"
 Write-PhasePlan -Phase @($phases)
@@ -265,29 +309,35 @@ $fatalRe = 'Illegal move .* played by|Move does not match uci move format|discon
 
 $failed = @()
 $finished = @()
-for ($i = 0; $i -lt $UciElo.Count; $i++) {
-    $candElo = $UciElo[$i]
-    $oppElo = $SfElo[$i]
+for ($i = 0; $i -lt $attempts.Count; $i++) {
+    $candElo = $attempts[$i].UciElo
+    $opponents = @($attempts[$i].Opponents)
+    $attemptGames = $Games * $opponents.Count
     $phase = @($phases)[$i]
     Write-PhaseBanner -Name $phase.Name -Quiet $phase.Quiet -Seconds $phase.Seconds -Rough $phase.Rough
 
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $attemptDir = Join-Path $calibrationRoot (Get-AttemptDirName -Stamp $stamp -StageNumber $Stage -Candidate $candElo -Opponent $oppElo -IsSmoke:$Smoke)
+    $attemptName = if ($FullStrength) { "$stamp-full$(if ($Smoke) { '-smoke' })" } else { Get-AttemptDirName -Stamp $stamp -StageNumber $Stage -Candidate $candElo -Opponent $opponents[0] -IsSmoke:$Smoke }
+    $attemptDir = Join-Path $calibrationRoot $attemptName
     $wdStrat = Join-Path $attemptDir 'wd-strat'
     $wdSf = Join-Path $attemptDir 'wd-sf'
     New-Item -ItemType Directory -Force $wdStrat, $wdSf | Out-Null
     $pgnOut = Join-Path $attemptDir 'games.pgn'
     $matchLog = Join-Path $attemptDir 'match.log'
 
-    $stratOptions = [ordered]@{ Threads = 1; Hash = 64; UCI_LimitStrength = 'true'; UCI_Elo = $candElo }
-    $sfOptions = [ordered]@{ Threads = 1; Hash = 64; UCI_LimitStrength = 'true'; UCI_Elo = $oppElo }
+    $stratOptions = [ordered]@{ Threads = 1; Hash = 64 }
+    if (-not $FullStrength) { $stratOptions['UCI_LimitStrength'] = 'true'; $stratOptions['UCI_Elo'] = $candElo }
+    $sfOptions = [ordered]@{ Threads = 1; Hash = 64; UCI_LimitStrength = 'true' }
     $stratArgs = @("cmd=$CandidateExe", 'name=StratChess', "dir=$wdStrat", 'args=uci') + @($stratOptions.Keys | ForEach-Object { "option.$_=$($stratOptions[$_])" })
-    $sfArgs = @("cmd=$stockfish", "name=SF-$oppElo", "dir=$wdSf") + @($sfOptions.Keys | ForEach-Object { "option.$_=$($sfOptions[$_])" })
+    $sfArgs = @(foreach ($opp in $opponents) {
+            @('-engine', "cmd=$stockfish", "name=SF-$opp", "dir=$wdSf") + @($sfOptions.Keys | ForEach-Object { "option.$_=$($sfOptions[$_])" }) + @("option.UCI_Elo=$opp")
+        })
+    $orderArgs = if ($FullStrength) { @('order=random', '-srand', $scoutSeed, '-tournament', 'gauntlet') } else { @('order=sequential', "start=$OpeningStart") }
     $fcArgs = @(
-        '-engine') + $stratArgs + @('-engine') + $sfArgs + @(
+        '-engine') + $stratArgs + $sfArgs + @(
         '-each', "tc=$Tc",
         '-rounds', $pairCount, '-repeat', '-concurrency', $Concurrency, '-recover',
-        '-openings', "file=$bookPath", 'format=pgn', 'order=sequential', "start=$OpeningStart",
+        '-openings', "file=$bookPath", 'format=pgn') + $orderArgs + @(
         '-draw', 'movenumber=40', 'movecount=8', 'score=10',
         '-resign', 'movecount=4', 'score=800',
         '-pgnout', "file=$pgnOut", 'notation=san')
@@ -313,7 +363,7 @@ for ($i = 0; $i -lt $UciElo.Count; $i++) {
     $problems = @()
     if ($fcExit -ne 0) { $problems += "fastchess exited $fcExit" }
     if ($disasters.Count) { $problems += "$($disasters.Count) harness/engine failures: $($disasters[0].Line.Trim())" }
-    if ($played -ne $Games) { $problems += "games.pgn holds $played of $Games games" }
+    if ($played -ne $attemptGames) { $problems += "games.pgn holds $played of $attemptGames games" }
 
     if ($problems.Count) {
         Write-Host "FAILED attempt $attemptDir (discard, rerun once):" -ForegroundColor Red
@@ -325,15 +375,18 @@ for ($i = 0; $i -lt $UciElo.Count; $i++) {
     $engineName = ''
     $nameLine = Select-String -Path $pgnOut -Pattern '^\[Engine(White|Black)Name "(StratChess[^"]*)"\]' | Select-Object -First 1
     if ($nameLine) { $engineName = $nameLine.Matches[0].Groups[2].Value }
+    $sfOptions['UCI_Elo'] = if ($FullStrength) { $opponents } else { $opponents[0] }
     $run = [ordered]@{
         complete           = $true
         smoke              = [bool]$Smoke
+        fullStrength       = [bool]$FullStrength
         stage              = $Stage
         uciElo             = $candElo
-        sfElo              = $oppElo
-        games              = $Games
-        openingStart       = $OpeningStart
-        openingEnd         = $openingEnd
+        sfElo              = if ($FullStrength) { $opponents } else { $opponents[0] }
+        games              = $attemptGames
+        openingStart       = if ($FullStrength) { $null } else { $OpeningStart }
+        openingEnd         = if ($FullStrength) { $null } else { $openingEnd }
+        openingSeed        = if ($FullStrength) { $scoutSeed } else { $null }
         tc                 = $Tc
         concurrency        = $Concurrency
         machine            = $env:COMPUTERNAME
