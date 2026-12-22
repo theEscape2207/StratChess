@@ -66,6 +66,20 @@ class FullStrengthTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("| SF 2400 | +191 | [+191, +191] |", out)
 
+    def test_equal_gains_at_every_opponent_give_that_gain_as_the_mean(self) -> None:
+        # 2400: 50% -> 75%; 2800: 25% -> 50%. Each is +191; two pooled ratings differ by another figure.
+        new = self.attempt("new", {2400: [("e4", 1.0, 0.5)], 2800: [("d4", 0.5, 0.5)]})
+        old = self.attempt("old", {2400: [("e4", 0.5, 0.5)], 2800: [("d4", 0.0, 0.5)]})
+        code, out = self.run_main(new, "--baseline", old)
+        self.assertEqual(code, 0, out)
+        self.assertIn("| mean | +191 |", out)
+
+    def test_opponents_with_the_same_openings_share_the_draw(self) -> None:
+        rows = [("e4", 1.0, 0.0), ("d4", 1.0, 0.0), ("c4", 1.0, 0.0)]
+        cells = fit.by_level(fit.read_games(self.attempt("a", {2400: rows, 2800: rows})))
+        mismatches = lambda draws: float(draws[2400] != draws[2800])  # noqa: E731
+        self.assertEqual(fit.bootstrap(cells, mismatches, 200, 1), (0.0, 0.0))
+
     def test_different_openings_refused(self) -> None:
         new = self.attempt("new", {2400: [("e4", 1.0, 0.0)]})
         old = self.attempt("old", {2400: [("d4", 1.0, 0.0)]})

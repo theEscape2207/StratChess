@@ -8,10 +8,13 @@ several opponents named SF-<UCI_Elo> in one games.pgn, and a run.json on a clean
 baseline needs only games.pgn, because the 2026-11-20 scouting run predates run.json.
 
 The rating is the Elo maximising the likelihood over all games (mle(), Stockfish's UCI_Elo taken as
-exact). Intervals are 95% percentile bootstraps over openings within each opponent: every game from
-one opening is resampled together, since repeats of an opening are correlated.
+exact). Intervals are 95% percentile bootstraps over openings: every game from one opening is
+resampled together, since repeats of an opening are correlated. Opponents that met the same set of
+openings share one draw.
 
-With --baseline, the shift is new minus old at each shared opponent and pooled over them. Both runs
+With --baseline, the shift is new minus old at each shared opponent, and the plain mean of those. It
+is not the difference of two pooled ratings: as scores against the weaker opponent saturate, a
+pooled fit leans on the stronger one, and that change of weight would read as strength. Both runs
 must have played the same openings the same number of times there, or the input is refused; one
 resample of openings is applied to both, so the shift's interval carries the pairing.
 
@@ -39,8 +42,10 @@ from fit_uci_elo_calibration import (
     mle,
     nearest_rank,
     read_pgn,
+    score,
     side_moves,
     tally,
+    wdl,
 )
 
 OPPONENT = re.compile(r"SF-(\d+)")
@@ -69,10 +74,10 @@ def read_games(path: Path) -> list[Game]:
         result = headers.get("Result", "*")
         if result not in SCORES:
             raise InputError(f"{path}: unfinished game (Result {result})")
-        score = SCORES[result] if strat_white else 1.0 - SCORES[result]
+        points = SCORES[result] if strat_white else 1.0 - SCORES[result]
         opening = (headers.get("FEN", ""), *BOOK_MOVE.findall(body))
         own = side_moves(headers, body)["w" if strat_white else "b"]
-        games.append(Game(int(opponent.group(1)), opening, strat_white, score, tally(own)))
+        games.append(Game(int(opponent.group(1)), opening, strat_white, points, tally(own)))
     if not games:
         raise InputError(f"{path}: games.pgn holds no games")
     colours: dict[tuple[int, Opening], int] = defaultdict(int)
@@ -116,10 +121,15 @@ def rating(cells: dict[int, dict[Opening, list[float]]], draws: dict[int, Counte
 
 
 def bootstrap(cells: dict[int, dict[Opening, list[float]]], statistic, resamples: int, seed: int) -> tuple[float, float]:
-    """95% interval of statistic(draws), draws resampling each opponent's openings."""
+    """95% interval of statistic(draws), one draw per distinct set of openings."""
     rng = random.Random(seed)
-    pools = {sf: sorted(openings) for sf, openings in cells.items()}
-    return interval([statistic({sf: Counter(rng.choices(p, k=len(p))) for sf, p in pools.items()}) for _ in range(resamples)])
+    opening_set = {sf: tuple(sorted(openings)) for sf, openings in cells.items()}
+    distinct = sorted(set(opening_set.values()))
+    values = []
+    for _ in range(resamples):
+        draw = {pool: Counter(rng.choices(pool, k=len(pool))) for pool in distinct}
+        values.append(statistic({sf: draw[pool] for sf, pool in opening_set.items()}))
+    return interval(values)
 
 
 def rating_cells(cells, resamples: int, seed: int) -> str:
@@ -127,9 +137,13 @@ def rating_cells(cells, resamples: int, seed: int) -> str:
     return f"**{rating(cells):.0f}** | [{lo:.0f}, {hi:.0f}]"
 
 
+def mean_shift(new, old, draws: dict[int, Counter] | None = None) -> float:
+    return statistics.fmean(rating({sf: new[sf]}, draws) - rating({sf: old[sf]}, draws) for sf in new)
+
+
 def shift_cells(new, old, resamples: int, seed: int) -> str:
-    lo, hi = bootstrap(new, lambda d: rating(new, d) - rating(old, d), resamples, seed)
-    return f"{rating(new) - rating(old):+.0f} | [{lo:+.0f}, {hi:+.0f}]"
+    lo, hi = bootstrap(new, lambda d: mean_shift(new, old, d), resamples, seed)
+    return f"{mean_shift(new, old):+.0f} | [{lo:+.0f}, {hi:+.0f}]"
 
 
 def check_same_openings(new, old) -> list[int]:
@@ -147,13 +161,12 @@ def report(games: list[Game], resamples: int, seed: int) -> None:
     print("| SF `UCI_Elo` | Games | Openings | W-D-L | Score | Elo | 95% CI | Depth median (p10-p90) | Missing comments |")
     print("|---|---|---|---|---|---|---|---|---|")
     for label, group, part in [(str(sf), {sf: c}, [g for g in games if g.sf_elo == sf]) for sf, c in cells.items()] + [("all", cells, games)]:
-        wins, draws = (sum(g.score == s for g in part) for s in (1.0, 0.5))
         depths = [d for g in part for d in g.moves.depths]
         missing = sum(g.moves.missing + g.moves.unparsable for g in part)
         depth = f"{statistics.median(depths):g} ({nearest_rank(depths, 0.10)}-{nearest_rank(depths, 0.90)})" if depths else "-"
         print(
-            f"| {label} | {len(part)} | {sum(len(c) for c in group.values())} | {wins}-{draws}-{len(part) - wins - draws} "
-            f"| {sum(g.score for g in part) / len(part):.1%} | {rating_cells(group, resamples, seed)} | {depth} | {missing} |"
+            f"| {label} | {len(part)} | {len({g.opening for g in part})} | {wdl(part)} "
+            f"| {score(part):.1%} | {rating_cells(group, resamples, seed)} | {depth} | {missing} |"
         )
 
 
@@ -180,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         report(old_games, args.resamples, args.seed)
         print("\n| Shift vs baseline | Elo | 95% CI |")
         print("|---|---|---|")
-        for label, sfs in [(f"SF {sf}", [sf]) for sf in shared] + [("shared, pooled", shared)]:
+        for label, sfs in [(f"SF {sf}", [sf]) for sf in shared] + [("mean", shared)]:
             print(f"| {label} | {shift_cells({s: new[s] for s in sfs}, {s: old[s] for s in sfs}, args.resamples, args.seed)} |")
     return 0
 

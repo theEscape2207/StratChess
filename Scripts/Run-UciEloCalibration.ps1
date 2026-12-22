@@ -45,9 +45,10 @@
         -SfElo 1320,1320,1320,1535,1760,2144,2380 -Games 60 -OpeningStart 1
     pwsh ... Run-UciEloCalibration.ps1 -Stage 2 -UciElo <same> -SfElo <stage-1 report> -Games 240 -OpeningStart 31
     Then: python Scripts\fit_uci_elo_calibration.py <attempt dirs> [--table <same>] [--stage1-report | --smoke-check]
+    A partial re-run of the upper levels adds --levels <those levels> --keep <the lower anchors, elo:level,...>.
+    Full strength:
     pwsh ... Run-UciEloCalibration.ps1 -FullStrength
     Then: python Scripts\fit_full_strength.py <attempt dir> --baseline <earlier attempt dir>
-    A partial re-run of the upper levels adds --levels <those levels> --keep <the lower anchors, elo:level,...>.
 
 .NOTES
     Must be invoked with -File, not dot-sourced.
@@ -65,14 +66,16 @@ param(
     # "1320,1455" as a single argument, which an [int[]] parameter refuses.
     [string[]]$UciElo = @(),
     # Stockfish UCI_Elo per attempt, paired by position with -UciElo; 1320..3190.
+    # Under -FullStrength: every opponent, in slot order (default 2600,3000,2400,2800).
     [string[]]$SfElo = @(),
-    # Games per attempt, even (colour-swapped pairs).
+    # Games per attempt, or per opponent under -FullStrength (default 60); even (colour-swapped pairs).
     [int]$Games = 0,
     # One-based first opening of the sequential book slice; every attempt plays the same slice.
     [int]$OpeningStart = 1,
     [string]$Tc = '60+0.6',
     [int]$Concurrency = 8,
-    # 20 games at level 0 vs SF 1320 unless -UciElo/-SfElo say otherwise; run.json says smoke.
+    # 20 games at level 0 vs SF 1320 unless -UciElo/-SfElo say otherwise, or 4 per opponent under
+    # -FullStrength; run.json says smoke.
     [switch]$Smoke,
     # Default: this worktree's build\windows-clang-cl\StratChessEvolved.exe, freshness-checked.
     [string]$CandidateExe = '',

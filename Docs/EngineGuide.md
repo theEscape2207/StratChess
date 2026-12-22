@@ -126,7 +126,7 @@ Read a value with these caveats:
 - **Other clocks are uncalibrated**, `go movetime` included. From level 14 up the clock, not the pick
   depth, bounds the search, so a faster machine or a longer clock shifts the top levels' values.
 - **2380 is the scale's top, not full strength**: limiting always runs the weakened pick. Turn
-  `UCI_LimitStrength` off for full strength, measured at about 2816 (2775-2859) on this scale on
+  `UCI_LimitStrength` off for full strength, measured at about 2816 (2771-2861) on this scale on
   2026-12-22 ([ledger](../Measurements/absolute-strength.md)).
 - **More threads or a higher `MultiPV`** change play at the same `UCI_Elo`.
 
