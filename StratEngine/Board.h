@@ -102,6 +102,10 @@ class Board final {
 
 	bool is_repetition(int ply) const;
 
+	// True if any position since the last irreversible move, the current one included, has occurred
+	// twice. is_repetition() asks only about the current position.
+	bool has_repeated_since_irreversible() const noexcept;
+
 	// --- State accessors ---
 	eColor GetCurrentColor() const noexcept { return side_to_move_; }
 

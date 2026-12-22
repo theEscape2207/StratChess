@@ -359,6 +359,7 @@ struct ParsedInfoLine {
 	int64_t nps = -1;
 	int hashfull = -1;
 	int time_ms = 0;
+	int tbhits = -1; // -1 when the line carries no tbhits field
 	std::vector<std::string> pv;
 };
 
@@ -396,6 +397,8 @@ inline std::vector<ParsedInfoLine> parse_info_depth_lines(const std::string& out
 				iss >> info.hashfull;
 			} else if (tok == "time") {
 				iss >> info.time_ms;
+			} else if (tok == "tbhits") {
+				iss >> info.tbhits;
 			} else if (tok == "pv") {
 				std::string move;
 				while (iss >> move)

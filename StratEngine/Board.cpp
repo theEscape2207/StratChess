@@ -813,6 +813,15 @@ bool Board::is_repetition(int ply) const
 	return false;
 }
 
+bool Board::has_repeated_since_irreversible() const noexcept
+{
+	for (size_t later = last_irreversible_ply_ + 4; later < position_history_.size(); ++later)
+		for (size_t i = last_irreversible_ply_ + (later - last_irreversible_ply_) % 2; i < later; i += 2)
+			if (position_history_[i] == position_history_[later])
+				return true;
+	return false;
+}
+
 void Board::push_position() { position_history_.push_back(zobrist_hash_); }
 
 void Board::pop_position()

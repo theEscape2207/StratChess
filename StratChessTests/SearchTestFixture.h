@@ -1101,6 +1101,17 @@ class AIPerlexTestFixture {
 
 	// --- Multi-PV pokes ---
 	int root_excluded_count() const { return ai->td_.root_excluded_count; }
+	Move root_rank_hint() const { return ai->td_.root_rank_hint; }
+	// The best move of one root pvs() that may not play `excluded` and is told to try `hint` first.
+	Move best_of_excluded_root(const Move& excluded, const Move& hint, int depth) const
+	{
+		ai->td_.board = board_;
+		RootExclusionGuard guard(ai->td_);
+		guard.add(excluded);
+		ai->td_.root_rank_hint = hint;
+		(void)ai->pvs(ai->td_, depth, -GameValues::Search_Init, GameValues::Search_Init, 0, true, false, *ai->tt_);
+		return ai->td_.pv_table.get_pv_move(0);
+	}
 	int64_t multipv_rank1_resorted() const { return ai->multipv_rank1_resorted_; }
 	// The static evaluation of any board, from its side to move: what a stand-pat there returns.
 	int evaluate(const Board& board) const { return ai->evaluator_.Evaluate(board); }

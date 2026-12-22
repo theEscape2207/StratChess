@@ -186,7 +186,9 @@ void AIPerplex::log_completed_iteration(const Engine::IterationMetrics& metrics,
 }
 
 void AIPerplex::emit_iteration_info(const ThreadData& td, int depth, int score, uint8_t search_start_age,
-                                    std::span<const RootLine> alternatives, const IterationObserver& observer) const
+                                    std::span<const RootLine> alternatives,
+                                    const std::optional<Syzygy::RootVerdict>& tablebase,
+                                    const IterationObserver& observer) const
 {
 	// The PV of an accepted iteration, asserted before anything reads it: a line spliced out
 	// of two different subtrees replays illegally at the ply where the positions diverge.
@@ -210,12 +212,18 @@ void AIPerplex::emit_iteration_info(const ThreadData& td, int depth, int score, 
 	IterationInfo iter;
 	iter.depth = depth;
 	iter.seldepth = td.seldepth;
-	iter.score = score;
+	const auto reported = [&tablebase](int search_score) {
+		return tablebase ? Syzygy::ReportedScore(tablebase->result, search_score) : search_score;
+	};
+	iter.score = reported(score);
 	iter.nodes = td.nodes_searched + td.qnodes_searched;
 	iter.hashfull = tt_->hashfull(search_start_age);
+	iter.tbhits = tablebase ? tablebase->probed : 0;
 	iter.elapsed = control_.Elapsed();
 	iter.pv.assign(line.begin(), line.begin() + length);
 	iter.alternatives.assign(alternatives.begin(), alternatives.end());
+	for (RootLine& alternative : iter.alternatives)
+		alternative.score = reported(alternative.score);
 
 	observer(iter);
 }

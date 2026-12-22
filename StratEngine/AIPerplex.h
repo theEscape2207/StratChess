@@ -9,6 +9,7 @@
 #include "SearchResult.h"
 #include "SearchControl.h"
 #include "SearchTuning.h"
+#include "Syzygy.h"
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -47,12 +48,14 @@ namespace SearchTuningSchema {
 // caller can report iteration and final times on one monotonic timeline.
 // `alternatives` is SearchResult::alternatives for this depth: ranks 2..N at MultiPV N > 1, sized
 // min(N, legal root moves) - 1 except for the first-depth fallback, which emits rank 1 alone.
+// Scores and `tbhits` follow the tablebase result as SearchResult's do.
 struct IterationInfo {
 	int depth = 0;
 	int seldepth = 0;
 	int score = 0;
 	int64_t nodes = 0;
 	int hashfull = 0;
+	int tbhits = 0;
 	std::chrono::milliseconds elapsed{0};
 	std::vector<Move> pv;
 	std::vector<RootLine> alternatives;
@@ -180,7 +183,8 @@ class AIPerplex final {
 	}
 	// The number of best root moves one search ranks, each with an exact score and its own line
 	// (SearchResult::alternatives); clamps to [1, MAX_MULTIPV]. Idle-only like SetThreads(); kept by
-	// StartNewGame(). A search ranks min(N, legal root moves). N = 1, the default, is the plain search.
+	// StartNewGame(). A search ranks min(N, legal root moves), counting only the moves a tablebase probe
+	// kept. N = 1, the default, is the plain search.
 	static constexpr unsigned MAX_MULTIPV = static_cast<unsigned>(MoveList::MAX_MOVES);
 	void SetMultiPV(unsigned n) noexcept
 	{
@@ -188,6 +192,13 @@ class AIPerplex final {
 		multipv_ = std::clamp(n, 1u, MAX_MULTIPV);
 	}
 	unsigned MultiPV() const noexcept { return multipv_; }
+	// Whether a search probes the Syzygy tables (Syzygy::SetPath) at its root; on by default, and
+	// without a table path it changes nothing. Idle-only like SetThreads().
+	void SetUseTablebases(bool use) noexcept
+	{
+		assert_not_in_completion_handler();
+		use_tablebases_ = use;
+	}
 	// MAX_HASH_MB = 1536 is a deliberate policy cap, not an exact fit: 64-byte buckets make the
 	// exact fits powers of two, so 1536 rounds down to 2^24 buckets and allocates 1024 MiB.
 	// Steady-state total is about 1152 MiB on Windows or 1920 MiB on Linux including locks;
@@ -237,9 +248,9 @@ class AIPerplex final {
 	SearchResult iterative_deepening(ThreadData& td, int max_depth, TranspositionTable& tt, uint8_t search_start_age,
 	                                 const IterationObserver& observer = {});
 	int search_with_aspiration(ThreadData& td, int depth, int seed_score, TranspositionTable& tt);
-	// How many root moves this search ranks: min(multipv_, legal root moves), and 1 when either is.
+	// How many root moves this search ranks: min(multipv_, legal root moves not excluded), and 1 when either is.
 	int root_rank_count(ThreadData& td) const;
-	// One multi-PV depth: rank k searches the root with ranks 1..k-1 excluded. True when every rank
+	// One multi-PV depth: rank k searches the root with ranks 1..k-1 excluded too. True when every rank
 	// completed; `set` is then sorted best first and PV row 0 holds its rank 1. Otherwise `set` holds
 	// the ranks that completed, in search order.
 	bool search_root_set(ThreadData& td, int depth, int rank_count, const std::vector<RootLine>& previous_set,
@@ -404,9 +415,12 @@ class AIPerplex final {
 	// Builds an IterationInfo snapshot (copying the PV out of td before the next
 	// iteration mutates it) and forwards it to the current call's observer. No-op
 	// when no observer was supplied. Called from both accept branches of
-	// iterative_deepening(), after `state` is updated for that iteration.
+	// iterative_deepening(), after `state` is updated for that iteration. Scores come in as the search's
+	// and leave as the ones to report under `tablebase`.
 	void emit_iteration_info(const ThreadData& td, int depth, int score, uint8_t search_start_age,
-	                         std::span<const RootLine> alternatives, const IterationObserver& observer) const;
+	                         std::span<const RootLine> alternatives,
+	                         const std::optional<Syzygy::RootVerdict>& tablebase,
+	                         const IterationObserver& observer) const;
 	// The immediate go/stop handshake. StartAsync() arms it before the launch thread exists, so a
 	// Stop() arriving before Search() initialises is kept rather than reset.
 	void arm_search_launch() noexcept;
@@ -477,6 +491,9 @@ class AIPerplex final {
 
 	// Configured MultiPV; clamped to [1, MAX_MULTIPV] by SetMultiPV().
 	unsigned multipv_{1};
+
+	// Set by SetUseTablebases().
+	bool use_tablebases_{true};
 #ifdef STRAT_ENABLE_TEST_ACCESS
 	// Completed multi-PV depths whose sorted rank 1 is not the move rank 1's search chose, for the
 	// [.multipv-cost] characterisation test.
