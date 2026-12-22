@@ -71,10 +71,7 @@ namespace Testing {
 	{
 		SuiteVerdict v;
 		v.total = static_cast<int>(results.size());
-		for (const auto& r : results) {
-			if (r.passed)
-				++v.passed;
-		}
+		v.passed = static_cast<int>(std::ranges::count(results, true, &TacticalResult::passed));
 		v.ok = v.total > 0 && v.passed == v.total;
 		return v;
 	}

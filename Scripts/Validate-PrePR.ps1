@@ -841,9 +841,10 @@ if ($LASTEXITCODE -ne 0) { $extFailed = $true }
 $checkResults['Extended tests'] = if ($extFailed) { 'FAIL' } else { 'PASS' }
 
 # --- Step 3: Exe tactical suite (stability mode) ---
-# Every position in Tests/tactical_test_cases.json must pass in every run. One thread checks that the search is deterministic;
-# four check that Lazy SMP helpers sharing the TT do not lose a tactic. Only the second
-# can see a threading fault, and only the first a fault the helpers' noise would hide.
+# Every position in Tests/tactical_test_cases.json must pass in every run. One thread checks
+# that the search is deterministic; four check that Lazy SMP helpers sharing the TT do not lose
+# a tactic. Only the second can see a threading fault, and only the first a fault the helpers'
+# noise would hide.
 Write-Host "`n==> Tactical suite (stability, 1 and 4 threads)" -ForegroundColor Cyan
 Push-Location (Join-Path $RepoRoot 'Tests')
 try {
