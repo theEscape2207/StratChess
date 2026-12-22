@@ -492,7 +492,6 @@ class AIPerplex final {
 	// Configured MultiPV; clamped to [1, MAX_MULTIPV] by SetMultiPV().
 	unsigned multipv_{1};
 
-	// Set by SetUseTablebases().
 	bool use_tablebases_{true};
 #ifdef STRAT_ENABLE_TEST_ACCESS
 	// Completed multi-PV depths whose sorted rank 1 is not the move rank 1's search chose, for the

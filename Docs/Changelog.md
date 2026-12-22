@@ -27,7 +27,8 @@ entry, such as filling its lab result, re-dates it.
 ## 2026-12-22: Syzygy tablebases at the root (#101)
 
 ### Added
-- **UCI option `SyzygyPath`: with five men or fewer, the engine no longer throws away a tablebase result.**
+- **UCI option `SyzygyPath`: with five men or fewer, the engine no longer throws away a certain tablebase
+  result.** A result on the exact edge of the fifty-move rule stays uncertain.
   At the root it drops every move that does not keep the best result under the fifty-move rule, and the
   search picks among the rest. K+B+N v K, which it mostly failed to mate (#596), now converts.
 - Checked on 2,000 random 5-man positions: no result lost with tables, 29 lost without at depth 8.

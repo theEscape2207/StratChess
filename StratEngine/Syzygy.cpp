@@ -2,7 +2,6 @@
 #include "Syzygy.h"
 #include "Board.h"
 #include "MoveGenerator.h"
-#include <bit>
 #include <filesystem>
 #include <set>
 #include <system_error>
@@ -81,23 +80,29 @@ namespace {
 		return name;
 	}
 
-	// Adds the directory's table names; false if it cannot be read as a directory.
+	// Adds the names of the directory's table files; false, adding none, if it cannot be read to the end.
 	bool scan_directory(const std::string& directory, std::set<std::string>& wdl, std::set<std::string>& dtz)
 	{
 		// The path conversion throws on bytes the code page does not have.
 		try {
+			std::set<std::string> found_wdl;
+			std::set<std::string> found_dtz;
 			std::error_code error;
 			std::filesystem::directory_iterator entry(std::filesystem::path(directory), error);
-			if (error)
-				return false;
-			for (; entry != std::filesystem::directory_iterator(); entry.increment(error)) {
+			for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
 				const std::filesystem::path extension = entry->path().extension();
 				const bool is_wdl = extension == ".rtbw";
 				if (!is_wdl && extension != ".rtbz")
 					continue;
-				if (std::string name = material_name(entry->path().stem().native()); !name.empty())
-					(is_wdl ? wdl : dtz).insert(std::move(name));
+				std::string name = material_name(entry->path().stem().native());
+				std::error_code unreadable; // such an entry is no usable file; the scan goes on
+				if (!name.empty() && entry->is_regular_file(unreadable))
+					(is_wdl ? found_wdl : found_dtz).insert(std::move(name));
 			}
+			if (error)
+				return false;
+			wdl.merge(found_wdl);
+			dtz.merge(found_dtz);
 			return true;
 		} catch (const std::system_error&) {
 			return false;
@@ -143,13 +148,12 @@ namespace {
 	}
 
 	// Each legal move's rank, in order; empty if the probe failed or Fathom's moves are not ours.
-	std::vector<int> rank_moves(const Board& root, const std::vector<Move>& legal, Tables tables)
+	// `ranked` is Fathom's output buffer, uninitialised: a successful probe writes all that is read here.
+	std::vector<int> rank_moves(const Board& root, const std::vector<Move>& legal, Tables tables, TbRootMoves& ranked)
 	{
-		// About 100 KB, too much for the stack of a search thread.
-		const auto ranked = std::make_unique<TbRootMoves>();
-		if (!probe_tables(root, tables, *ranked) || ranked->size != legal.size())
+		if (!probe_tables(root, tables, ranked) || ranked.size != legal.size())
 			return {};
-		const std::span<const TbRootMove> entries(ranked->moves, ranked->size);
+		const std::span<const TbRootMove> entries(ranked.moves, ranked.size);
 		std::vector<int> ranks;
 		ranks.reserve(legal.size());
 		for (const Move& move : legal) {
@@ -232,27 +236,32 @@ std::optional<Syzygy::RootVerdict> Syzygy::ProbeRoot(const Board& root)
 	MoveList generated;
 	MoveGenerator::ComputeLegalMoves(board, generated);
 	std::vector<Move> legal;
-	std::ranges::copy_if(generated, std::back_inserter(legal),
-	                     [&board](const Move& m) { return board.IsLegalMove(m); });
+	std::vector<bool> third_occurrence; // per legal move
+	for (const Move& move : generated) {
+		if (!board.DoMove(move))
+			continue;
+		legal.push_back(move);
+		third_occurrence.push_back(board.is_repetition(0));
+		board.UndoMove(move);
+	}
 	if (legal.empty())
 		return std::nullopt;
 
+	// About 100 KB, too much for the stack of a search thread.
+	const auto buffer = std::make_unique_for_overwrite<TbRootMoves>();
 	Tables tables = Tables::Dtz;
-	std::vector<int> ranks = rank_moves(root, legal, tables);
+	std::vector<int> ranks = rank_moves(root, legal, tables, *buffer);
 	if (ranks.empty()) {
 		tables = Tables::Wdl;
-		ranks = rank_moves(root, legal, tables);
+		ranks = rank_moves(root, legal, tables, *buffer);
 	}
 	if (ranks.empty())
 		return std::nullopt;
 
 	// Fathom does not see the game's history: a third occurrence is a draw, whatever the tables say.
-	for (size_t i = 0; i < legal.size(); ++i) {
-		(void)board.DoMove(legal[i]);
-		if (board.is_repetition(0))
+	for (size_t i = 0; i < legal.size(); ++i)
+		if (third_occurrence[i])
 			ranks[i] = 0;
-		board.UndoMove(legal[i]);
-	}
 
 	const int best = std::ranges::max(ranks);
 	RootVerdict verdict{.dropped = {}, .result = result_of(best, tables), .probed = static_cast<int>(legal.size())};

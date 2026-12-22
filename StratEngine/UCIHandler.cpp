@@ -625,7 +625,8 @@ void UciHandler::cmd_stop() { ai_->StopAndWait(); }
 
 void UciHandler::cmd_setoption(std::string_view line)
 {
-	// Every supported option mutates a live AI, so none may race a search.
+	// Every supported option changes state a search reads, the process-wide tablebases included, so all
+	// are idle-only.
 	if (refuse_while_searching("setoption")) {
 		return;
 	}

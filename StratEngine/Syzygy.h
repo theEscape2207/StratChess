@@ -33,7 +33,7 @@ namespace Syzygy {
 	struct RootVerdict {
 		std::vector<Move> dropped; // legal moves that rank below the best; never all of them
 		Result result = Result::Unproven;
-		int probed = 0; // legal root moves, each probed once
+		int probed = 0; // distinct legal root moves
 	};
 
 	// Replaces the table path: directories separated by ';' on Windows and ':' elsewhere. An empty

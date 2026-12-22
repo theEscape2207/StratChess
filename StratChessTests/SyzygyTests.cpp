@@ -265,6 +265,17 @@ TEST_CASE("Syzygy: SetPath counts and normalises", "[syzygy]")
 		CHECK(tables.report.wdl_tables == 0);
 		CHECK(tables.report.dtz_tables == 0);
 	}
+	SECTION("directories named like tables")
+	{
+		const TempDirectory directory;
+		directory.copy("KQvK.rtbw");
+		fs::create_directory(fs::path(directory.str()) / "KQvK.rtbz");
+		fs::create_directory(fs::path(directory.str()) / "KRvK.rtbw");
+		const TableScope tables(directory.str());
+		CHECK(tables.report.wdl_tables == 1);
+		CHECK(tables.report.dtz_tables == 0);
+		CHECK(tables.report.messages.size() == 2); // the missing DTZ file is reported
+	}
 	SECTION("DTZ in another directory")
 	{
 		const TempDirectory wdl;

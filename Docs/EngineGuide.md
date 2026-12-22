@@ -92,9 +92,10 @@ stops on rank 1's mate score, so `go depth D` can end below D with every rank at
 `SyzygyPath` (string, default `<empty>`) names the directories holding Syzygy tablebases, separated by
 `;` on Windows and `:` elsewhere. With at most five men on the board and no castling rights, the engine
 then keeps only the root moves that preserve the best result under the fifty-move rule, and searches those.
-Larger tables are ignored, and a root is searched
-unfiltered when a table it needs is missing, so the full guarantee takes the tables of every ending a
-capture or promotion can reach. Give it both the WDL (`.rtbw`) and DTZ (`.rtbz`) files, about 1 GB for all
+One case stays open: where the distance to the next capture or pawn move plus the clock is exactly 100,
+the tables can be one ply off, so the result is not guaranteed. Larger tables are ignored, and a root is
+searched unfiltered when a table it needs is missing, so the full guarantee takes the tables of every
+ending a capture or promotion can reach. Give it both the WDL (`.rtbw`) and DTZ (`.rtbz`) files, about 1 GB for all
 3-4-5-man endings: with WDL alone the clock is not considered and a win may not be converted. The answer
 is an `info string SyzygyPath: ...` with the number of files found, not checked for damage, and names
 each directory it could not read. Fathom, the probing library, may print an `info string Found ...`

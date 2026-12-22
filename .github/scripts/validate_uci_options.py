@@ -58,20 +58,18 @@ RESERVED = ("Threads",)
 def parse_option_table(uci_output):
     """Return spin/check domains; reject ambiguous or unsupported advertisements."""
     table = {}
-    tablebases_seen = False
+    names = set()  # all advertised, the exempt SyzygyPath included
     for line in uci_output.splitlines():
         line = line.strip()
-        if line == _TABLEBASES_OFF:
-            if tablebases_seen:
-                raise ValueError("duplicate advertised option 'SyzygyPath'")
-            tablebases_seen = True
-            continue
         spin = _SPIN.match(line)
         check = _CHECK.match(line)
-        if spin or check:
-            name = (spin or check).group(1)
-            if name in table:
+        if line == _TABLEBASES_OFF or spin or check:
+            name = (spin or check).group(1) if spin or check else "SyzygyPath"
+            if name in names:
                 raise ValueError(f"duplicate advertised option '{name}'")
+            names.add(name)
+            if line == _TABLEBASES_OFF:
+                continue
             if spin:
                 lo, hi, default = int(spin.group(3)), int(spin.group(4)), int(spin.group(2))
                 if not lo <= default <= hi:
@@ -313,6 +311,8 @@ def self_test():
         ("option name Book type string default none\n", "unsupported advertised types fail"),
         ("option name SyzygyPath type string default /tables\n", "a SyzygyPath that is on by default fails"),
         (f"{_TABLEBASES_OFF}\n{_TABLEBASES_OFF}\n", "a duplicate SyzygyPath fails"),
+        (f"{_TABLEBASES_OFF}\noption name SyzygyPath type check default false\n", "a SyzygyPath of another type after it fails"),
+        (f"option name SyzygyPath type check default false\n{_TABLEBASES_OFF}\n", "a SyzygyPath of another type before it fails"),
         ("option name Hash type spin default 4 min 5 max 10\n", "out-of-domain defaults fail"),
         ("option name Bad Name type check default true\n", "unsupported advertised names fail"),
         ("option name Hash type spin default nope min 1 max 5\n", "malformed advertised values fail"),
