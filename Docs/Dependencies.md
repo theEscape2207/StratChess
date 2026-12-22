@@ -1,13 +1,14 @@
 # Dependency Handling
 
-The engine has three external dependencies: spdlog, nlohmann/json and Catch2. **Adding a fourth needs
-the project owner's approval** (`CLAUDE.md`). This file covers keeping the three current, the
+The engine has four external dependencies: spdlog, nlohmann/json and Catch2, which CMake fetches, and
+[Fathom](#fathom), which is vendored. **Adding another needs the project owner's approval**
+(`CLAUDE.md`). This file covers keeping them current, the
 [Windows toolchain](#the-windows-toolchain) pin, and the [Python packages](#python-packages) the
 scripts use.
 
 ## Where they are pinned
 
-`CMakeLists.txt` fetches each one with `FetchContent` at an exact `GIT_TAG`, deliberately without
+`CMakeLists.txt` fetches the first three with `FetchContent` at an exact `GIT_TAG`, deliberately without
 `FIND_PACKAGE_ARGS`. A system or vcpkg copy at another version would otherwise satisfy the pin
 silently. The comments around those declarations explain each consumption setting.
 
@@ -147,6 +148,23 @@ and warning handling; CI's Linux Debug and Windows Release and Debug builds cove
 compatibility settings on the pull request. The ASan/UBSan and libstdc++ debug-mode build runs only in
 Nightly's `sanitize-extended`, after merge — for a Catch2 bump, run it locally first
 ([`Workflow.md` → Reproducing a sanitizer finding](Workflow.md#reproducing-a-sanitizer-finding)).
+
+## Fathom
+
+`third_party/fathom/` holds unmodified copies of five source files and the licence from `jdart1/Fathom`
+at commit `c9c6fef0dddc05d2e242c183acf5833149ab676d`. Upstream has no release to pin, so it is
+copied rather than fetched, and **no workflow reports a newer commit**. `CMakeLists.txt` explains why it
+is compiled as C++ and with which flags.
+
+Bump it for a fix the engine needs:
+
+1. Read the upstream commits since the pinned one. Copy the same six files over ours byte for byte
+   (`.gitattributes` keeps their line endings) and put the new commit in `third_party/fathom/README.md` and above.
+2. Re-check what `StratEngine/Syzygy.cpp` relies on: the rank constants, the 8-bit clock, how `tb_init`
+   splits its path, and the `TbMove` encoding.
+3. Run the `[syzygy]` tests, `Scripts/check_syzygy_root.py` on the full 3-4-5 tables, and
+   `Compare-SearchEquivalence.ps1`, which must be IDENTICAL: without a path no Fathom code runs. Build on
+   Linux/GCC.
 
 ## The Windows toolchain
 

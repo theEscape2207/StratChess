@@ -155,6 +155,16 @@ TEST_CASE("Syzygy: the moves sharing the best rank survive", "[syzygy]")
 	CHECK(verdict->probed == static_cast<int>(legal_names(board).size()));
 }
 
+TEST_CASE("Syzygy: a clock past Fathom's eight bits is still a draw", "[syzygy]")
+{
+	const TableScope tables;
+	const int clock = GENERATE(100, 255, 256, 300);
+	INFO(clock);
+	const auto verdict = Syzygy::ProbeRoot(Board("8/8/8/8/8/2k5/8/KBN5 w - - " + std::to_string(clock) + " 200"));
+	REQUIRE(verdict);
+	CHECK(verdict->result == Result::Draw);
+}
+
 TEST_CASE("Syzygy: history changes the ranking", "[syzygy]")
 {
 	const TableScope tables;
@@ -315,6 +325,19 @@ TEST_CASE("Syzygy: the reported score", "[syzygy]")
 	CHECK(Syzygy::ReportedScore(Result::Loss, kMateIn3) == -20000);
 	CHECK(Syzygy::ReportedScore(Result::Draw, 150) == 0);
 	CHECK(Syzygy::ReportedScore(Result::Unproven, 150) == 150);
+}
+
+TEST_CASE("Syzygy: the search keeps its own score behind the reported one", "[syzygy][search]")
+{
+	// A cursed win: reported as 0, searched as a piece up. Seeded with the 0, every window would fail high.
+	const TableScope tables;
+	const AIPerlexTestFixture fix("8/6N1/8/6K1/B7/8/1k6/8 w - - 50 1");
+	const SearchResult result = fix.ai->Search(fix.board_, SearchLimits::fixed_depth(6));
+	CHECK(result.best_score == 0);
+	const AspirationStats& windows = result.telemetry.aspiration;
+	REQUIRE(windows.iterations == 5);
+	INFO("fail highs " << windows.fail_highs);
+	CHECK(windows.fail_highs < windows.iterations);
 }
 
 TEST_CASE("Syzygy: root exclusion guards nest", "[syzygy][search]")

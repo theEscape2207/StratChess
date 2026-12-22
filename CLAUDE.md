@@ -121,7 +121,7 @@ configuration. One tripwire is repeated here because violating it fails *silentl
 
 ## Dependencies
 
-`spdlog`, `nlohmann/json` and `Catch2`; bumping one: `Docs/Dependencies.md`. **A new external
+`spdlog`, `nlohmann/json`, `Catch2` and the vendored Fathom; bumping one: `Docs/Dependencies.md`. **A new external
 dependency needs explicit approval from the project owner** — ask, with a rationale.
 
 ## Commit & PR Conventions

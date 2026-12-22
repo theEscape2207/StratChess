@@ -24,7 +24,7 @@ what you do; this file holds the background you consult when something is unexpe
 | know which compiler builds, or bump it | [Pinned LLVM toolchain](#pinned-llvm-toolchain) |
 | find a local cache or test asset, or move one | [Support folders](#support-folders) |
 | understand a first-build or network failure | [Dependency cache](#dependency-cache) |
-| bump spdlog, nlohmann/json or Catch2 | [`Dependencies.md`](Dependencies.md) |
+| bump spdlog, nlohmann/json, Catch2 or Fathom | [`Dependencies.md`](Dependencies.md) |
 | know why a build reconfigured itself, or make builds faster | [Compiler cache](#compiler-cache) |
 | drive CMake directly | [Raw CMake invocation](#raw-cmake-invocation-fallback) |
 | clean up a worktree that will not go away | [Worktree removal gotchas](#worktree-removal-gotchas) |

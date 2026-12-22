@@ -109,6 +109,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | History pruning (eligibility and depth band, threshold strictness, continuation-row read, first-move, check, draw, castling and stale-killer exemptions, fail-low UPPER at alpha, off node-identical, abort unwind) — every behavioural guard falsified by mutation except the killer slot-1 compare, which one verification store cannot reach | `[search][histprune]` | `SearchHistoryPruningTests.cpp` |
 | Internal iterative reduction (eligibility guards, stored depth with the knob on, off and with a hash move — the reduction falsified by mutation; staged generation's same-tree test runs with it on from depth 2) | `[search][iir]` | `SearchIirTests.cpp` |
 | Late move reduction (sqrt and log base formulas, `[1, depth - 2]` bounds, `LmrCapSlack` 1 raising the cap to `depth - 1`, history shift applied after the cap, truncation, displaced-killer score, near sign switch at small divisors, divisor reaching `pvs()`, `LmrCutNodeExtra` ply on the floored base before the shift and under the cap, the option reaching `pvs()`; checking moves, killers and evasions never reduced, each falsified by mutation) | `[search][lmr]` | `SearchLmrTests.cpp` |
+| Syzygy root probe (ranking and history, path handling, WDL only, filtered root with MultiPV, aborts, ordering hint, reported score, UCI lines) — falsified by mutation. Tables: `Tests/syzygy/` | `[syzygy]` | `SyzygyTests.cpp` |
 | Move ordering (Sort) | `[sort]` | `SortTests.cpp` |
 | Static exchange evaluation | `[see]` | `SeeTests.cpp` |
 | Board DoMove/UndoMove completeness | `[board]` | `BoardTests.cpp` |
@@ -757,6 +758,11 @@ in the output. `--self-test` is pure Python and runs without an engine, an oracl
 mirror of a position scores its exact negation. `Scripts/test_measure_eval_error.py` covers what the
 self-test cannot reach without a file on disk — chiefly that the scan does **not** inherit Tier 1's
 contested filter, the property the whole dataset rests on.
+
+**Tablebase oracle**: `Scripts/check_syzygy_root.py` compares the root probe with python-chess on the full
+3-4-5-man tables: results kept, wins played out to mate from the fifty-move limit, and the conversion rule
+over every kept move and reply. Run it after a change to `Syzygy.cpp`, the root exclusion or Fathom; it
+takes minutes and the tables are not in the checkout. `--self-test` needs neither engine nor tables.
 
 ### Full tactical suite in main executable
 

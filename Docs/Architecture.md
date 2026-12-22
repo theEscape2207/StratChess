@@ -71,6 +71,7 @@ tools box is a collection of consumers: perft does not invoke evaluation or the 
 | `SearchLimits` / `Engine::resolve_limits` | Express per-search constraints and resolve them against configured defaults | Declared in `SearchLimits.h`, implemented in `SearchLimits.cpp`; returns depth, soft/hard time budgets and node limit. |
 | `SearchControl` | Apply resolved limits, manage the stop latch and expose time/node checks | Soft time is checked at iteration boundaries; hard time and node limits can abort search. [Polling flow](#limit-observations). |
 | `TranspositionTable` | Cache searched scores/bounds, static evals and ordering hints | Lock-free probes/stores; clearing is a lifecycle operation. Exposes an opaque `PrefetchTarget` for Board; receives keys, not Boards. |
+| `Syzygy` | Load tablebases, rank the root's moves, map the reported score | Process-wide state in the vendored Fathom library; probed once per search, on the main thread. |
 | `Evaluator` | Static score and explanatory breakdown | Pure per-position term calculations plus a draw-score pair configured before search workers start. |
 | `SearchTuningSchema` | Validate and bind configuration | `SearchTuning.def` is the catalogue; JSON and UCI exposure are deliberately not identical. |
 | `UciHandler` / `UciWriter` | Protocol parsing, lifecycle coordination and serialized output | Owns a Board, concrete search instance and a separate unconfigured evaluator for `eval`. |
@@ -87,7 +88,7 @@ tools box is a collection of consumers: perft does not invoke evaluation or the 
 |---|---|
 | CLI and game composition | [main](../StratChessEvolved/StratChessEvolved.cpp), [Game](../StratEngine/Game.cpp), [PlayerFactory](../StratEngine/PlayerFactory.cpp), [GameState](../StratEngine/GameState.h) |
 | Protocol | [UciHandler](../StratEngine/UCIHandler.h), [UciWriter](../StratEngine/UciWriter.h) |
-| Search and worker state | [AIPerplex](../StratEngine/AIPerplex.h), [ThreadData](../StratEngine/ThreadData.h), [SearchControl](../StratEngine/SearchControl.h), [PVTable](../StratEngine/PVTable.h) |
+| Search and worker state | [AIPerplex](../StratEngine/AIPerplex.h), [ThreadData](../StratEngine/ThreadData.h), [SearchControl](../StratEngine/SearchControl.h), [PVTable](../StratEngine/PVTable.h), [Syzygy](../StratEngine/Syzygy.h) |
 | Position and moves | [Board](../StratEngine/Board.h), [MoveGenerator](../StratEngine/MoveGenerator.h), [MoveFormatter](../StratEngine/MoveFormatter.h), [Magic](../StratEngine/Magic.h) |
 | Evaluation and ordering | [Evaluator](../StratEngine/Eval.h), [MoveSorter](../StratEngine/Sort.h), [See](../StratEngine/See.h) |
 | Diagnostics and tools | [SearchTelemetry](../StratEngine/SearchTelemetry.h), [TTStats](../StratEngine/TTStats.h), [PVIntegrity](../StratEngine/PVIntegrity.h), [Tools](../StratEngine/Tools/) |

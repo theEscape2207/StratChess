@@ -505,7 +505,8 @@ summary even after null refusal, then copied into the aggregate summary and PR c
 rerun does not depend on the one-day executable toolkit. Missing evidence prevents a result.
 These are **intended settings**, validated by advertisement, syntax and domain. Each side's overrides
 are then sent to its engine in order, and one the engine refuses, a cross-field constraint included,
-fails preflight. One applied without an echo (MultiPV, UCI_Elo, UCI_LimitStrength) is noted as
+fails preflight. The lab has no tablebases, so `SyzygyPath` at its default is left out of the table and an
+override of it is refused. One applied without an echo (MultiPV, UCI_Elo, UCI_LimitStrength) is noted as
 unproven. Nothing reads settings back during the games. New measurement rows link this evidence.
 
 **Shard slices are disjoint by arithmetic.** With `order=sequential`, shard *i* playing *R* pairs

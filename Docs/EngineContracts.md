@@ -67,15 +67,22 @@ repeats the aborted-frame tripwire; change both together.
   (Debug-asserted). Those methods
   come from one controlling thread; only `Stop()` and `IsSearching()` are callable from any thread.
 - **At `SetMultiPV(N > 1)` one iteration is the whole ranked set.** Each depth runs
-  `min(N, legal root moves)` full root searches, rank k excluding ranks 1..k-1, then sorts the set
+  `min(N, root moves the tablebases kept)` full root searches (all legal moves without a
+  tablebase verdict), rank k excluding ranks 1..k-1, then sorts the set
   by score. The sorted rank 1 is what `IterationPolicy` sees, so it drives the move run, the
   soft-limit scaling, the mate stop and `search_was_stable`, and the soft limit is read once per set.
   A depth counts only when every rank completed (the latched abort, not `StopRequested()`), so
   `ACCEPTED_INTERRUPTED` is never reached (asserted): ranks from two depths would be sorted against
   each other. **One exception:** when the first depth's set is cut after its rank 1 finished, that
   rank 1 is accepted as a completed depth 1 with no alternatives, the result `N = 1` would have
-  given. So `SearchResult::alternatives` can be shorter than `min(N, legal) - 1`, and a consumer
+  given. So `SearchResult::alternatives` can be shorter than that count less one, and a consumer
   that needs a ranked set checks its size. Helpers stay `N = 1`. Tests: `SearchMultiPVTests.cpp`.
+- **A tablebase verdict filters the root once, before the first depth.** `Syzygy::ProbeRoot` ranks the
+  legal moves, and those below the best rank join the main thread's root exclusions for the whole
+  search, so the emergency move also skips them. Helpers search the unfiltered root. An excluded root
+  stores nothing at its key, so the TT cannot order it: `td.root_rank_hint` carries the previous
+  depth's best move instead. Tables are process-wide, so `Syzygy::SetPath` is idle-only like `SetHash`.
+  `SetUseTablebases(false)` skips the probe. Tests: `SyzygyTests.cpp`.
 
 ## Search internals
 
@@ -102,14 +109,16 @@ repeats the aborted-frame tripwire; change both together.
     named piece stands on the named square, which catches most stale keys, not all.
   - **`seldepth`** is written at frame entry and kept from frames that never finished: it reports
     how deep the search went, and no search decision reads it.
-- **A multi-PV rank after the first stores nothing at the root key.** Its root searches a smaller
+- **A root search with excluded moves stores nothing at the root key.** That is a multi-PV rank after the
+  first, and every rank of a root the tablebases filtered. It searches a smaller
   move set, so its score and best move are not the position's. `pvs()`'s root exclusion frame
   (`td.root_excluded_count != 0` at ply 0) keeps the probe, which never cuts at a PV root, the PV
   write, and the killer and history writes, which come from real moves in the real position. Both
   root-key stores are guarded on `any_exclusion`; every frame below searches its full move set and
   stores as usual. Root exclusion and singular exclusion share one test in the move loop and can
-  never meet in a frame: singular verification needs `ply > 0`. `RootExclusionGuard` empties the
-  list on every exit, so a populated list cannot leak into the next search's root.
+  never meet in a frame: singular verification needs `ply > 0`. `RootExclusionGuard`
+  nests: each restores the count and hint it found on every exit, so the ranks of one depth keep the
+  tablebase exclusions and nothing leaks into the next search's root.
 - **A drawn score is context the Zobrist key does not carry.** With `contempt` non-zero, the score
   of a draw — repetition, fifty-move, stalemate, or a position the evaluator settles as drawn —
   depends on the root colour and the contempt value, and reaches parent entries through the terminal
@@ -285,6 +294,12 @@ Usage, working-directory requirements and JSON examples live in
   first-depth fallback, an emergency move, a terminal root) means no pick. The seed, level and user
   N are captured by value in `cmd_go`, because a previous search's completion can still run after
   `IsSearching()` clears. Tests: `UCIStrengthLimitTests.cpp`, `StrengthLimitTests.cpp`.
+- **A tablebase result changes the reported score, never the search's.** `Syzygy::ReportedScore` maps it
+  where an iteration is emitted and where the result is returned; aspiration, the soft limit and the
+  mate stop read the raw score. `tbhits`, after `time`, is on every line of a probed root and on no
+  other. Tests: `SyzygyTests.cpp`.
+- **While `UCI_LimitStrength` is on, the tablebases are not probed**: the `UCI_Elo` calibration predates
+  them.
 - **While `UCI_LimitStrength` is on, razoring and ProbCut are off**
   (`UciHandler::effective_tuning()`). A limited search runs to a fixed pick depth, where a prune that
   trades shallow accuracy for plies only loses, and the `UCI_Elo` calibration predates both. The

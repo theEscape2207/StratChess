@@ -7,8 +7,8 @@
 Run it after a change to Syzygy.cpp, the root exclusion, or third_party/fathom. The Catch2 tests cover
 the same rules on a few small tables; this covers the endings the engine meets. Three parts:
 
-  results   random positions in eight endings, random clocks, at depth 8 and at one node, with 1 and 4
-            threads. The move played must keep the table result under the fifty-move rule, and tbhits
+  results   random positions in eight endings, random clocks, at depth 8 and at one node (which still
+            finishes a few depths, as the limit is polled every 1024 nodes), with 1 and 4 threads. The move played must keep the table result under the fifty-move rule, and tbhits
             and a won, drawn or lost score must match, so a failed probe cannot pass on a lucky move.
             The same positions without tables must lose some results, or the check proves nothing.
   playouts  KBN v K starts, and starts one ply inside the fifty-move limit, against the defender that
