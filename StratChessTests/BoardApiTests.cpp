@@ -153,7 +153,7 @@ TEST_CASE("Board::CommitPosition zeroes undo-stack depth after each committed mo
 
 	// White rook shuffles a1<->a2; black king shuffles d6<->d7. Neither move
 	// ever threatens either king, so the 4-ply cycle stays legal indefinitely.
-	constexpr int kCycles = 80; // 80 * 4 = 320 committed real moves — past the old MAX_PLY=256 ceiling
+	constexpr int kCycles = 80; // 80 * 4 = 320 committed real moves — past MAX_PLY
 	for (int cycle = 0; cycle < kCycles; ++cycle) {
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(a1, a2)));
 		// Depth reflects only this single commit, never the cumulative move
@@ -176,12 +176,12 @@ TEST_CASE("Board::CommitPosition zeroes undo-stack depth after each committed mo
 }
 
 TEST_CASE(
-    "Board::CommitPosition preserves full search-recursion headroom after a game longer than the old MAX_PLY ceiling",
+    "Board::CommitPosition preserves full search-recursion headroom after a game longer than MAX_PLY",
     "[board_api]")
 {
 	Board board(FEN_QUIET);
 
-	// Commit 260 real moves (already past the old MAX_PLY=256 ceiling on its own),
+	// Commit 260 real moves (already past MAX_PLY on its own),
 	// resetting the undo-stack depth after each — mirrors Game::Run's real commit pattern.
 	for (int i = 0; i < 65; ++i) {
 		REQUIRE(board.DoMove(MoveFactory::MakeQuiet(a1, a2)));
