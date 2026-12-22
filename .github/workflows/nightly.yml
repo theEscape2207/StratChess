@@ -171,9 +171,9 @@ jobs:
       - name: Run every test including [slow]
         run: ./build/StratChessTests
 
-  # Many more repetitions than the local run. Stability mode re-runs the suite and
-  # fails on any position whose pass/fail flips, which is the cheap detector for
-  # nondeterminism in a search that shares a TT across threads.
+  # Many more repetitions than the local run. Stability mode re-runs the suite, fails on any
+  # miss, and names a position whose result flips between runs, which is the signature of a
+  # nondeterministic search.
   #
   # Must run from Tests/: the runner resolves tactical_test_cases.json relative to
   # the working directory.

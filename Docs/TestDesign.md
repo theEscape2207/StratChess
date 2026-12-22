@@ -767,22 +767,16 @@ for the current cases and expected moves; do not duplicate its count or contents
 
 **Stability mode**: `StratChessEvolved.exe tactical stability [N] [filename] [threads]` (N
 defaults to 10, threads defaults to 1) runs the whole suite N consecutive times and fails
-when a run fails the normal gate policy or a position's pass/fail result *flips*. A consistent,
-tolerated non-mate failure does not break stability; a flip detects nondeterministic search. The
-policy is unit-tested in `SuitePolicyTests.cpp` (`[suite_policy]`). `Validate-PrePR.ps1` runs three
-repetitions at 1 thread and ten at 4; Nightly runs 100 at each.
+when any position misses in any run. It names a position whose result *flips* between runs, which
+means the search is nondeterministic. The policy is unit-tested in `SuitePolicyTests.cpp`
+(`[suite_policy]`). `Validate-PrePR.ps1` runs three repetitions at 1 thread and ten at 4; Nightly
+runs 100 at each.
 
 The optional `threads` argument reaches `AIPerplex::SetThreads()` before search; `AIPerplex` clamps
 it to `[1, 32]`. Use it to validate Lazy SMP—for example,
 `tactical stability 20 tactical_test_cases.json 4` must have no failing runs or flips.
 
-**Acceptance**: 90%+ overall pass rate, **and 100% pass rate in every category whose
-name starts with `mate`** (`mate_in_1`, `mate_in_2`, `mate_in_3`, `mate_in_4`). The
-100%-mate rule is enforced by `TacticalTestRunner::evaluate_results()` and unit-tested
-in `StratChessTests/SuitePolicyTests.cpp` (`[suite_policy]`) — a single mate-category
-failure fails the suite even if the overall pass rate is still above 90%.
-
-**A miss blocks until the PR names its cause**, including a non-mate miss the 90% threshold tolerates.
+**Acceptance**: every position passes. **A miss blocks until the PR names its cause.**
 Most cases sit at or near the first depth that holds their move. That lack of headroom makes pruning
 changes trip them, and it is also what lets the suite see defects: a flat node budget stopped the
 churn and missed defects the fixed depths catch. How many plies a case lost does not tell a bug from

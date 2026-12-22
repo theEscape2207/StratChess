@@ -31,7 +31,6 @@ namespace Testing {
 		for (const auto& tc : data["tactical_test_cases"]) {
 			TacticalPosition pos;
 			pos.id = tc["id"].get<std::string>();
-			pos.category = tc["category"].get<std::string>();
 			pos.description = tc["description"].get<std::string>();
 			pos.fen = tc["fen"].get<std::string>();
 			pos.depth = tc["depth"].get<int>();
@@ -46,8 +45,6 @@ namespace Testing {
 	{
 		TacticalResult result;
 		result.id = pos.id;
-		result.category = pos.category;
-		result.description = pos.description;
 
 		const Board board(pos.fen);
 		AIPerplex ai(AIPerplexConfig{
@@ -70,25 +67,17 @@ namespace Testing {
 		return result;
 	}
 
-	TacticalTestRunner::SuiteVerdict TacticalTestRunner::evaluate_results(const std::vector<TacticalResult>& results,
-	                                                                      double required_pass_rate)
+	TacticalTestRunner::SuiteVerdict TacticalTestRunner::evaluate_results(const std::vector<TacticalResult>& results)
 	{
 		SuiteVerdict v;
 		v.total = static_cast<int>(results.size());
-		for (const auto& r : results) {
-			if (r.passed)
-				++v.passed;
-			else if (r.category.rfind("mate", 0) == 0)
-				v.failed_mate_ids.push_back(r.id);
-		}
-		v.pass_rate = (v.total > 0) ? static_cast<double>(v.passed) / v.total : 0.0;
-		v.ok = v.total > 0 && v.pass_rate >= required_pass_rate && v.failed_mate_ids.empty();
+		v.passed = static_cast<int>(std::ranges::count(results, true, &TacticalResult::passed));
+		v.ok = v.total > 0 && v.passed == v.total;
 		return v;
 	}
 
 	TacticalTestRunner::StabilityVerdict
-	TacticalTestRunner::evaluate_stability(const std::vector<std::vector<TacticalResult>>& runs,
-	                                       double required_pass_rate)
+	TacticalTestRunner::evaluate_stability(const std::vector<std::vector<TacticalResult>>& runs)
 	{
 		StabilityVerdict v;
 		v.runs = static_cast<int>(runs.size());
@@ -96,7 +85,7 @@ namespace Testing {
 			return v; // ok=false: fail safe on empty input
 
 		for (size_t r = 0; r < runs.size(); ++r) {
-			if (!evaluate_results(runs[r], required_pass_rate).ok)
+			if (!evaluate_results(runs[r]).ok)
 				v.failed_run_indices.push_back(static_cast<int>(r) + 1);
 		}
 
@@ -117,12 +106,12 @@ namespace Testing {
 			}
 		}
 
-		v.ok = v.failed_run_indices.empty() && v.flipped_ids.empty();
+		// A flipped position missed in some run, so that run already failed.
+		v.ok = v.failed_run_indices.empty();
 		return v;
 	}
 
-	bool TacticalTestRunner::run_test_suite(double required_pass_rate, bool verbose, const std::string& json_filename,
-	                                        unsigned threads)
+	bool TacticalTestRunner::run_test_suite(bool verbose, const std::string& json_filename, unsigned threads)
 	{
 		const auto positions = load_test_cases(json_filename);
 
@@ -156,27 +145,17 @@ namespace Testing {
 			results.push_back(result);
 		}
 
-		const SuiteVerdict v = evaluate_results(results, required_pass_rate);
+		const SuiteVerdict v = evaluate_results(results);
 
 		std::cout << "========================================\n";
-		std::cout << "Results: " << v.passed << "/" << v.total << " passed"
-		          << " (" << static_cast<int>(v.pass_rate * 100) << "%)\n";
-		std::cout << "Required: " << static_cast<int>(required_pass_rate * 100)
-		          << "% overall, 100% in mate categories\n";
-		if (!v.failed_mate_ids.empty()) {
-			std::cout << "Mate-category failures (always fatal):";
-			for (const auto& id : v.failed_mate_ids)
-				std::cout << " " << id;
-			std::cout << "\n";
-		}
+		std::cout << "Results: " << v.passed << "/" << v.total << " passed (every position must pass)\n";
 		std::cout << (v.ok ? "PASS" : "FAIL") << "\n";
 		std::cout << "========================================\n\n";
 
 		return v.ok;
 	}
 
-	bool TacticalTestRunner::run_stability_suite(int n_runs, double required_pass_rate,
-	                                             const std::string& json_filename, unsigned threads)
+	bool TacticalTestRunner::run_stability_suite(int n_runs, const std::string& json_filename, unsigned threads)
 	{
 		const auto positions = load_test_cases(json_filename);
 
@@ -202,14 +181,14 @@ namespace Testing {
 				results.push_back(std::move(result));
 			}
 
-			const SuiteVerdict rv = evaluate_results(results, required_pass_rate);
+			const SuiteVerdict rv = evaluate_results(results);
 			std::cout << "Run " << r << "/" << n_runs << ": " << rv.passed << "/" << rv.total << " passed (" << run_ms
 			          << " ms)  " << (rv.ok ? "PASS" : "FAIL") << "\n";
 			std::cout.flush();
 			runs.push_back(std::move(results));
 		}
 
-		const StabilityVerdict sv = evaluate_stability(runs, required_pass_rate);
+		const StabilityVerdict sv = evaluate_stability(runs);
 
 		std::cout << "\n========================================\n";
 		std::cout << "Stability: " << sv.runs << " runs, " << sv.failed_run_indices.size() << " failing run(s), "
