@@ -40,7 +40,8 @@ On AMD, PEXT is microcoded until **Zen 3 (2020)**. Zen 1 and Zen 2 run the engin
 search considerably slower than the same core otherwise would.
 
 The dependencies (spdlog, nlohmann/json, Catch2) are fetched and pinned by CMake's `FetchContent`,
-so there is nothing to install first — the first build needs network access.
+so there is nothing to install first — the first build needs network access. Fathom, which probes
+Syzygy tablebases, is in `third_party/`.
 
 **Windows** — requires Visual Studio with the C++ workload, its CMake tools and its Clang tools
 (lint and import checks use them). `build.ps1` locates

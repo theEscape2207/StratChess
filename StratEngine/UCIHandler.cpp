@@ -8,6 +8,7 @@
 #include "MoveGenerator.h"
 #include "StrengthLimit.h"
 #include "SearchTuningSchema.h"
+#include "Syzygy.h"
 #include "Board.h"
 #include "Tools/Perft.h"
 #include "Eval.h"
@@ -83,12 +84,14 @@ namespace {
 		int seldepth = 0;
 		int64_t nodes = 0;
 		int hashfull = 0;
+		int tbhits = 0;
 		std::chrono::milliseconds elapsed{0};
 	};
 
 	// The iteration and final lines, in the UCI field order; `multipv` 0 prints no multipv field.
 	// seldepth is clamped to depth: a search whose every line ends early (mate, draw) never enters a
 	// frame at ply depth. nps divides by at least 1 ms so a sub-millisecond search reports a finite rate.
+	// tbhits only appears for a probed root, and after time: Run-Bench.ps1 matches the fields up to it.
 	std::string format_uci_info(const InfoCounts& counts, int multipv, int score, const std::vector<Move>& pv)
 	{
 		const int64_t nps = counts.nodes * 1000 / std::max<int64_t>(counts.elapsed.count(), 1);
@@ -96,9 +99,12 @@ namespace {
 		                   std::to_string(std::max(counts.seldepth, counts.depth));
 		if (multipv > 0)
 			line += " multipv " + std::to_string(multipv);
-		return line + " score " + format_uci_score(score) + " nodes " + std::to_string(counts.nodes) + " nps " +
-		       std::to_string(nps) + " hashfull " + std::to_string(counts.hashfull) + " time " +
-		       std::to_string(counts.elapsed.count()) + " pv " + format_uci_pv(pv);
+		line += " score " + format_uci_score(score) + " nodes " + std::to_string(counts.nodes) + " nps " +
+		        std::to_string(nps) + " hashfull " + std::to_string(counts.hashfull) + " time " +
+		        std::to_string(counts.elapsed.count());
+		if (counts.tbhits > 0)
+			line += " tbhits " + std::to_string(counts.tbhits);
+		return line + " pv " + format_uci_pv(pv);
 	}
 
 	// One block: rank 1, then each alternative as rank 2..k, each with its own score and full line.
@@ -235,6 +241,7 @@ void UciHandler::cmd_uci()
 	send("option name UCI_LimitStrength type check default false");
 	send("option name UCI_Elo type spin default " + std::to_string(StrengthLimit::kMinElo) + " min " +
 	     std::to_string(StrengthLimit::kMinElo) + " max " + std::to_string(StrengthLimit::kMaxElo));
+	send("option name SyzygyPath type string default <empty>");
 	for (const auto& option : SearchTuningSchema::UciOptionLines())
 		send(option);
 	// After uciok, not inside the block: the spec's reply to 'uci' is id + option + uciok,
@@ -513,8 +520,9 @@ void UciHandler::cmd_go(std::string_view line)
 	}
 
 	IterationObserver observer = [writer = writer_, tag_ranks, user_multipv](const IterationInfo& iter) {
-		send_ranked_info(*writer, tag_ranks, {iter.depth, iter.seldepth, iter.nodes, iter.hashfull, iter.elapsed},
-		                 iter.score, iter.pv, shown_alternatives(iter.alternatives, user_multipv));
+		send_ranked_info(*writer, tag_ranks,
+		                 {iter.depth, iter.seldepth, iter.nodes, iter.hashfull, iter.tbhits, iter.elapsed}, iter.score,
+		                 iter.pv, shown_alternatives(iter.alternatives, user_multipv));
 	};
 
 	// IsSearching() is true once this returns, so a command arriving immediately after 'go' is
@@ -534,7 +542,7 @@ void UciHandler::cmd_go(std::string_view line)
 		                send_ranked_info(
 		                    *writer, tag_ranks,
 		                    {result.depth_completed, result.seldepth, result.nodes_searched + result.qnodes_searched,
-		                     result.hashfull, result.elapsed},
+		                     result.hashfull, result.tbhits, result.elapsed},
 		                    played.score, played.pv, shown_alternatives(std::span(ranks).subspan(1), user_multipv));
 
 		                // The split, as an 'info string' so GUIs and match runners ignore it: without it a
@@ -617,7 +625,8 @@ void UciHandler::cmd_stop() { ai_->StopAndWait(); }
 
 void UciHandler::cmd_setoption(std::string_view line)
 {
-	// Every supported option mutates a live AI, so none may race a search.
+	// Every supported option changes state a search reads, the process-wide tablebases included, so all
+	// are idle-only.
 	if (refuse_while_searching("setoption")) {
 		return;
 	}
@@ -627,6 +636,7 @@ void UciHandler::cmd_setoption(std::string_view line)
 	//   setoption name MultiPV value N
 	//   setoption name UCI_LimitStrength value true|false
 	//   setoption name UCI_Elo value N
+	//   setoption name SyzygyPath value <directories>
 	//   setoption name <tuning option> value V   (SearchTuning.def's UCI names)
 	// An unknown option name, or a malformed/missing Threads, Hash, MultiPV or UCI_Elo value, is
 	// silently ignored (standard UCI convention — same as unknown top-level
@@ -653,6 +663,11 @@ void UciHandler::cmd_setoption(std::string_view line)
 
 	if (name == "UCI_LimitStrength") {
 		set_limit_strength(value);
+		return;
+	}
+	if (name == "SyzygyPath") {
+		for (const std::string& message : Syzygy::SetPath(value).messages)
+			send("info string SyzygyPath: " + message);
 		return;
 	}
 	if (name != "Threads" && name != "Hash" && name != "MultiPV" && name != "UCI_Elo") {
@@ -713,6 +728,8 @@ void UciHandler::set_limit_strength(std::string_view value)
 		return;
 	}
 	limit_strength_ = value == "true";
+	// Perfect endgames would contradict the UCI_Elo calibration.
+	ai_->SetUseTablebases(!limit_strength_);
 	apply_multipv();
 	apply_strength_tuning();
 }

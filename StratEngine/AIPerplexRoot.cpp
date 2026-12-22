@@ -192,6 +192,17 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 
 	td.begin_search(tuning_.continuation_history_plies > 0);
 
+	// The tablebase filter, held past the emergency move so that no path can play a dropped move.
+	// Main thread only: helpers just warm the TT, at the cost of time spent below moves it may not play.
+	// The search keeps its own scores for aspiration, time and mate stops; only what is reported
+	// follows the table result.
+	const std::optional<Syzygy::RootVerdict> tablebase = use_tablebases_ ? Syzygy::ProbeRoot(td.board) : std::nullopt;
+	assert(td.root_excluded_count == 0 && "root exclusions leaked from an earlier search");
+	RootExclusionGuard tablebase_filter(td);
+	if (tablebase)
+		for (const Move& move : tablebase->dropped)
+			tablebase_filter.add(move);
+
 	// Multi-PV: the root moves each depth ranks. 1 is the plain search, unchanged.
 	const int rank_count = root_rank_count(td);
 	// The last completed set, sorted best first: rank k's aspiration seed and ordering hint.
@@ -223,6 +234,9 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 		Engine::IterationSample sample{};
 		std::span<const RootLine> alternatives;
 		if (rank_count == 1) {
+			// A filtered root stores no best move, so the last depth's orders this one.
+			if (td.root_excluded_count != 0)
+				td.root_rank_hint = state.best_move;
 			int current_best_score;
 			if (state.depth_completed == 0 || !tuning_.aspiration_enabled) {
 				// Depth 1 or kill-switch: always full window (no reliable seed yet)
@@ -272,7 +286,8 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 		case Engine::IterationDisposition::COMPLETED: {
 			state = assessment.next_state;
 			log_completed_iteration(metrics, td.pv_table);
-			emit_iteration_info(td, state.depth_completed, state.best_score, search_start_age, alternatives, observer);
+			emit_iteration_info(td, state.depth_completed, state.best_score, search_start_age, alternatives, tablebase,
+			                    observer);
 			accept_root_pv(alternatives);
 			if (!alternatives.empty())
 				previous_set.swap(current_set);
@@ -291,7 +306,7 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 			assert(rank_count == 1 && "a multi-PV set is never accepted interrupted");
 			state = assessment.next_state;
 			log_acceptance(metrics);
-			emit_iteration_info(td, state.depth_completed, state.best_score, search_start_age, {}, observer);
+			emit_iteration_info(td, state.depth_completed, state.best_score, search_start_age, {}, tablebase, observer);
 			accept_root_pv({});
 			break;
 		case Engine::IterationDisposition::REJECTED:
@@ -311,10 +326,13 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 	assert(pv_replays_legally(td.board, accepted_pv));
 	if (has_move && state.depth_completed > 0)
 		log_search_complete(state, td.pv_table);
+	for (RootLine& alternative : accepted_alternatives)
+		alternative.score = Syzygy::ReportedScore(tablebase, alternative.score);
 	return SearchResult{.best_move = state.best_move,
-	                    .best_score = state.best_score,
+	                    .best_score = Syzygy::ReportedScore(tablebase, state.best_score),
 	                    .depth_completed = state.depth_completed,
 	                    .nodes_searched = state.nodes_at_completed_depth,
+	                    .tbhits = tablebase ? tablebase->probed : 0,
 	                    .search_was_stable = state.search_was_stable,
 	                    .pv = std::move(accepted_pv),
 	                    .seldepth = accepted_seldepth,
@@ -329,7 +347,7 @@ int AIPerplex::root_rank_count(ThreadData& td) const
 	MoveGenerator::ComputeLegalMoves(td.board, moves);
 	int legal = 0;
 	for (const auto& move : moves) {
-		if (td.board.DoMove(move)) {
+		if (!td.is_root_excluded(move) && td.board.DoMove(move)) {
 			td.board.UndoMove(move);
 			++legal;
 		}
@@ -372,7 +390,7 @@ bool AIPerplex::search_root_set(ThreadData& td, int depth, int rank_count, const
 
 	std::stable_sort(set.begin(), set.end(), [](const RootLine& a, const RootLine& b) { return a.score > b.score; });
 #ifdef STRAT_ENABLE_TEST_ACCESS
-	if (set.front().move != td.root_excluded[0])
+	if (set.front().move != exclusion.first_added())
 		++multipv_rank1_resorted_;
 #endif
 	td.pv_table.set_line(0, set.front().pv);
@@ -465,11 +483,12 @@ bool AIPerplex::handle_empty_move_emergency(ThreadData& td, Engine::IterationSta
 	// unwind guard removes from the search itself.
 	td.pv_table.clear_ply(1);
 
-	// The list is pseudo-legal, so DoMove() decides which move is playable.
+	// The list is pseudo-legal, so DoMove() decides which move is playable. A move the tablebases
+	// dropped would give the result away.
 	MoveList emergency_moves;
 	MoveGenerator::ComputeLegalMoves(td.board, emergency_moves);
 	for (const auto& move : emergency_moves) {
-		if (!td.board.DoMove(move))
+		if (td.is_root_excluded(move) || !td.board.DoMove(move))
 			continue;
 		td.board.UndoMove(move);
 		state.best_move = move;

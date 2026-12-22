@@ -489,7 +489,7 @@ arms resolving to the same map are refused even during calibration.
 An arm is refused without `calibration` when its resolved settings and normalized time control
 equal the reference's, and either their engine build inputs or staged binary bytes are identical.
 Input identity compares tracked Git paths, modes and objects under `CMakeLists.txt`, `cmake/`,
-`StratEngine/` and `StratChessEvolved/` at both revisions. Thus a docs-only commit cannot evade the
+`StratEngine/`, `StratChessEvolved/` and `third_party/` at both revisions. Thus a docs-only commit cannot evade the
 check; same source with different options remains a valid comparison. Shared CMake definitions,
 toolchain/Release recipe and the shared `threads` value are recorded but cannot distinguish the sides.
 Future per-side build inputs or generated engine inputs must extend this rule. The generated
@@ -505,7 +505,8 @@ summary even after null refusal, then copied into the aggregate summary and PR c
 rerun does not depend on the one-day executable toolkit. Missing evidence prevents a result.
 These are **intended settings**, validated by advertisement, syntax and domain. Each side's overrides
 are then sent to its engine in order, and one the engine refuses, a cross-field constraint included,
-fails preflight. One applied without an echo (MultiPV, UCI_Elo, UCI_LimitStrength) is noted as
+fails preflight. The lab has no tablebases, so `SyzygyPath` at its default is left out of the table and an
+override of it is refused. One applied without an echo (MultiPV, UCI_Elo, UCI_LimitStrength) is noted as
 unproven. Nothing reads settings back during the games. New measurement rows link this evidence.
 
 **Shard slices are disjoint by arithmetic.** With `order=sequential`, shard *i* playing *R* pairs

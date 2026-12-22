@@ -414,9 +414,9 @@ function Invoke-SelfTest {
     # that had lost a root altogether, which fails the opposite way — a stale binary reported fresh.
     $partitionCases = @(
         @{ Name = "the main binary's sources are StratEngine + StratChessEvolved, not StratChessTests"
-           Artifact = 'Main'; Excluded = 'StratChessTests'; Included = @('StratEngine', 'StratChessEvolved') }
+           Artifact = 'Main'; Excluded = 'StratChessTests'; Included = @('StratEngine', 'StratChessEvolved', 'third_party\fathom\tbchess.c') }
         @{ Name = "the test binary's sources are StratEngine + StratChessTests, not StratChessEvolved"
-           Artifact = 'Tests'; Excluded = 'StratChessEvolved'; Included = @('StratEngine', 'StratChessTests') }
+           Artifact = 'Tests'; Excluded = 'StratChessEvolved'; Included = @('StratEngine', 'StratChessTests', 'third_party\fathom\tbchess.c') }
     )
 
     # Every launcher-lifecycle state. The repairs are the point: without them a tree
@@ -464,8 +464,11 @@ function Invoke-SelfTest {
 
         $missing = @()
         foreach ($included in $case.Included) {
-            $includedDir = (Join-Path $RepoRoot $included) + [IO.Path]::DirectorySeparatorChar
-            $covered = @($set | Where-Object { $_.Path.StartsWith($includedDir, [StringComparison]::OrdinalIgnoreCase) })
+            # A directory with any file in the set, or a file that is in it.
+            $includedPath = Join-Path $RepoRoot $included
+            $includedDir = $includedPath + [IO.Path]::DirectorySeparatorChar
+            $covered = @($set | Where-Object { $_.Path -eq $includedPath -or
+                $_.Path.StartsWith($includedDir, [StringComparison]::OrdinalIgnoreCase) })
             if ($covered.Count -eq 0) { $missing += $included }
         }
 

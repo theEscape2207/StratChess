@@ -128,14 +128,14 @@ struct ThreadData {
 	// abort like the node counters.
 	SearchTelemetry telemetry{};
 
-	// Multi-PV root exclusion: the moves earlier ranks of this depth already took, which the
-	// root of the next rank's search may not play. Only the main thread's iterative_deepening() fills
-	// it, through RootExclusionGuard, so a Lazy SMP helper's count stays 0. After telemetry, so no hot
-	// member's offset moves.
+	// Root exclusion: the moves the root may not play, first those the tablebases dropped for the
+	// whole search, then the ones earlier multi-PV ranks of this depth took. Only the main thread's
+	// iterative_deepening() fills it, through RootExclusionGuard, so a Lazy SMP helper's count stays 0.
+	// After telemetry, so no hot member's offset moves.
 	std::array<Move, MoveList::MAX_MOVES> root_excluded{};
 	int root_excluded_count = 0;
-	// The previous completed set's move at the rank now being searched. The root TT entry names rank
-	// 1's move, which every later rank excludes, so this orders rank k's root instead.
+	// The move that orders an excluded root first: the previous depth's at the rank now being searched.
+	// The TT cannot: an excluded root stores nothing, and what it finds may name an excluded move.
 	Move root_rank_hint;
 
 	bool is_root_excluded(const Move& move) const noexcept
@@ -408,25 +408,32 @@ class ExcludedMoveGuard {
 	Move previous_;
 };
 
-// Owns one depth of multi-PV root exclusion. Empties the list and the hint on every exit, a stop
-// included: a list left populated would make the next search's root an exclusion frame, searching a
-// partial move set and storing nothing at the root.
+// Owns the root exclusions added through it, and restores the list and the hint it found on every exit,
+// a stop included: a list left populated would make the next search's root an exclusion frame,
+// searching a partial move set and storing nothing at the root. Nests: one guard holds the tablebase
+// filter for a whole search, and each multi-PV depth holds its own inside it.
 class RootExclusionGuard {
   public:
-	explicit RootExclusionGuard(ThreadData& td) noexcept : td_(td)
-	{
-		assert(td.root_excluded_count == 0 && "nested root exclusion");
-	}
+	explicit RootExclusionGuard(ThreadData& td) noexcept
+	    : td_(td), outer_count_(td.root_excluded_count), outer_hint_(td.root_rank_hint)
+	{}
 	~RootExclusionGuard() noexcept
 	{
-		td_.root_excluded_count = 0;
-		td_.root_rank_hint = Move::EmptyMove();
+		td_.root_excluded_count = outer_count_;
+		td_.root_rank_hint = outer_hint_;
 	}
 
 	void add(const Move& move) noexcept
 	{
 		assert(td_.root_excluded_count < static_cast<int>(MoveList::MAX_MOVES));
 		td_.root_excluded[static_cast<size_t>(td_.root_excluded_count++)] = move;
+	}
+
+	// The first move added through this guard. Requires one.
+	const Move& first_added() const noexcept
+	{
+		assert(td_.root_excluded_count > outer_count_);
+		return td_.root_excluded[static_cast<size_t>(outer_count_)];
 	}
 
 	RootExclusionGuard(const RootExclusionGuard&) = delete;
@@ -436,6 +443,8 @@ class RootExclusionGuard {
 
   private:
 	ThreadData& td_;
+	int outer_count_;
+	Move outer_hint_;
 };
 
 // Marks a singular verification search as an expected all-node for the search profile, and restores

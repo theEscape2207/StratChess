@@ -60,19 +60,6 @@ namespace {
 		return std::min(static_cast<size_t>(n), static_cast<size_t>(fix.count_legal_moves())) - 1;
 	}
 
-	// The first move the generator emits that is legal: what the emergency path would play.
-	Move first_legal_move(Board board)
-	{
-		MoveList moves;
-		MoveGenerator::ComputeLegalMoves(board, moves);
-		for (const Move& move : moves)
-			if (board.DoMove(move)) {
-				board.UndoMove(move);
-				return move;
-			}
-		return Move::EmptyMove();
-	}
-
 	struct Emitted {
 		int depth;
 		int64_t nodes;
@@ -326,7 +313,7 @@ TEST_CASE("MultiPV: a stop inside depth 1's set falls back to its rank 1", "[mul
 		AIPerlexTestFixture unlimited(kFen);
 		rank1 = search(unlimited, SearchLimits::fixed_depth(1)).best_move;
 	}
-	REQUIRE(rank1 != first_legal_move(fix.board_));
+	REQUIRE(rank1 != fix.first_legal_move());
 
 	const SearchResult result = search(fix, SearchLimits::fixed_nodes(1));
 	CHECK(result.depth_completed == 1);

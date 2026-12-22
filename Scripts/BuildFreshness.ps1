@@ -50,7 +50,7 @@ function Test-ArtifactFreshness {
 # stale.
 #
 # The two artifacts get different sets, matching CMakeLists.txt: both compile
-# StratEngine, but StratChessTests.exe adds StratChessTests/ and StratChessEvolved.exe
+# StratEngine and link third_party, but StratChessTests.exe adds StratChessTests/ and StratChessEvolved.exe
 # adds StratChessEvolved/. One shared set instead reports the main binary as stale
 # forever after a test-only file is added — a file it does not depend on and no rebuild
 # can make it newer than.
@@ -62,12 +62,13 @@ function Get-BuildRelevantSources {
 
     $roots = @(
         (Join-Path $Root 'StratEngine'),
+        (Join-Path $Root 'third_party'),
         (Join-Path $Root ($Artifact -eq 'Tests' ? 'StratChessTests' : 'StratChessEvolved'))
     ) | Where-Object { Test-Path $_ }
 
     $sources = @()
     if ($roots) {
-        $sources += Get-ChildItem -Path $roots -Recurse -File -Include '*.cpp', '*.h', '*.hpp' |
+        $sources += Get-ChildItem -Path $roots -Recurse -File -Include '*.cpp', '*.c', '*.h', '*.hpp' |
             ForEach-Object { [pscustomobject]@{ Path = $_.FullName; WriteTime = $_.LastWriteTime; RegeneratesBuild = $false } }
     }
     foreach ($name in @('CMakeLists.txt', 'CMakePresets.json')) {

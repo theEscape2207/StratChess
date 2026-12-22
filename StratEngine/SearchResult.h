@@ -37,6 +37,9 @@ struct SearchResult {
 	int64_t nodes_searched = 0;
 	int64_t qnodes_searched = 0;
 	int hashfull = 0;
+	// Root moves probed in the Syzygy tables; 0 when the root was not probed. When it was, best_score
+	// and every alternative's score are what Syzygy::ReportedScore() makes of the search's own.
+	int tbhits = 0;
 	bool search_was_stable = true;
 	std::chrono::milliseconds elapsed{0};
 
@@ -55,9 +58,9 @@ struct SearchResult {
 
 	// AIPerplex at MultiPV N > 1: ranks 2..N, best first, from the same completed depth as best_move,
 	// which stays rank 1. Scores never exceed best_score and every move is distinct. Its size is
-	// min(N, legal root moves) - 1 whenever a depth completed, with one exception: when a limit lands
-	// inside depth 1's set after rank 1 finished, the result is that rank 1 alone (depth_completed 1)
-	// and this is empty. A consumer that needs a ranked set checks the size. Empty at N = 1, for an
+	// min(N, legal root moves a tablebase probe kept) - 1 whenever a depth completed, with one
+	// exception: when a limit lands inside depth 1's set after rank 1 finished, the result is that
+	// rank 1 alone (depth_completed 1) and this is empty. A consumer that needs a ranked set checks the size. Empty at N = 1, for an
 	// emergency move and at a terminal root.
 	std::vector<RootLine> alternatives{};
 };

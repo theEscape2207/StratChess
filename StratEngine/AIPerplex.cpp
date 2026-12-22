@@ -133,7 +133,7 @@ namespace {
 	}
 
 	// Whether pvs()'s move loop must skip move: the singular verification's excluded move in such a
-	// frame, else one an earlier multi-PV rank took.
+	// frame, else one excluded at the root: dropped by the tablebases or taken by an earlier multi-PV rank.
 	bool is_excluded(const ThreadData& td, int ply, const Move& move, bool singular_frame) noexcept
 	{
 		return singular_frame ? move == td.excluded_move[ply] : td.is_root_excluded(move);
@@ -450,10 +450,11 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		}
 	}
 
-	// A multi-PV rank after the first: an ordinary PV root that may not play the moves earlier
-	// ranks took. Unlike a singular verification it probes, writes its PV row and keeps every other root
-	// behaviour; only its stores at this key are suppressed, below. The probed move is usually rank 1's,
-	// which is excluded, so the previous set's move at this rank orders the root instead.
+	// A multi-PV rank after the first, or any root the tablebases filtered: an ordinary PV root that may
+	// not play the excluded moves. Unlike a singular verification it probes, writes its PV row and keeps
+	// every other root behaviour; only its stores at this key are suppressed, below. The probe finds an
+	// excluded move, or nothing this root stored, so the previous depth's move at this rank orders the root
+	// instead.
 	const bool root_exclusion_frame = ply == 0 && td.root_excluded_count != 0;
 	if (root_exclusion_frame && !td.root_rank_hint.is_null() && !td.is_root_excluded(td.root_rank_hint))
 		hash_move = td.root_rank_hint;
@@ -845,9 +846,9 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		const Move& move = move_list[scored_idx[si].second];
 
 		// The move a verification search is proving the alternatives against is not one of them, and
-		// neither is a move an earlier multi-PV rank took. The two kinds never meet in one frame: a
+		// neither is a move excluded at the root. The two kinds never meet in one frame: a
 		// verification runs at its parent's ply, singular eligibility requires ply > 0, and a root
-		// exclusion frame is ply 0 alone. So one bool gates both, and N = 1 pays only for it.
+		// exclusion frame is ply 0 alone. So one bool gates both, and a plain search pays only for it.
 		if (any_exclusion && is_excluded(td, ply, move, is_exclusion_frame))
 			continue;
 
@@ -1194,11 +1195,12 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		// move_found branch, three levels down) but saying so explicitly keeps this correct if
 		// that update is ever hoisted. It is the singular_beta - 1 the verification asked for.
 		//
-		// A root exclusion frame cannot get here: the rank count is clamped to the legal moves, so a
-		// move always remains. Were it reached, the same return keeps its partial move set out of the
-		// table, and its empty PV row makes the rank incomplete.
+		// A root exclusion frame cannot get here: the tablebase filter keeps at least one move and the
+		// rank count is clamped to the moves it left, so a move always remains. Were it reached, the
+		// same return keeps its partial move set out of the table, and its empty PV row makes the rank
+		// incomplete.
 		if (any_exclusion) {
-			assert(!root_exclusion_frame && "a multi-PV rank found no legal move");
+			assert(!root_exclusion_frame && "a root search with excluded moves found no legal move");
 			return original_alpha;
 		}
 
@@ -1257,7 +1259,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 
 	// Suppressed under exclusion, the mirror of the skipped probe: this result describes a
 	// search that was denied one legal move, and storing it under the position's own key
-	// would cache a partial move set as if it were the whole. A multi-PV rank after the first is
+	// would cache a partial move set as if it were the whole. A root exclusion frame is
 	// the same at the root key, though it probed: its best move and score are not the position's.
 	// Every frame below it searches its own full move set, so only this store is suppressed.
 	if (!any_exclusion) {

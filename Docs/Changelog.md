@@ -24,6 +24,29 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-22: Syzygy tablebases at the root (#101)
+
+### Added
+- **UCI option `SyzygyPath`: with five men or fewer, the engine no longer throws away a certain tablebase
+  result.** A result on the exact edge of the fifty-move rule stays uncertain.
+  At the root it drops every move that does not keep the best result under the fifty-move rule, and the
+  search picks among the rest. K+B+N v K, which it mostly failed to mate (#596), now converts.
+- Checked on 2,000 random 5-man positions: no result lost with tables, 29 lost without at depth 8.
+- A decided root reports `cp 20000`, `cp -20000` or `cp 0`, and `tbhits`.
+- Fathom, the probing library, is vendored in `third_party/fathom/`. It is the first dependency whose
+  updates no workflow reports.
+- `Scripts/check_syzygy_root.py` checks the probe against python-chess on the full tables.
+
+### Changed
+- The lab's build identity and the freshness check include `third_party/`. The lab has no tables and
+  refuses a `SyzygyPath` override.
+
+### Trade-offs
+- Off by default, and without a path the search is unchanged. Not measured in the lab.
+- Root only: the search does not see tablebase results below the root.
+- Not used while `UCI_LimitStrength` is on, because its calibration predates the tables.
+- With WDL files alone the clock is not considered, and a win may not be converted.
+
 ## 2026-12-22: Repetitions back to a double pawn push are counted (#1169)
 
 ### Fixed

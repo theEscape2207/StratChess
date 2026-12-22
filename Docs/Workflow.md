@@ -24,7 +24,7 @@ what you do; this file holds the background you consult when something is unexpe
 | know which compiler builds, or bump it | [Pinned LLVM toolchain](#pinned-llvm-toolchain) |
 | find a local cache or test asset, or move one | [Support folders](#support-folders) |
 | understand a first-build or network failure | [Dependency cache](#dependency-cache) |
-| bump spdlog, nlohmann/json or Catch2 | [`Dependencies.md`](Dependencies.md) |
+| bump spdlog, nlohmann/json, Catch2 or Fathom | [`Dependencies.md`](Dependencies.md) |
 | know why a build reconfigured itself, or make builds faster | [Compiler cache](#compiler-cache) |
 | drive CMake directly | [Raw CMake invocation](#raw-cmake-invocation-fallback) |
 | clean up a worktree that will not go away | [Worktree removal gotchas](#worktree-removal-gotchas) |
@@ -264,7 +264,7 @@ them.** This is the whole reason those two scripts exist:
 `New-TaskBranch.ps1` ignores untracked files: they survive a checkout unchanged and cannot enter a
 commit on their own. `New-PullRequest.ps1` is deliberately narrower: it warns and continues for
 untracked non-build files (such as tool caches), but refuses untracked `*.cpp` or `*.h` files and
-anything under `StratEngine/`, `StratChessEvolved/`, or `StratChessTests/`. Those files could be an
+anything under `StratEngine/`, `StratChessEvolved/`, `StratChessTests/` or `third_party/`. Those files could be an
 omitted build input or an unfinished change; add them if intentional, or remove/move them before
 running the script.
 

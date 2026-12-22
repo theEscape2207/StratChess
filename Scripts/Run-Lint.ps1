@@ -226,10 +226,16 @@ function Select-LintTargets {
 
 # Tracked C++ sources. The single source of truth for what this repository
 # contains, shared by target selection and the include graph so the two cannot drift.
+# Vendored code is not ours to lint; its .clang-format only covers editors.
 function Get-TrackedSources {
     param([Parameter(Mandatory)][string]$RepoDirectory)
     return @(git -C $RepoDirectory ls-files '*.cpp' '*.h' 2>$null |
-             Where-Object { $_ })
+             Where-Object { $_ -and -not (Test-VendoredSource $_) })
+}
+
+function Test-VendoredSource {
+    param([Parameter(Mandatory)][string]$Path)
+    return $Path -match '^third_party[\\/]'
 }
 
 function Get-TargetFiles {
@@ -258,7 +264,7 @@ function Get-TargetFiles {
     # git ls-files omits a developer's new untracked source. Include existing
     # working-tree sources so local validation cannot report green without them.
     $workingSources = @($working | Where-Object {
-        $_ -match '\.(cpp|h)$' -and
+        $_ -match '\.(cpp|h)$' -and -not (Test-VendoredSource $_) -and
             (Test-Path -LiteralPath (Join-Path $RepoRoot $_) -PathType Leaf)
     })
 
@@ -928,6 +934,9 @@ exit 0
         Assert-Equal 'untracked working source is selected' 'StratEngine/New.cpp' `
             ((Select-LintTargets -Tracked $tree -Changed @('StratEngine/New.cpp') `
                 -WorkingSources @('StratEngine/New.cpp')) -join ',')
+
+        Assert-Equal 'vendored sources are not linted' $true (Test-VendoredSource 'third_party/fathom/tbprobe.h')
+        Assert-Equal 'FALSIFY: our own sources are' $false (Test-VendoredSource 'StratEngine/third_party.h')
 
         Assert-Equal 'parses Visual Studio multiline LLVM version' 22 `
             (Get-LlvmMajorFromVersionText -VersionText "LLVM (http://llvm.org/):`n  LLVM version 22.1.3")

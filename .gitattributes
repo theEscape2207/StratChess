@@ -4,6 +4,10 @@
 * text=auto
 # Bash rejects a CRLF script, and Windows tests run these through Git Bash.
 *.sh text eol=lf
+# Vendored copies keep upstream's bytes; Syzygy tables are binary.
+third_party/fathom/** -text
+*.rtbw binary
+*.rtbz binary
 
 ###############################################################################
 # Set default behavior for command prompt diff.

@@ -103,7 +103,7 @@ function Test-BranchAllowedForPr {
 function Test-UntrackedBlocksPr {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Path)
     return $Path -match '\.(cpp|h)$' -or
-           $Path -match '^(StratEngine|StratChessEvolved|StratChessTests)(/|\\)'
+           $Path -match '^(StratEngine|StratChessEvolved|StratChessTests|third_party)(/|\\)'
 }
 
 # The `gh pr edit` arguments for an open PR: only what the caller supplied and changed.
@@ -194,6 +194,7 @@ if ($SelfTest) {
         @{ Name = 'a stray .cpp blocks';             Path = 'scratch/Probe.cpp';                    Expect = $true }
         @{ Name = 'a stray .h blocks';               Path = 'Probe.h';                              Expect = $true }
         @{ Name = 'anything under StratEngine blocks'; Path = 'StratEngine/notes.txt';              Expect = $true }
+        @{ Name = 'vendored C sources block';        Path = 'third_party/fathom/tbprobe.c';         Expect = $true }
         @{ Name = 'backslash paths are matched too'; Path = 'StratChessTests\new.txt';              Expect = $true }
         @{ Name = 'a doc does not block';            Path = 'Docs/Workflow.md';                     Expect = $false }
         @{ Name = 'a scratch note does not block';   Path = 'scratch/notes.txt';                    Expect = $false }

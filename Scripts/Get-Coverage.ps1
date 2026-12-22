@@ -52,7 +52,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path $PSScriptRoot -Parent
 
 # Engine sources only. Paths reach llvm-cov with either separator, so both are matched.
-$IgnoreFilenameRegex = '[\\/](_deps|StratChessTests)[\\/]|Program Files|Windows Kits'
+$IgnoreFilenameRegex = '[\\/](_deps|third_party|StratChessTests)[\\/]|Program Files|Windows Kits'
 
 # The totals of an `llvm-cov export -summary-only` document, one object per metric.
 function Get-CoverageTotals {
