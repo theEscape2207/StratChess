@@ -197,6 +197,7 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 	// The search keeps its own scores for aspiration, time and mate stops; only what is reported
 	// follows the table result.
 	const std::optional<Syzygy::RootVerdict> tablebase = use_tablebases_ ? Syzygy::ProbeRoot(td.board) : std::nullopt;
+	assert(td.root_excluded_count == 0 && "root exclusions leaked from an earlier search");
 	RootExclusionGuard tablebase_filter(td);
 	if (tablebase)
 		for (const Move& move : tablebase->dropped)
@@ -325,14 +326,10 @@ SearchResult AIPerplex::iterative_deepening(ThreadData& td, int max_depth, Trans
 	assert(pv_replays_legally(td.board, accepted_pv));
 	if (has_move && state.depth_completed > 0)
 		log_search_complete(state, td.pv_table);
-	int best_score = state.best_score;
-	if (tablebase) {
-		best_score = Syzygy::ReportedScore(tablebase->result, best_score);
-		for (RootLine& alternative : accepted_alternatives)
-			alternative.score = Syzygy::ReportedScore(tablebase->result, alternative.score);
-	}
+	for (RootLine& alternative : accepted_alternatives)
+		alternative.score = Syzygy::ReportedScore(tablebase, alternative.score);
 	return SearchResult{.best_move = state.best_move,
-	                    .best_score = best_score,
+	                    .best_score = Syzygy::ReportedScore(tablebase, state.best_score),
 	                    .depth_completed = state.depth_completed,
 	                    .nodes_searched = state.nodes_at_completed_depth,
 	                    .tbhits = tablebase ? tablebase->probed : 0,

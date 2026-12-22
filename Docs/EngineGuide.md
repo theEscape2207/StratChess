@@ -84,7 +84,7 @@ Apply `setoption` while idle. UCI starts from its own defaults and does not load
 request can allocate less than its nominal size. Read the engine's `info string hash` response
 for the actual entry memory and bucket count. `MultiPV` (1..218, default 1) ranks that many best
 root moves in one search, each with its own score and line; it is capped at the position's legal
-move count, kept by `ucinewgame`, so a client sets it back to 1 for single-PV play. Each rank is a
+move count (the moves the tablebases kept, with `SyzygyPath` in play), kept by `ucinewgame`, so a client sets it back to 1 for single-PV play. Each rank is a
 full root search, so N > 1 costs roughly N times the nodes per depth. Under a clock a set the hard
 limit cuts is discarded, so N > 1 spends more time per move and reaches less depth; and the search
 stops on rank 1's mate score, so `go depth D` can end below D with every rank at that depth.
@@ -92,7 +92,9 @@ stops on rank 1's mate score, so `go depth D` can end below D with every rank at
 `SyzygyPath` (string, default `<empty>`) names the directories holding Syzygy tablebases, separated by
 `;` on Windows and `:` elsewhere. With at most five men on the board and no castling rights, the engine
 then keeps only the root moves that preserve the best result under the fifty-move rule, and searches those.
-Larger tables are ignored. Give it both the WDL (`.rtbw`) and DTZ (`.rtbz`) files, about 1 GB for all
+Larger tables are ignored, and a root is searched
+unfiltered when a table it needs is missing, so the full guarantee takes the tables of every ending a
+capture or promotion can reach. Give it both the WDL (`.rtbw`) and DTZ (`.rtbz`) files, about 1 GB for all
 3-4-5-man endings: with WDL alone the clock is not considered and a win may not be converted. The answer
 is an `info string SyzygyPath: ...` with the number of files found, not checked for damage, and names
 each directory it could not read. Fathom, the probing library, may print an `info string Found ...`
@@ -224,9 +226,9 @@ from the root side's perspective. `bestmove` completes the search; `0000` indica
 `hashfull` reports the fraction of sampled TT entries written since this search began, in
 permille. Older occupied entries do not count; it measures neither total occupancy nor usefulness.
 
-A root the tablebases decided adds `tbhits`, the number of root moves probed, after `time`. A certain win
+A probed root adds `tbhits`, the number of root moves probed, after `time`. A certain win
 or loss shows `cp 20000` or `cp -20000` until the search finds the mate, and a draw, cursed wins included,
-shows `cp 0`; the PV is still the search's. A win on the exact edge of the fifty-move rule, or one known
+shows `cp 0`; the PV is still the search's. A win or loss on the exact edge of the fifty-move rule, or known
 from WDL files alone, keeps the search's score.
 
 At `MultiPV` N > 1 each depth prints one line per rank, with `multipv k` after `seldepth`,
@@ -438,7 +440,6 @@ The rules cover:
   documents), `stop` and `quit`;
 - the `Threads`, `Hash` and `MultiPV` options: their name, type, range and default as advertised,
   and their `setoption` behaviour;
-- the `SyzygyPath` option, the same way;
 - the `UCI_LimitStrength` and `UCI_Elo` options, the same way, except that `UCI_Elo`'s range and
   what each value plays like are a measurement a recalibration may revise;
 - the `info` fields that [Interpret search output](#interpret-search-output) defines;

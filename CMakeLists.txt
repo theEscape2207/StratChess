@@ -289,9 +289,9 @@ if(STRAT_COVERAGE AND NOT (CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
 endif()
 
 # spdlog and nlohmann/json are INTERFACE targets whose headers compile inside our
-# own translation units, so they pick up these settings for free. Catch2 is the
-# exception: it is a compiled library, and it passes std::string and std::vector
-# across the link boundary.
+# own translation units, so they pick up these settings for free. Catch2 and Fathom
+# are compiled libraries, and Catch2 passes std::string and std::vector across the
+# link boundary.
 #
 # _GLIBCXX_DEBUG changes the layout of both, and -fsanitize= selects runtime
 # libraries the link needs -- so a Catch2 built at the project's defaults linked

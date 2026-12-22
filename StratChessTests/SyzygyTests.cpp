@@ -99,15 +99,6 @@ namespace {
 		}
 	}
 
-	Move first_generated_legal_move(Board board)
-	{
-		MoveList moves;
-		MoveGenerator::ComputeLegalMoves(board, moves);
-		const auto* const first = std::ranges::find_if(moves, [&board](const Move& m) { return board.IsLegalMove(m); });
-		REQUIRE(first != moves.end());
-		return *first;
-	}
-
 	struct RankCase {
 		const char* name;
 		const char* fen;
@@ -429,7 +420,7 @@ TEST_CASE("Syzygy: a stop before depth 1 still plays a surviving move", "[syzygy
 {
 	const TableScope tables;
 	const AIPerlexTestFixture fix(kOneWinner);
-	REQUIRE(MoveFormatter::ToUCI(first_generated_legal_move(fix.board_)) != "e7f6");
+	REQUIRE(MoveFormatter::ToUCI(fix.first_legal_move()) != "e7f6");
 	AIPerlexTestFixture::set_launch_barrier(*fix.ai, [&fix] { fix.ai->Stop(); });
 	SearchResult result;
 	fix.ai->StartAsync(fix.board_, SearchLimits::fixed_depth(5), {}, [&result](const SearchResult& r) { result = r; });

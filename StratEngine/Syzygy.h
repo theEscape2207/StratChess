@@ -48,4 +48,9 @@ namespace Syzygy {
 	// +-kProvenScore unless the search has the mate, a draw shows 0.
 	inline constexpr int kProvenScore = 20000;
 	int ReportedScore(Result result, int search_score) noexcept;
+	// The search score itself when the root was not probed.
+	inline int ReportedScore(const std::optional<RootVerdict>& verdict, int search_score) noexcept
+	{
+		return verdict ? ReportedScore(verdict->result, search_score) : search_score;
+	}
 } // namespace Syzygy

@@ -1196,10 +1196,11 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		// that update is ever hoisted. It is the singular_beta - 1 the verification asked for.
 		//
 		// A root exclusion frame cannot get here: the tablebase filter keeps at least one move and the
-		// rank count is clamped to the moves it left, so a move always remains. Were it reached, the same return keeps its partial move set out of the
-		// table, and its empty PV row makes the rank incomplete.
+		// rank count is clamped to the moves it left, so a move always remains. Were it reached, the
+		// same return keeps its partial move set out of the table, and its empty PV row makes the rank
+		// incomplete.
 		if (any_exclusion) {
-			assert(!root_exclusion_frame && "a multi-PV rank found no legal move");
+			assert(!root_exclusion_frame && "a root search with excluded moves found no legal move");
 			return original_alpha;
 		}
 

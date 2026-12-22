@@ -63,7 +63,7 @@ repeats the aborted-frame tripwire; change both together.
   `stop`; `IsSearching()` is already false during the hold, and `Wait()` returns only after a
   `Stop()`. Every `StopAndWait()` caller (`stop`, `quit`, `go`, `ucinewgame`, `perft`, destruction)
   releases it, so `bestmove` still goes out once. `on_done` must not call `StartAsync`, `Wait`,
-  `StopAndWait`, `SetHash`, `SetThreads`, `SetTuning`, `StartNewGame` or destroy the service
+  `StopAndWait`, `StartNewGame` or a configuration setter, or destroy the service
   (Debug-asserted). Those methods
   come from one controlling thread; only `Stop()` and `IsSearching()` are callable from any thread.
 - **At `SetMultiPV(N > 1)` one iteration is the whole ranked set.** Each depth runs

@@ -186,7 +186,7 @@ Syzygy::LoadReport Syzygy::SetPath(std::string_view value)
 	std::string usable;
 	for (const std::string& directory : directories) {
 		if (!scan_directory(directory, wdl, dtz)) {
-			report.messages.push_back("directory not found: " + directory);
+			report.messages.push_back("cannot read directory: " + directory);
 			continue;
 		}
 		if (!usable.empty())

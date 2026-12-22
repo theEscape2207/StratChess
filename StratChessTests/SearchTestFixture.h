@@ -896,6 +896,20 @@ class AIPerlexTestFixture {
 	// Counts the moves that survive DoMove(). ComputeLegalMoves() is pseudo-legal at
 	// the edges and pvs() relies on DoMove() to reject the rest, so this is the same
 	// notion of "has a move" the search uses. Zero makes the position terminal.
+	// The first move the generator emits that is legal: what an unfiltered emergency move would be.
+	Move first_legal_move() const
+	{
+		Board copy = board_;
+		MoveList ml;
+		MoveGenerator::ComputeLegalMoves(copy, ml);
+		for (const Move& move : ml)
+			if (copy.DoMove(move)) {
+				copy.UndoMove(move);
+				return move;
+			}
+		return Move::EmptyMove();
+	}
+
 	int count_legal_moves() const
 	{
 		Board copy = board_;

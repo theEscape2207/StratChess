@@ -47,7 +47,7 @@ namespace SearchTuningSchema {
 // overwrites it. `elapsed` shares SearchResult's SearchControl origin, so a
 // caller can report iteration and final times on one monotonic timeline.
 // `alternatives` is SearchResult::alternatives for this depth: ranks 2..N at MultiPV N > 1, sized
-// min(N, legal root moves) - 1 except for the first-depth fallback, which emits rank 1 alone.
+// the ranked root moves less one except for the first-depth fallback, which emits rank 1 alone.
 // Scores and `tbhits` follow the tablebase result as SearchResult's do.
 struct IterationInfo {
 	int depth = 0;
@@ -64,7 +64,7 @@ struct IterationInfo {
 using IterationObserver = std::function<void(const IterationInfo&)>;
 // Receives the finished search on the launch thread, after IsSearching() has turned false; for an
 // `infinite` launch, only once Stop() has also been called. It must
-// not call StartAsync, Wait, StopAndWait, SetHash, SetThreads, SetTuning or StartNewGame, or destroy the service
+// not call StartAsync, Wait, StopAndWait, StartNewGame or a configuration setter, or destroy the service
 // (Debug-asserted): a join from the launch thread throws, and the rest race the controlling thread.
 using CompletionHandler = std::function<void(const SearchResult&)>;
 
