@@ -159,13 +159,7 @@ void Game::LoadConfigFileSettings()
 	player_limits_[BLACK] = blackConfig.search_limits;
 }
 
-//***************************************
-// Method:      RunGame
-// Description: This is the main game loop
-// FullName:    private Game::RunGame
-// Returns:     void -
-// Remark:
-//***************************************
+// The main game loop.
 void Game::Run()
 {
 	Board& rBoard = board_;
@@ -197,7 +191,7 @@ void Game::Run()
 				spdlog::default_logger()->error("Player returned an illegal move - stopping the game");
 				break;
 			}
-			rBoard.ResetSearchDepth();
+			rBoard.CommitPosition();
 
 			// Tilfoej traekket til traeklisten og opdater spil-variable
 			AddGameMove(result.best_move);

@@ -429,7 +429,7 @@ inline bool replay_pv_is_legal(Board board, const std::vector<std::string>& pv_t
 		}
 		if (!matched || !board.DoMove(found))
 			return false;
-		board.ResetSearchDepth();
+		board.CommitPosition();
 	}
 	return true;
 }

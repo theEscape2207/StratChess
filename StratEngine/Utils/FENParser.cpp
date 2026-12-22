@@ -412,6 +412,10 @@ bool FENParser::ValidatePositionAgainstFENMetadata(const Board& board, FENGameSt
 				report_repair_noexcept(outWarnings,
 				                       "Clearing en-passant: no pawn of expected color on square for ep capture");
 				state.epSquare = NO_SQUARE;
+			} else if (PieceHelper::IsActual(board.GetPiece(state.epSquare))) {
+				// The generator trusts the square to be empty; capturing onto a piece there would erase it.
+				report_repair_noexcept(outWarnings, "Clearing en-passant: ep square {} is occupied", state.epSquare);
+				state.epSquare = NO_SQUARE;
 			}
 		}
 	}

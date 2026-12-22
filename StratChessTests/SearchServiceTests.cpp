@@ -58,7 +58,7 @@ TEST_CASE("SearchPlayer searches the Board's current position on every move", "[
 	const SearchResult first = player->GetMove(SearchLimits::fixed_depth(1));
 	const Move e2e4 = MoveFactory::MakeMove(e2, e4, MoveType::DOUBLE_PAWN_PUSH);
 	REQUIRE(board.DoMove(e2e4));
-	board.ResetSearchDepth();
+	board.CommitPosition();
 	const SearchResult second = player->GetMove(SearchLimits::fixed_depth(1));
 
 	CHECK_FALSE(first.best_move.is_null());

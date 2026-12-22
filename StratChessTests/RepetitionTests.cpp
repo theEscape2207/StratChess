@@ -1,17 +1,13 @@
 // RepetitionTests.cpp — Catch2 test suite for Board::is_repetition()
 //
 // Each TEST_CASE calls SetupFromFEN() for Board isolation.
-//
-// Historical bugs verified fixed (see RepetitionTests.h header for details):
-//   BUG-1: Hash ordering — push_position() after change_player()
-//   BUG-2: Loop start offset — history_size-3, not history_size-4
-//   BUG-3: Twofold-in-search — fixed index comparison
-//   BUG-4: Castling rights and en-passant included in Zobrist hash
 
 #include <catch2/catch_test_macros.hpp>
 #include "Board.h"
 #include "MoveFactory.h"
 #include "defines.h"
+#include <initializer_list>
+#include <utility>
 
 // ── FEN constants ─────────────────────────────────────────────────────────────
 
@@ -49,6 +45,24 @@ namespace {
 		apply_quiet(board, a1, h1);
 		apply_quiet(board, e6, d6);
 		apply_quiet(board, h1, a1);
+	}
+
+	// Plays `moves` as game moves: each one is committed, as a UCI replay does.
+	void commit_quiets(Board& board, std::initializer_list<std::pair<eSquare, eSquare>> moves)
+	{
+		for (const auto& [from, to] : moves) {
+			apply_quiet(board, from, to);
+			board.CommitPosition();
+		}
+	}
+
+	// Both kings step away and back: the position returns, black to move.
+	void commit_king_cycle(Board& board) { commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}}); }
+
+	void commit_double_push(Board& board, eSquare from, eSquare to)
+	{
+		REQUIRE(board.DoMove(MoveFactory::MakeMove(from, to, MoveType::DOUBLE_PAWN_PUSH)));
+		board.CommitPosition();
 	}
 
 } // anonymous namespace
@@ -173,4 +187,73 @@ TEST_CASE("TC9 - Twofold repetition within search tree is a draw", "[repetition]
 	// ply=5: search_root_index = history_size(5) - ply(5) = 0.
 	// Index 0 satisfies i >= 0 (in-search), repetitions==1 → returns true.
 	REQUIRE(board.is_repetition(5));
+}
+
+// A double push sets an en-passant square even when nothing can capture there. By FIDE 9.2.3 only a
+// possible capture makes the position a different one.
+
+TEST_CASE("TC10 - A double push nobody can capture counts as the first occurrence", "[repetition]")
+{
+	Board board("6qk/8/8/8/8/8/P7/K7 w - - 0 1");
+	commit_double_push(board, a2, a4);
+
+	commit_king_cycle(board);
+	REQUIRE_FALSE(board.is_repetition(1));
+
+	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}});
+	apply_quiet(board, b2, a1);
+	REQUIRE(board.is_repetition(1));
+}
+
+TEST_CASE("TC11 - A double push that could be captured is a different position", "[repetition]")
+{
+	Board board("6qk/8/8/8/1p6/8/P7/K7 w - - 0 1");
+	commit_double_push(board, a2, a4);
+
+	commit_king_cycle(board);
+	commit_king_cycle(board);
+	REQUIRE_FALSE(board.is_repetition(1)); // the second occurrence without the capture
+
+	commit_king_cycle(board);
+	REQUIRE(board.is_repetition(1));
+}
+
+TEST_CASE("TC12 - A capturable en-passant square in a FEN makes the position different", "[repetition]")
+{
+	Board board("6qk/8/8/8/Pp6/8/8/K7 b - a3 0 1");
+
+	commit_king_cycle(board);
+	commit_king_cycle(board);
+	REQUIRE_FALSE(board.is_repetition(1));
+}
+
+TEST_CASE("TC13 - An en-passant capture ruled out by a pin does not make the position different", "[repetition]")
+{
+	Board board("1k6/8/8/8/1p6/8/P7/1R5K w - - 0 1"); // b4xa3 would expose the king on b8 to the rook
+	commit_double_push(board, a2, a4);
+
+	commit_quiets(board, {{b8, a8}, {h1, h2}, {a8, b8}, {h2, h1}});
+	commit_quiets(board, {{b8, a8}, {h1, h2}, {a8, b8}, {h2, h1}});
+	REQUIRE(board.is_repetition(1));
+}
+
+TEST_CASE("TC14 - An uncapturable en-passant square in a FEN does not hide the first occurrence", "[repetition]")
+{
+	Board board("6qk/8/8/8/P7/8/8/K7 b - a3 0 1");
+
+	commit_king_cycle(board);
+	commit_king_cycle(board);
+	REQUIRE(board.is_repetition(1));
+}
+
+TEST_CASE("TC15 - A search line back to a root after an uncapturable double push is a twofold draw", "[repetition]")
+{
+	Board board("6qk/8/8/8/8/8/P7/K7 w - - 0 1");
+	commit_double_push(board, a2, a4);
+
+	apply_quiet(board, h8, h7);
+	apply_quiet(board, a1, b2);
+	apply_quiet(board, h7, h8);
+	apply_quiet(board, b2, a1);
+	REQUIRE(board.is_repetition(4));
 }

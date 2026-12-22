@@ -48,11 +48,14 @@ class Board final {
 	void UndoNullMove();
 
 	// Depth of the in-flight (unmatched) DoMove/DoNullMove recursion since the
-	// last permanently-committed position. Call after any move that will never
-	// be undone (a real game move, or a UCI position replay) — state_history_
-	// only needs to span search recursion, not game length.
+	// last permanently-committed position: state_history_ only needs to span
+	// search recursion, not game length.
 	size_t GetSearchDepth() const noexcept { return current_ply_; }
-	void ResetSearchDepth() noexcept;
+
+	// Makes the current position permanent. Call after every move that will never be undone (a real
+	// game move, or a UCI position replay), before the next one: it resets the search depth and
+	// settles the position's repetition identity.
+	void CommitPosition();
 
 	// --- Position queries ---
 
@@ -245,6 +248,7 @@ class Board final {
 	void push_position();
 	void pop_position();
 	void reset_repetition_history();
+	bool has_legal_en_passant();
 
 	// --- Debug ---
 	bool test_bitboards() const;

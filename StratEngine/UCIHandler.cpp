@@ -443,13 +443,10 @@ void UciHandler::cmd_position(std::string_view line)
 				send("info string position: illegal move '" + token + "', move list not applied");
 				return;
 			}
-			// Each replayed move is permanent, never undone — reset per
-			// move (exactly like Game.cpp after every committed move), NOT
-			// once after the loop: state_history_ holds MAX_PLY entries,
-			// so a single post-loop reset lets DoMove
-			// write out of bounds during any replay longer than MAX_PLY
-			// plies, and real games run past it (a 265-ply game crashed Release).
-			replay.ResetSearchDepth();
+			// After every move, not once after the loop: the repetition identity is settled per
+			// position, and state_history_ holds only MAX_PLY entries, so a longer replay would
+			// write out of bounds.
+			replay.CommitPosition();
 		}
 		board_ = std::move(replay);
 	}
