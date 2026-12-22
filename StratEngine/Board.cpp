@@ -474,16 +474,16 @@ bool Board::DoMove(const Move& m)
 	return true;
 }
 
-// current_ply_ then only ever has to span the depth of an in-flight search excursion, never the
-// length of the whole game.
 void Board::CommitPosition()
 {
 	current_ply_ = 0;
 
 	// The rules tell two positions apart by an en-passant square only if the capture is legal, but
 	// every double push sets one. Left in the history key, it hides this position's first occurrence
-	// from is_repetition(). Only the entry is corrected: zobrist_hash_ stays the TT key. A double push
-	// inside the search keeps the square in its entry, which saves this test on every such node.
+	// from is_repetition(). Only the entry is corrected, to the key the position has when it comes back:
+	// a push has hashed the square, a FEN has not but the next move will, so the XOR suits both.
+	// zobrist_hash_ stays the TT key. A double push inside the search keeps its entry as pushed, which
+	// saves this test on every such node.
 	if (state_.ep_square != NO_SQUARE && !has_legal_en_passant())
 		position_history_.back() = zobrist_hash_ ^ zobrist::ep_keys[state_.ep_square];
 }

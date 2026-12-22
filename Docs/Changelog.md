@@ -31,6 +31,8 @@ entry, such as filling its lab result, re-dates it.
   square even when nothing can capture there, so the position never matched its later occurrences.
   Once a position is final (a played move or a FEN), its repetition entry drops the square unless the
   capture is legal. TT keys and per-node work are unchanged.
+- A search that starts right after such a push now also scores lines returning to it as draws, so its
+  tree changes.
 - Accepted limit: a double push made inside the search keeps the square until it is played.
 
 ### Changed

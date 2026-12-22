@@ -32,6 +32,10 @@ repeats the aborted-frame tripwire; change both together.
   `[movegen]`'s pinned sequences catch. `ComputeCaptures` followed by `ComputeQuiets` is
   `ComputeLegalMoves` stably partitioned by capture-or-promotion, which staged `pvs()` frames rely on;
   `[movegen]` walks the perft suite to check it.
+- **Every permanent move needs `Board::CommitPosition()` right after it.** Without the call, a
+  repetition back to a double pawn push goes uncounted, silently, and a game longer than `MAX_PLY`
+  overruns the undo stack. After it, the newest `position_history_` entry can differ from the Zobrist
+  key on purpose: it leaves out an en-passant square nobody can legally capture on. Tests: `[repetition]`.
 
 ## The search service
 

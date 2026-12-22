@@ -175,9 +175,8 @@ TEST_CASE("Board::CommitPosition zeroes undo-stack depth after each committed mo
 	}
 }
 
-TEST_CASE(
-    "Board::CommitPosition preserves full search-recursion headroom after a game longer than MAX_PLY",
-    "[board_api]")
+TEST_CASE("Board::CommitPosition preserves full search-recursion headroom after a game longer than MAX_PLY",
+          "[board_api]")
 {
 	Board board(FEN_QUIET);
 

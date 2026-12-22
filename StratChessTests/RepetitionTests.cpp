@@ -1,12 +1,6 @@
 // RepetitionTests.cpp — Catch2 test suite for Board::is_repetition()
 //
 // Each TEST_CASE calls SetupFromFEN() for Board isolation.
-//
-// Historical bugs verified fixed (see RepetitionTests.h header for details):
-//   BUG-1: Hash ordering — push_position() after change_player()
-//   BUG-2: Loop start offset — history_size-3, not history_size-4
-//   BUG-3: Twofold-in-search — fixed index comparison
-//   BUG-4: Castling rights and en-passant included in Zobrist hash
 
 #include <catch2/catch_test_macros.hpp>
 #include "Board.h"
@@ -221,7 +215,16 @@ TEST_CASE("TC11 - A double push that could be captured is a different position",
 	REQUIRE(board.is_repetition(1));
 }
 
-TEST_CASE("TC12 - An en-passant capture ruled out by a pin does not make the position different", "[repetition]")
+TEST_CASE("TC12 - A capturable en-passant square in a FEN makes the position different", "[repetition]")
+{
+	Board board("6qk/8/8/8/Pp6/8/8/K7 b - a3 0 1");
+
+	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
+	REQUIRE_FALSE(board.is_repetition(1));
+}
+
+TEST_CASE("TC13 - An en-passant capture ruled out by a pin does not make the position different", "[repetition]")
 {
 	Board board("1k6/8/8/8/1p6/8/P7/1R5K w - - 0 1"); // b4xa3 would expose the king on b8 to the rook
 	commit_double_push(board, a2, a4);
@@ -231,11 +234,23 @@ TEST_CASE("TC12 - An en-passant capture ruled out by a pin does not make the pos
 	REQUIRE(board.is_repetition(1));
 }
 
-TEST_CASE("TC13 - An uncapturable en-passant square in a FEN does not hide the first occurrence", "[repetition]")
+TEST_CASE("TC14 - An uncapturable en-passant square in a FEN does not hide the first occurrence", "[repetition]")
 {
 	Board board("6qk/8/8/8/P7/8/8/K7 b - a3 0 1");
 
 	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
 	commit_quiets(board, {{h8, h7}, {a1, b2}, {h7, h8}, {b2, a1}});
 	REQUIRE(board.is_repetition(1));
+}
+
+TEST_CASE("TC15 - A search line back to a root after an uncapturable double push is a twofold draw", "[repetition]")
+{
+	Board board("6qk/8/8/8/8/8/P7/K7 w - - 0 1");
+	commit_double_push(board, a2, a4);
+
+	apply_quiet(board, h8, h7);
+	apply_quiet(board, a1, b2);
+	apply_quiet(board, h7, h8);
+	apply_quiet(board, b2, a1);
+	REQUIRE(board.is_repetition(4));
 }

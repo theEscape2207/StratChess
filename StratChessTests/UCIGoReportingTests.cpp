@@ -210,7 +210,9 @@ TEST_CASE("cmd_go: a threefold back to the position after a double push is found
 	});
 
 	REQUIRE(extract_bestmove(output) == "b2a1");
-	REQUIRE(output.find("score cp 0 ") != std::string::npos);
+	const auto info_lines = parse_info_depth_lines(output);
+	REQUIRE_FALSE(info_lines.empty());
+	REQUIRE(info_lines.back().score == "cp 0");
 }
 
 TEST_CASE("cmd_go: 'go nodes 1' still returns a move", "[uci]")
