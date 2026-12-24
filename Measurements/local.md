@@ -56,6 +56,7 @@ comparable with a Linux CI row**: different compiler, different machine, differe
 | 2026-10-27 | 0466b7f7 hybrid CRT, `/MT` + Windows UCRT (nps, #924) | **merge-base `main` @ 98460b79** (`/MD`) | n/a (bench) | depth 13 | n/a (+0.13% [-0.04, +0.31] vs baseline arm) | non-regression |
 | 2026-12-20 | spike branch, pinned LLVM 23.1.7 + `-mcx16` (nps, #1143 slice B) | VS clang 22.1.3, same tree | n/a (bench) | depth 14 | n/a (+1.14% [+0.72, +1.56] vs geomean, ordered pair; A/A offset +1.50%) | non-regression |
 | 2026-12-21 | 40e7fb8 pinned LLVM 23.1.7 adopted (nps, #1143 slice 3) | **merge-base `main` @ b94e658b** (VS clang 22.1.3) | n/a (bench) | depth 14 | n/a (+0.68% [+0.42, +0.95] vs geomean, as built) | non-regression |
+| 2026-12-24 | 48a9eeb3 with `SyzygyPath` set, **from positions six plies before five men** (#1175) | same binary, no tables | 4000 | 1+0.1 | **+19.30 +/- 2.47**, not overall Elo | gain |
 
 ## Row detail
 
@@ -315,3 +316,13 @@ same 23.1.7 ran **-2.71%** [-3.05, -2.36] on an ordered pair: the MSVC STL atomi
 `TT::probe` stopped inlining. The INLINING list against 22 is 12 entries, mostly anonymous-namespace
 renames plus `Board::InCheck` (one call from `pvs`). Slice 3 output dir:
 `%TEMP%\compare-bench-20261221-002938`.
+
+### 2026-12-24 -- 48a9eeb3, Syzygy tables on against off, from late positions (#1175) (4000 games)
+
+Ptnml [0, 4, 1772, 222, 2]. Full 3-4-5 WDL and DTZ tables, so this is the root probe and the search probe
+together. **The figure belongs to the book, never beside another row:** 2,000 positions, each six plies before
+five men in a different lab game. About 23% of lab games reach five men, so the same points gained there would be
+worth roughly +4 Elo over whole games, an extrapolation. The clock is `1+0.1` because a full `10+0.1` clock
+reaches depth 17 in these positions, where real games reach 14; this one reaches 15. A 200-game trial from the
+first 100 openings read +19.13 +/- 10.69 and is not pooled. Book and scripts:
+`StratChessSupport\Spikes\1175-syzygy-build`.
