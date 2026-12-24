@@ -266,7 +266,7 @@ class AIPerplex final {
 	// Only LMR reads it (LmrCutNodeExtra), and it never reaches the TT.
 	int pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, bool cut_node,
 	        TranspositionTable& tt);
-	std::optional<int> probe_tables(ThreadData& td, std::uint64_t key, int ply, TranspositionTable& tt);
+	std::optional<int> probe_tables_at_node(ThreadData& td, std::uint64_t key, int ply, TranspositionTable& tt);
 	int adjust_score_for_game_state(ThreadData& td, bool move_found, int ply, int score);
 
 	// The score of a draw this search DETECTED — repetition, the fifty-move rule, stalemate — in
@@ -474,7 +474,7 @@ class AIPerplex final {
 
 	// Whether the transposition table may hold table scores, which only a search that probes may read: they
 	// are true at a clock of zero, and once the root itself is a table position they would hide the way to mate.
-	// Only a clear resets it.
+	// Only a clear lowers it, or a search that raised it and got no table answer.
 	bool tt_may_hold_table_scores_{false};
 
 	// Per-thread search state (board copy, node counter, PV, killers, history, ...).

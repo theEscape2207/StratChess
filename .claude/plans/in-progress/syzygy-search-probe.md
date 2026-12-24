@@ -173,7 +173,9 @@ quiescence can use it.
 - **Abort rule.** The store follows from the position alone and sits above every child, so it is exempt from
   "an aborted frame keeps no results", like the stand-pat store.
 - **Crowding.** Depth 255 outranks practically every searched entry of the same age, but there are few: 578,088
-  probes over 200 searches near five men, about 2,900 each. Later searches retire them by age.
+  probes over 200 searches near five men, about 2,900 each. Ageing does not retire them within a game: depth 255 outweighs about 120 searches of
+  age. Long analysis of one position with six or seven men could fill the table with them, which would slow
+  the search, never change a score. Accepted.
 
 **A search that does not probe must not read these entries.** When a game goes from six men to five, the table
 still holds scores that are true only at clock zero and would hide the way to mate. So `Search()` clears the TT
@@ -289,7 +291,8 @@ the test fixture where a six-man root cannot reach them:
 - A table score and a mate, both signs, read at the largest distance one reuse can give, keep their class.
 - A node whose score is a table score leaves correction history unchanged.
 - At four threads the final `tbhits` is the sum over active threads, a helper contributes, and lowering
-  `Threads` drops the idle ones (`[smp]`). A synthetic sum above `INT_MAX` prints correctly.
+  `Threads` drops the idle ones (`[smp]`). A synthetic count above `INT_MAX` reaches
+  the reported result; the UCI line has no test hook, but its brace initialisation rejects a narrowing.
 - An iteration line and the final line show the mapped score and `tbhits`.
 
 Each is checked by breaking the code it covers.

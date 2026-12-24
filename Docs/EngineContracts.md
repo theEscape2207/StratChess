@@ -106,7 +106,7 @@ repeats the aborted-frame tripwire; change both together.
   - **Node counters** are incremented before the guard and stay incremented — they measure work
     done, not results kept.
   - **The quiescence stand-pat cutoff store** is reached before the node searches anything, so what
-    it records owes nothing to a child. **The tablebase store** (`probe_tables()`) is exempt for the same reason.
+    it records owes nothing to a child. **The tablebase store** (`probe_tables_at_node()`) is exempt for the same reason.
   - **The pawn-structure cache** (`PawnCache.h`, one per thread) memoises a pure function of its
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.

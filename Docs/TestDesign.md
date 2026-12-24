@@ -157,7 +157,7 @@ shared in `TTTestFixture.h`:
   incoming entry is scored against the one it would replace — a store that outranks it wins (ties
   included), a quiescence store or a shallower one is declined, and an
   accepted store with no move keeps the move already there
-- Non-mate score: unaffected by normalization at any ply
+- Score below the table band: unaffected by normalization at any ply
 - Winning mate round-trip: `normalize`/`denormalize` at same ply recovers original value
 - Losing mate round-trip: same for negative mate
 - Mate score ply adjustment: probe at different ply returns adjusted distance

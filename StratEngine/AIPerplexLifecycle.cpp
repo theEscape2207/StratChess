@@ -184,13 +184,8 @@ void AIPerplex::init_search(const Board& root)
 	td_.board = root; // thread-local copy — the search runs on this
 	// After the copy, which carries root's target. Search() resets it after the helpers join.
 	td_.board.SetPrefetchTarget(tt_->prefetch_target());
-	td_.nodes_searched = 0;
-	td_.qnodes_searched = 0;
-	td_.tbhits = 0;
-	// Per-call like the node counters: the reported trigger rate belongs to this search.
-	td_.telemetry.reset();
+	td_.reset_for_search();
 	td_.pv_table = PVTable{}; // fresh PV for this call
-	td_.root_game_state = GameStates::STILL_PLAYING;
 }
 
 void AIPerplex::clear_tt()

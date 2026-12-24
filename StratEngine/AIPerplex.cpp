@@ -316,14 +316,14 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 // WDL tables answer for a halfmove clock of zero. That misses almost nothing: the root has more men than the
 // tables cover, so the first node they cover follows a capture, and it returns here, so nothing below it
 // is searched. A covered node with a running clock lies only below a probe that failed, or in quiescence, which
-// does not probe: the few mistakes it would still fix cost more in speed (#1175).
+// does not probe: that would cost more speed than the few mistakes it still avoids are worth.
 //
 // The store is EXACT, although a win might also be a quicker mate: the node returns this value in every
 // window, so a hit agrees with a new probe. It outranks every searched depth, because the answer holds at any
-// remaining depth. It is exempt from the unwind invariant like the stand-pat store: the value follows from the
+// remaining depth, so it stays until the table is cleared. It is exempt from the unwind invariant like the stand-pat store: the value follows from the
 // position alone, and no child was searched to produce it.
-STRAT_NOINLINE std::optional<int> AIPerplex::probe_tables(ThreadData& td, std::uint64_t key, int ply,
-                                                          TranspositionTable& tt)
+STRAT_NOINLINE std::optional<int> AIPerplex::probe_tables_at_node(ThreadData& td, std::uint64_t key, int ply,
+                                                                  TranspositionTable& tt)
 {
 	if (td.board.halfmove_clock() != 0 || std::popcount(td.board.GetBitBoards()[ALL_PIECES]) > Syzygy::kMaxMen)
 		return std::nullopt;
@@ -481,7 +481,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// Tablebases. One comparison for a search without them, whose first_probe_ply_ no ply reaches. A PV node
 	// returns too: its line ends where the tables begin.
 	if (ply >= first_probe_ply_) [[unlikely]] {
-		if (const std::optional<int> table_value = probe_tables(td, key, ply, tt)) {
+		if (const std::optional<int> table_value = probe_tables_at_node(td, key, ply, tt)) {
 			// The parent of a verification search is the same position, so it would have returned here first.
 			assert(!is_exclusion_frame && "a verification search below a node the tables answer");
 			return *table_value;
@@ -1864,7 +1864,7 @@ bool AIPerplex::probcut_eligible(int depth, int beta, bool is_pv_node, bool in_c
 		return false;
 	if (std::abs(beta) >= GameValues::Mate_Threshold)
 		return false;
-	// The shifted window must stay finite too. Near the top a margin pushes it into the mate band, where an
+	// The shifted window must stay outside the mate band too. Near the top a margin pushes it into the mate band, where an
 	// ordinary stand-pat fail-high would be stored as a synthetic mate and rebased by ply; at margin 0 and
 	// the lowest finite beta, its lower edge reaches -Mate_Threshold.
 	const int probcut_beta = beta + tuning_.probcut_margin;

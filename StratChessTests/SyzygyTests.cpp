@@ -541,9 +541,9 @@ TEST_CASE("Syzygy search: nodes that are not probed", "[syzygy][search]")
 		const char* name;
 		const char* fen;
 	};
-	const Case test = GENERATE(Case{"clock", "8/8/8/8/8/2k5/8/KQ6 w - - 1 1"},
-	                           Case{"castling rights", "4k3/8/8/8/8/8/8/4K2R w K - 0 1"},
-	                           Case{"missing table", "4k3/p7/8/8/8/8/P7/4K3 w - - 0 1"}, Case{"six men", kSixMen});
+	const Case test = GENERATE(
+	    Case{"clock", "8/8/8/8/8/2k5/8/KQ6 w - - 1 1"}, Case{"castling rights", "4k3/8/8/8/8/8/8/4K2R w K - 0 1"},
+	    Case{"missing table", "4k3/p7/8/8/8/8/P7/4K3 w - - 0 1"}, Case{"six men", "6rk/8/8/8/8/8/8/NB2K1R1 w - - 0 1"});
 	INFO(test.name);
 	const TableScope tables;
 	const AIPerlexTestFixture fix(test.fen);

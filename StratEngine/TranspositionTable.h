@@ -68,8 +68,8 @@ struct TTEntry {
 };
 
 // Lock-free: probes and stores never block, and every entry access is atomic (see Slot). clear()
-// takes a table-wide mutex and needs that nothing stores concurrently. Mate scores are stored
-// ply-normalised.
+// takes a table-wide mutex and needs that nothing stores concurrently. Table and mate
+// scores are stored ply-normalised.
 class TranspositionTable {
 #ifdef STRAT_ENABLE_TEST_ACCESS
 	friend class TranspositionTableTestFixture;

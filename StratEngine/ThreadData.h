@@ -142,6 +142,16 @@ struct ThreadData {
 	// The TT cannot: an excluded root stores nothing, and what it finds may name an excluded move.
 	Move root_rank_hint;
 
+	// What every search starts from zero, on the main thread and on helpers. The heuristics survive.
+	void reset_for_search() noexcept
+	{
+		nodes_searched = 0;
+		qnodes_searched = 0;
+		tbhits = 0;
+		telemetry.reset();
+		root_game_state = GameStates::STILL_PLAYING;
+	}
+
 	bool is_root_excluded(const Move& move) const noexcept
 	{
 		const auto end = root_excluded.begin() + root_excluded_count;

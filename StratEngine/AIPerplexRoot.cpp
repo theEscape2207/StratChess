@@ -156,11 +156,7 @@ SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, It
 			ThreadData& htd = *helper_tds_[i];
 			htd.board = root; // same seed as td_.board
 			htd.board.SetPrefetchTarget(tt_->prefetch_target());
-			htd.nodes_searched = 0;
-			htd.qnodes_searched = 0;
-			htd.tbhits = 0;
-			htd.telemetry.reset();
-			htd.root_game_state = GameStates::STILL_PLAYING;
+			htd.reset_for_search();
 			helpers.emplace_back([this, &htd, effective_depth, this_tt = tt_.get()] {
 				helper_loop(htd, static_cast<int>(effective_depth), *this_tt);
 			});
