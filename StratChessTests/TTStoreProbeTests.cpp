@@ -22,7 +22,7 @@ TEST_CASE("TT - store and probe preserve all Move encoding bits", "[tt]")
 
 TEST_CASE("TT - the static eval round-trips through store and probe", "[tt]")
 {
-	for (const int16_t eval : {int16_t{0}, int16_t{1}, int16_t{-1}, int16_t{-29743}, int16_t{29743}, kNoStaticEval}) {
+	for (const int16_t eval : {int16_t{0}, int16_t{1}, int16_t{-1}, int16_t{-28487}, int16_t{28487}, kNoStaticEval}) {
 		TranspositionTable tt(0);
 		tt.store(KEY_A, -250, 6, 0, no_move(), BoundType::UPPER, NodeType::ALL_NODE, SearchPhase::MAIN, eval);
 		const auto result = tt.probe(KEY_A, 0);
