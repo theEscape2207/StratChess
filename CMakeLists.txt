@@ -320,8 +320,8 @@ strat_instrument_dependency(Catch2)
 # strat_clone_dependency cannot take. Its C sources are compiled as C++, which upstream supports,
 # because everything above -- depfiles, compiler cache, rule check -- is set up for CXX only.
 # Warnings are off here and its headers are SYSTEM for ours; its code is not ours to fix. It needs
-# the engine's ISA flags: clang-cl rejects its popcnt intrinsic without them. No LTO: a root probe
-# runs once per move.
+# the engine's ISA flags: clang-cl rejects its popcnt intrinsic without them. No LTO: a probe is a
+# table lookup and decompression, and only a node the tables may cover makes the call.
 add_library(fathom STATIC ${CMAKE_SOURCE_DIR}/third_party/fathom/tbprobe.c)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/third_party/fathom/tbprobe.c PROPERTIES LANGUAGE CXX)
 target_include_directories(fathom SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party/fathom)

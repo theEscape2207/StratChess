@@ -24,6 +24,35 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-24: Syzygy tablebases inside the search (#1175)
+
+### Added
+- **With `SyzygyPath` set, the main search looks up every position it reaches with five men or fewer, so the
+  engine judges the trades into such an ending by their real result.** Before, only a root with five men or
+  fewer used the tables. Every search thread probes; quiescence does not.
+- In 36,044 positions from the last six plies before five men, moves that lose the result fell from 520 to 77:
+  a net 85.2% [81.5, 88.5] avoided. By #101's estimate of what such mistakes cost, up to about +1.7 Elo, a
+  scenario and not a match result.
+- A win found this way shows `cp 20000` less the plies to the tables, a loss the negative, and `tbhits` counts
+  the positions found.
+
+### Changed
+- Table results have a score band of their own, below mate scores (`defines.h`). A win nearer the tables scores
+  higher.
+- The transposition table is cleared once when the game enters five men, because its table scores would hide the
+  way to mate. That costs 5 ms at the default `Hash` and 38 ms at 1536.
+
+### Trade-offs
+- Still off by default. Without a path the search is identical and no slower: 0.00% nps [-0.19, +0.20].
+- With tables, ordinary positions run at the same speed (-0.09% nps [-0.47, +0.30]). Near five men the same depth
+  takes 35% less time overall, but 61% more when the position is already lost.
+- The pruning guards still prune against table scores. Treating those as proven, like mates, cost 1.25 plies at
+  equal nodes without clearly avoiding more mistakes.
+- Scoring a win by its distance won no more games than a flat score: 299 of 300 each.
+- Table results hardly age out of the transposition table, so a very long analysis of one position with six or
+  seven men could slow down.
+- Not measured: Elo (the lab has no tables), whole games on several threads, and a cold disk.
+
 ## 2026-12-22: Syzygy tablebases at the root (#101)
 
 ### Added

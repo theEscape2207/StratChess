@@ -84,14 +84,14 @@ namespace {
 		int seldepth = 0;
 		int64_t nodes = 0;
 		int hashfull = 0;
-		int tbhits = 0;
+		int64_t tbhits = 0;
 		std::chrono::milliseconds elapsed{0};
 	};
 
 	// The iteration and final lines, in the UCI field order; `multipv` 0 prints no multipv field.
 	// seldepth is clamped to depth: a search whose every line ends early (mate, draw) never enters a
 	// frame at ply depth. nps divides by at least 1 ms so a sub-millisecond search reports a finite rate.
-	// tbhits only appears for a probed root, and after time: Run-Bench.ps1 matches the fields up to it.
+	// tbhits only appears when a table answered, and after time: Run-Bench.ps1 matches the fields up to it.
 	std::string format_uci_info(const InfoCounts& counts, int multipv, int score, const std::vector<Move>& pv)
 	{
 		const int64_t nps = counts.nodes * 1000 / std::max<int64_t>(counts.elapsed.count(), 1);

@@ -161,7 +161,8 @@ Bump it for a fix the engine needs:
 1. Read the upstream commits since the pinned one. Copy the same six files over ours byte for byte
    (`.gitattributes` keeps their line endings) and put the new commit in `third_party/fathom/README.md` and above.
 2. Re-check what `StratEngine/Syzygy.cpp` relies on: the rank constants, the 8-bit clock, how `tb_init`
-   splits its path, and the `TbMove` encoding.
+   splits its path, the `TbMove` encoding, the five WDL results, and that `tb_probe_wdl` may run on several
+   threads at once.
 3. Run the `[syzygy]` tests, `Scripts/check_syzygy_root.py` on the full 3-4-5 tables, and
    `Compare-SearchEquivalence.ps1`, which must be IDENTICAL: without a path no Fathom code runs. Build on
    Linux/GCC.

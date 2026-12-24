@@ -55,6 +55,10 @@ struct ThreadData {
 	// the main tree — and are reported both together (UCI 'nodes') and apart (Run-Bench.ps1).
 	int64_t qnodes_searched = 0;
 
+	// Nodes of this search the Syzygy tables answered. Per thread rather than one shared counter, which
+	// every probe on every thread would write.
+	int64_t tbhits = 0;
+
 	// Deepest ply any pvs() or quiescence() frame of the current iteration entered; UCI 'seldepth'.
 	// Reset per iteration by iterative_deepening(). Reporting only: no search decision reads it.
 	int seldepth = 0;
@@ -137,6 +141,16 @@ struct ThreadData {
 	// The move that orders an excluded root first: the previous depth's at the rank now being searched.
 	// The TT cannot: an excluded root stores nothing, and what it finds may name an excluded move.
 	Move root_rank_hint;
+
+	// What every search starts from zero, on the main thread and on helpers. The heuristics survive.
+	void reset_for_search() noexcept
+	{
+		nodes_searched = 0;
+		qnodes_searched = 0;
+		tbhits = 0;
+		telemetry.reset();
+		root_game_state = GameStates::STILL_PLAYING;
+	}
 
 	bool is_root_excluded(const Move& move) const noexcept
 	{

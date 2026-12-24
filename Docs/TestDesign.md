@@ -110,6 +110,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | Internal iterative reduction (eligibility guards, stored depth with the knob on, off and with a hash move — the reduction falsified by mutation; staged generation's same-tree test runs with it on from depth 2) | `[search][iir]` | `SearchIirTests.cpp` |
 | Late move reduction (sqrt and log base formulas, `[1, depth - 2]` bounds, `LmrCapSlack` 1 raising the cap to `depth - 1`, history shift applied after the cap, truncation, displaced-killer score, near sign switch at small divisors, divisor reaching `pvs()`, `LmrCutNodeExtra` ply on the floored base before the shift and under the cap, the option reaching `pvs()`; checking moves, killers and evasions never reduced, each falsified by mutation) | `[search][lmr]` | `SearchLmrTests.cpp` |
 | Syzygy root probe (ranking and history, path handling, WDL only, filtered root with MultiPV, aborts, ordering hint, reported score, UCI lines) — falsified by mutation. Tables: `Tests/syzygy/` | `[syzygy]` | `SyzygyTests.cpp` |
+| Syzygy probe in the main search (which nodes are answered, first probed ply, stored entry, table clear when a search will not probe, correction history, `tbhits` over threads, reported score) — falsified by mutation. Its races: `threads8-tablebases` in `tsan_smp_drive.py` | `[syzygy]` | `SyzygyTests.cpp` |
 | Move ordering (Sort) | `[sort]` | `SortTests.cpp` |
 | Static exchange evaluation | `[see]` | `SeeTests.cpp` |
 | Board DoMove/UndoMove completeness | `[board]` | `BoardTests.cpp` |
@@ -156,7 +157,7 @@ shared in `TTTestFixture.h`:
   incoming entry is scored against the one it would replace — a store that outranks it wins (ties
   included), a quiescence store or a shallower one is declined, and an
   accepted store with no move keeps the move already there
-- Non-mate score: unaffected by normalization at any ply
+- Score below the table band: unaffected by normalization at any ply
 - Winning mate round-trip: `normalize`/`denormalize` at same ply recovers original value
 - Losing mate round-trip: same for negative mate
 - Mate score ply adjustment: probe at different ply returns adjusted distance

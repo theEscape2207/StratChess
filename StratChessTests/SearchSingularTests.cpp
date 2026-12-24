@@ -10,6 +10,7 @@
 // the sense that it does nothing.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include "SearchTestFixture.h"
 
 namespace {
@@ -164,14 +165,15 @@ TEST_CASE("Singular: an entry with no best move is not a candidate", "[search][s
 	CHECK(fix.singular_eligible() == 0);
 }
 
-TEST_CASE("Singular: a mate-score entry is not a candidate", "[search][singular]")
+TEST_CASE("Singular: a table or mate-score entry is not a candidate", "[search][singular]")
 {
 	AIPerlexTestFixture fix(kBaselineFen);
 	arm(fix);
-	// The margin arithmetic is meaningless against a mate score, and the TT normalises those
+	// The margin arithmetic is meaningless against a proven score, and the TT normalises those
 	// by ply — subtracting a depth-scaled margin from one produces a bound with no meaning.
-	fix.store_main_entry_with_move(static_cast<int16_t>(GameValues::Mate_Threshold + 10), kTtDepth, /*ply=*/1,
-	                               BoundType::LOWER, fix.first_sorted_move_uci());
+	const int value = GENERATE(GameValues::Proven_Threshold + 10, 29000, GameValues::Mate_Threshold + 10);
+	fix.store_main_entry_with_move(static_cast<int16_t>(value), kTtDepth, /*ply=*/1, BoundType::LOWER,
+	                               fix.first_sorted_move_uci());
 	fix.clear_singular_telemetry();
 
 	fix.search_node(kDepth, /*ply=*/1);

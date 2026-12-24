@@ -27,6 +27,7 @@ tolerates, and the process dies with "unexpected memory mapping" before `main`,
 reporting zero races on the way out.
 """
 import argparse
+import pathlib
 import queue
 import subprocess
 import sys
@@ -35,15 +36,19 @@ import time
 
 KIWIPETE = 'r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1'
 ROOK_ENDGAME = '8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1'
+# Six men; a forced exchange leaves K+B+N v K, which the fixture tables cover.
+ABOVE_TABLES = '6rk/8/8/8/8/8/8/NB2K1R1 w - - 10 1'
+FIXTURE_TABLES = pathlib.Path(__file__).resolve().parents[2] / 'Tests' / 'syzygy'
 
-# Each scenario is a list of UCI commands, plus three directives the driver
+# Each scenario is a list of UCI commands, plus four directives the driver
 # interprets itself:
 #
 #   @nowait <cmd>  send and carry on, rather than waiting for a completion token
 #   @sleep <secs>  let the search run for a while
 #   @await <token> block until the engine emits this line
+#   @expect <text> fail unless the engine's output since the last @expect contains this
 #
-# Those exist for the abort scenario: `stop` has to arrive WHILE the helpers are
+# The first three exist for the abort scenario: `stop` has to arrive WHILE the helpers are
 # running, which is impossible if every `go` blocks until `bestmove`.
 #
 # Between them the scenarios cover: helpers on a quiet position and a tactical
@@ -101,6 +106,14 @@ SCENARIOS = {
         'position startpos', 'go depth 8',
         f'position fen {KIWIPETE}', 'go depth 7',
     ],
+    # Every thread probes the tablebases, and Fathom maps a table on its first use, whichever thread
+    # gets there. Setting the path again releases the maps, so each round repeats that first use.
+    'threads8-tablebases': [
+        'uci', 'setoption name Threads value 8',
+        *(command for _ in range(5) for command in (
+            f'setoption name SyzygyPath value {FIXTURE_TABLES}', 'ucinewgame', 'isready',
+            f'position fen {ABOVE_TABLES}', 'go depth 9', '@expect  tbhits ')),
+    ],
 }
 
 
@@ -121,6 +134,7 @@ def run_scenario(engine, name, commands, timeout):
     proc = subprocess.Popen([engine, 'uci'], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, text=True, bufsize=1)
     lines = queue.Queue()
+    seen = []  # the output waited past since the last @expect
 
     def reader():
         for line in proc.stdout:
@@ -144,6 +158,7 @@ def run_scenario(engine, name, commands, timeout):
                     f'FAIL [{name}]: engine exited while waiting for {token!r} '
                     f'following {command!r} -- with -fno-sanitize-recover this is '
                     f'what a TSan report looks like; read the log above')
+            seen.append(line)
             if line.startswith(token):
                 return
 
@@ -157,6 +172,12 @@ def run_scenario(engine, name, commands, timeout):
                 time.sleep(float(command.split(None, 1)[1]))
             elif command.startswith('@await '):
                 wait_for(command.split(None, 1)[1], command)
+            elif command.startswith('@expect '):
+                text = command.split(' ', 1)[1]
+                if not any(text in line for line in seen):
+                    proc.kill()
+                    raise SystemExit(f'FAIL [{name}]: no output line contains {text!r}')
+                seen.clear()
             elif command.startswith('@nowait '):
                 send(command.split(None, 1)[1])
             else:

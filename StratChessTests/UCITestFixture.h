@@ -359,7 +359,7 @@ struct ParsedInfoLine {
 	int64_t nps = -1;
 	int hashfull = -1;
 	int time_ms = 0;
-	int tbhits = -1; // -1 when the line carries no tbhits field
+	int64_t tbhits = -1; // -1 when the line carries no tbhits field
 	std::vector<std::string> pv;
 };
 

@@ -103,6 +103,10 @@ line of its own. An empty value or `<empty>` turns tables off; `ucinewgame` keep
 before the ending starts: conversion assumes the tables were on throughout. They are not used while
 limiting strength.
 
+With more than five men on the board the search looks up the endings it reaches, so the engine also judges the
+trades leading to five men by their real result. Every search thread reads the files, so keep them on an SSD: a
+thread waits for the disk, and the main thread cannot check the clock meanwhile.
+
 `UCI_LimitStrength` (check, default `false`) with `UCI_Elo` (`907..2380`, default 907) plays
 below full strength. `UCI_LimitStrength` takes exactly `true` or `false`; `UCI_Elo` clamps and
 ignores bad input as `MultiPV` does; both are kept by `ucinewgame`. While limiting, the search ranks
@@ -231,6 +235,11 @@ A probed root adds `tbhits`, the number of root moves probed, after `time`. A ce
 or loss shows `cp 20000` or `cp -20000` until the search finds the mate, and a draw, cursed wins included,
 shows `cp 0`; the PV is still the search's. A win or loss on the exact edge of the fifty-move rule, or known
 from WDL files alone, keeps the search's score.
+
+Above five men `tbhits` counts the positions the search found in the tables: the main thread's on an
+iteration line, every thread's on the final one, and no field while there are none. A win or loss found that
+way shows `cp 20000` or `cp -20000` less the plies until the tables are reached (`cp 19991` is nine plies
+away), and the PV ends there.
 
 At `MultiPV` N > 1 each depth prints one line per rank, with `multipv k` after `seldepth`,
 best first; the lines of one depth share its `seldepth`, `nodes`, `nps`, `hashfull` and `time`.

@@ -27,6 +27,18 @@ namespace {
 	};
 } // namespace
 
+// A move removes at most one man, so no earlier ply can be a table position. With kMaxMen men or fewer at the
+// root the search does not probe: the root probe has already kept the moves that hold the result, and below
+// them every table win scores alike but for its distance to the tables, which are already entered. The
+// search would play the quickest capture or pawn move, even one that gives material away, instead of the way
+// to mate. Accepted gap: a root whose own probe failed (a missing table, castling rights) gets no help
+// from either probe.
+int AIPerplex::first_probe_ply(const Board& root) const noexcept
+{
+	const int men = std::popcount(root.GetBitBoards()[ALL_PIECES]);
+	return use_tablebases_ && Syzygy::Enabled() && men > Syzygy::kMaxMen ? men - Syzygy::kMaxMen : MAX_PLY;
+}
+
 SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, IterationObserver observer)
 {
 	const IterationObserver search_observer = std::move(observer);
@@ -100,9 +112,18 @@ SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, It
 	const auto contempt_context = std::make_pair(root_color_, tuning_.contempt);
 	if (tt_contempt_context_ && *tt_contempt_context_ != contempt_context &&
 	    (tt_contempt_context_->second != 0 || tuning_.contempt != 0)) {
-		(void)tt_->clear();
+		clear_tt();
 	}
 	tt_contempt_context_ = contempt_context;
+
+	// Marked before any thread can store one, so the mark survives an observer that throws; refined after
+	// the join. The clear runs about once a game, on entering kMaxMen men.
+	first_probe_ply_ = first_probe_ply(root);
+	const bool probing = first_probe_ply_ < MAX_PLY;
+	if (!probing && tt_may_hold_table_scores_)
+		clear_tt();
+	const bool held_table_scores = tt_may_hold_table_scores_;
+	tt_may_hold_table_scores_ = held_table_scores || probing;
 	const unsigned effective_depth = control_.EffectiveDepth();
 	const uint8_t search_start_age = tt_->currentAge();
 	// Establish this search's age before helpers can store, so every entry produced
@@ -111,8 +132,8 @@ SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, It
 	if constexpr (kTTStatsCompiled)
 		tt_->setStatsSearchStartAge(search_start_age);
 
-	// Everything the helpers read unsynchronized must already be written HERE: root_color_, the
-	// tuning_ block and the evaluator's drawn scores. publish_draw_scores() above is the one that
+	// Everything the helpers read unsynchronized must already be written HERE: root_color_,
+	// first_probe_ply_, the tuning_ block and the evaluator's drawn scores. publish_draw_scores() above is the one that
 	// is easy to move by accident, and moving it below this block is a data race, not a stale read.
 	//
 	// Lazy SMP: spawn threads_ - 1 helper threads to warm the shared TT while
@@ -135,10 +156,7 @@ SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, It
 			ThreadData& htd = *helper_tds_[i];
 			htd.board = root; // same seed as td_.board
 			htd.board.SetPrefetchTarget(tt_->prefetch_target());
-			htd.nodes_searched = 0;
-			htd.qnodes_searched = 0;
-			htd.telemetry.reset();
-			htd.root_game_state = GameStates::STILL_PLAYING;
+			htd.reset_for_search();
 			helpers.emplace_back([this, &htd, effective_depth, this_tt = tt_.get()] {
 				helper_loop(htd, static_cast<int>(effective_depth), *this_tt);
 			});
@@ -159,6 +177,7 @@ SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, It
 
 	int64_t total_nodes = td_.nodes_searched;
 	int64_t total_qnodes = td_.qnodes_searched;
+	int64_t node_tbhits = td_.tbhits;
 	// Telemetry is summed the same way as the node counters, and for the same reason: a helper
 	// thread's triggers are work this search did, whether or not its result was the one reported.
 	// Bounded by the threads snapshot, never helper_tds_.size(): helper_tds_ is not shrunk when
@@ -167,10 +186,13 @@ SearchResult AIPerplex::Search(const Board& root, const SearchLimits& limits, It
 	for (size_t i = 0; i + 1 < static_cast<size_t>(threads); ++i) {
 		total_nodes += helper_tds_[i]->nodes_searched;
 		total_qnodes += helper_tds_[i]->qnodes_searched;
+		node_tbhits += helper_tds_[i]->tbhits;
 		result.telemetry.add(helper_tds_[i]->telemetry);
 	}
 	result.nodes_searched = total_nodes;
 	result.qnodes_searched = total_qnodes;
+	result.tbhits += node_tbhits; // to a probed root's, whose search has none
+	tt_may_hold_table_scores_ = held_table_scores || node_tbhits > 0;
 	result.hashfull = tt_->hashfull(search_start_age);
 
 	result.elapsed = control_.Elapsed();

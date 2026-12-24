@@ -19,7 +19,12 @@ namespace {
 	constexpr int kDtzResultBorder = 900;
 	constexpr int kWdlDecisiveRank = 1000;
 
-	static_assert(Syzygy::kProvenScore < GameValues::Mate_Threshold);
+	static_assert(Syzygy::kProvenScore < GameValues::Proven_Threshold);
+	static_assert(static_cast<unsigned>(Syzygy::Wdl::Loss) == TB_LOSS &&
+	              static_cast<unsigned>(Syzygy::Wdl::BlessedLoss) == TB_BLESSED_LOSS &&
+	              static_cast<unsigned>(Syzygy::Wdl::Draw) == TB_DRAW &&
+	              static_cast<unsigned>(Syzygy::Wdl::CursedWin) == TB_CURSED_WIN &&
+	              static_cast<unsigned>(Syzygy::Wdl::Win) == TB_WIN);
 
 	// Fathom keeps its table index after its path is cleared, so this flag, not Fathom, says whether
 	// tables are on.
@@ -122,29 +127,42 @@ namespace {
 
 	enum class Tables : uint8_t { Dtz, Wdl };
 
-	bool probe_tables(const Board& root, Tables tables, TbRootMoves& ranked)
+	// A position in Fathom's terms, castling rights and clock apart.
+	struct FathomPosition {
+		uint64_t white, black, kings, queens, rooks, bishops, knights, pawns;
+		unsigned ep;
+		bool white_to_move;
+	};
+
+	FathomPosition fathom_position(const Board& board) noexcept
 	{
-		const auto boards = root.GetBitBoards();
+		const auto boards = board.GetBitBoards();
 		const auto both = [&boards](ePiece white, ePiece black) {
 			return std::byteswap(boards[white] | boards[black]);
 		};
-		const uint64_t white = std::byteswap(boards[ALL_WHITE_PIECES]);
-		const uint64_t black = std::byteswap(boards[ALL_BLACK_PIECES]);
-		const uint64_t kings = both(WHITE_KING, BLACK_KING);
-		const uint64_t queens = both(WHITE_QUEEN, BLACK_QUEEN);
-		const uint64_t rooks = both(WHITE_ROOK, BLACK_ROOK);
-		const uint64_t bishops = both(WHITE_BISHOP, BLACK_BISHOP);
-		const uint64_t knights = both(WHITE_KNIGHT, BLACK_KNIGHT);
-		const uint64_t pawns = both(WHITE_PAWN, BLACK_PAWN);
+		return {.white = std::byteswap(boards[ALL_WHITE_PIECES]),
+		        .black = std::byteswap(boards[ALL_BLACK_PIECES]),
+		        .kings = both(WHITE_KING, BLACK_KING),
+		        .queens = both(WHITE_QUEEN, BLACK_QUEEN),
+		        .rooks = both(WHITE_ROOK, BLACK_ROOK),
+		        .bishops = both(WHITE_BISHOP, BLACK_BISHOP),
+		        .knights = both(WHITE_KNIGHT, BLACK_KNIGHT),
+		        .pawns = both(WHITE_PAWN, BLACK_PAWN),
+		        .ep = board.ep_square() == NO_SQUARE ? 0 : fathom_square(board.ep_square()),
+		        .white_to_move = board.GetCurrentColor() == WHITE};
+	}
+
+	bool probe_tables(const Board& root, Tables tables, TbRootMoves& ranked)
+	{
+		const FathomPosition p = fathom_position(root);
 		// Fathom keeps the clock in 8 bits; every value from 100 up means the same to it.
 		const auto clock = static_cast<unsigned>(std::min(root.halfmove_clock(), 100));
-		const unsigned ep = root.ep_square() == NO_SQUARE ? 0 : fathom_square(root.ep_square());
-		const bool white_to_move = root.GetCurrentColor() == WHITE;
 		if (tables == Tables::Dtz)
-			return tb_probe_root_dtz(white, black, kings, queens, rooks, bishops, knights, pawns, clock, 0, ep,
-			                         white_to_move, root.has_repeated_since_irreversible(), true, &ranked) != 0;
-		return tb_probe_root_wdl(white, black, kings, queens, rooks, bishops, knights, pawns, clock, 0, ep,
-		                         white_to_move, true, &ranked) != 0;
+			return tb_probe_root_dtz(p.white, p.black, p.kings, p.queens, p.rooks, p.bishops, p.knights, p.pawns, clock,
+			                         0, p.ep, p.white_to_move, root.has_repeated_since_irreversible(), true,
+			                         &ranked) != 0;
+		return tb_probe_root_wdl(p.white, p.black, p.kings, p.queens, p.rooks, p.bishops, p.knights, p.pawns, clock, 0,
+		                         p.ep, p.white_to_move, true, &ranked) != 0;
 	}
 
 	// Each legal move's rank, in order; empty if the probe failed or Fathom's moves are not ours.
@@ -269,6 +287,29 @@ std::optional<Syzygy::RootVerdict> Syzygy::ProbeRoot(const Board& root)
 		if (ranks[i] != best)
 			verdict.dropped.push_back(legal[i]);
 	return verdict;
+}
+
+bool Syzygy::Enabled() noexcept { return tables_enabled; }
+
+std::optional<Syzygy::Wdl> Syzygy::ProbeWdl(const Board& board) noexcept
+{
+	if (!tables_enabled || board.castling_rights() != CastlingRights::NONE)
+		return std::nullopt;
+	const FathomPosition p = fathom_position(board);
+	const unsigned wdl = tb_probe_wdl(p.white, p.black, p.kings, p.queens, p.rooks, p.bishops, p.knights, p.pawns, 0, 0,
+	                                  p.ep, p.white_to_move);
+	if (wdl == TB_RESULT_FAILED)
+		return std::nullopt;
+	return static_cast<Wdl>(wdl);
+}
+
+int Syzygy::ReportedScore(int search_score) noexcept
+{
+	const int magnitude = std::abs(search_score);
+	if (magnitude < GameValues::Proven_Threshold || magnitude > GameValues::Table_Win + MAX_PLY)
+		return search_score;
+	const int shown = kProvenScore - std::max(0, GameValues::Table_Win - magnitude);
+	return search_score > 0 ? shown : -shown;
 }
 
 int Syzygy::ReportedScore(Result result, int search_score) noexcept

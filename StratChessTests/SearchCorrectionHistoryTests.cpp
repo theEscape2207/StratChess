@@ -485,9 +485,9 @@ TEST_CASE("Correction history gate: each frame-level term refuses alone", "[sear
 	CHECK_FALSE(Gate{.raw_is_draw_score = true}.allowed());
 	CHECK_FALSE(Gate{.in_check = true}.allowed());
 	CHECK_FALSE(Gate{.any_exclusion = true}.allowed());
-	CHECK_FALSE(Gate{.best_value = GameValues::Mate_Threshold}.allowed());
-	CHECK_FALSE(Gate{.best_value = -GameValues::Mate_Threshold}.allowed());
-	CHECK(Gate{.best_value = GameValues::Mate_Threshold - 1}.allowed());
+	CHECK_FALSE(Gate{.best_value = GameValues::Proven_Threshold}.allowed());
+	CHECK_FALSE(Gate{.best_value = -GameValues::Proven_Threshold}.allowed());
+	CHECK(Gate{.best_value = GameValues::Proven_Threshold - 1}.allowed());
 }
 
 TEST_CASE("Correction history gate: LOWER updates only above the corrected eval", "[search][correction]")
@@ -607,8 +607,9 @@ TEST_CASE("Correction history: frontier's skip test reads the corrected eval", "
 	CHECK(fix.frontier_skips() == 0);
 }
 
-TEST_CASE("Correction history: a dead-draw eval takes no correction; a corrected eval stays out of mate range",
-          "[search][correction]")
+TEST_CASE(
+    "Correction history: a dead-draw eval takes no correction; a corrected eval stays out of the table and mate bands",
+    "[search][correction]")
 {
 	// Pawnless, so every bare-king ending shares the (0, 0) slot that is saturated here.
 	AIPerlexTestFixture fix(kBareKingsFen);
@@ -617,11 +618,11 @@ TEST_CASE("Correction history: a dead-draw eval takes no correction; a corrected
 
 	CHECK(fix.corrected_static_eval(fix.draw_score()) == fix.draw_score());
 	CHECK(fix.corrected_static_eval(100) == 100 + kDefaultMaxCorrection);
-	CHECK(fix.corrected_static_eval(GameValues::Mate_Threshold - 10) == GameValues::Mate_Threshold - 1);
+	CHECK(fix.corrected_static_eval(GameValues::Proven_Threshold - 10) == GameValues::Proven_Threshold - 1);
 	fix.saturate_correction(-1);
 	fix.saturate_correction(-1);
 	REQUIRE(fix.correction() == -kDefaultMaxCorrection);
-	CHECK(fix.corrected_static_eval(-(GameValues::Mate_Threshold - 10)) == -(GameValues::Mate_Threshold - 1));
+	CHECK(fix.corrected_static_eval(-(GameValues::Proven_Threshold - 10)) == -(GameValues::Proven_Threshold - 1));
 }
 
 TEST_CASE("Correction history: an aborted frame writes nothing, a completed one does", "[search][correction]")

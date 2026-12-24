@@ -117,6 +117,7 @@ AIPerplex::HashConfigurationResult AIPerplex::SetHash(unsigned mb) noexcept
 		auto replacement = std::make_unique<TranspositionTable>(requested);
 		const HashConfigurationResult result{true, requested, replacement->memory_mb(), replacement->bucket_count()};
 		tt_ = std::move(replacement);
+		tt_may_hold_table_scores_ = false;
 		return result;
 	} catch (const std::bad_alloc&) {
 		return {false, requested, 0, 0};
@@ -130,7 +131,7 @@ std::optional<SearchTuningSchema::TuningError> AIPerplex::SetTuning(const Search
 		return error;
 	if (tuning != tuning_) {
 		tuning_ = tuning;
-		(void)tt_->clear();
+		clear_tt();
 		// Correction history learns search bounds the old pruning produced, the same reason the TT goes.
 		td_.correction_history->clear();
 		for (const auto& helper : helper_tds_)
@@ -162,7 +163,7 @@ std::optional<SearchTuningSchema::TuningError> AIPerplex::SetTuning(const Search
 void AIPerplex::StartNewGame()
 {
 	assert_not_in_completion_handler();
-	(void)tt_->clear();
+	clear_tt();
 	td_.reset_for_new_game();
 	// Lazily resized in Search() (`if (helper_tds_.size() < threads - 1)`),
 	// so clearing it forces fresh ThreadData construction -- with the
@@ -183,12 +184,14 @@ void AIPerplex::init_search(const Board& root)
 	td_.board = root; // thread-local copy — the search runs on this
 	// After the copy, which carries root's target. Search() resets it after the helpers join.
 	td_.board.SetPrefetchTarget(tt_->prefetch_target());
-	td_.nodes_searched = 0;
-	td_.qnodes_searched = 0;
-	// Per-call like the node counters: the reported trigger rate belongs to this search.
-	td_.telemetry.reset();
+	td_.reset_for_search();
 	td_.pv_table = PVTable{}; // fresh PV for this call
-	td_.root_game_state = GameStates::STILL_PLAYING;
+}
+
+void AIPerplex::clear_tt()
+{
+	(void)tt_->clear();
+	tt_may_hold_table_scores_ = false;
 }
 
 // Every board the search bound goes back to the dummy target. Skips a helper slot a failed

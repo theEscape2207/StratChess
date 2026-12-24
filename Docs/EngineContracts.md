@@ -82,7 +82,16 @@ repeats the aborted-frame tripwire; change both together.
   search, so the emergency move also skips them. Helpers search the unfiltered root. An excluded root
   stores nothing at its key, so the TT cannot order it: `td.root_rank_hint` carries the previous
   depth's best move instead. Tables are process-wide, so `Syzygy::SetPath` is idle-only like `SetHash`.
-  `SetUseTablebases(false)` skips the probe. Tests: `SyzygyTests.cpp`.
+  `SetUseTablebases(false)` skips this probe and the one below. Tests: `SyzygyTests.cpp`.
+- **`pvs()` probes the tables below a root with more than `Syzygy::kMaxMen` men, never below a smaller one.**
+  `Search()` sets `first_probe_ply_` before any helper starts: the root's men less `kMaxMen`, or `MAX_PLY` for a
+  search that does not probe. Below a smaller root a table win would hide the way to mate, and the root probe has
+  already kept the moves that hold the result. A node is answered at a halfmove clock of zero and without
+  castling rights, which is all WDL tables speak for; quiescence never probes.
+- **A search that does not probe must not read a table score from the TT.** `Search()` clears the table when
+  `tt_may_hold_table_scores_` is set and it will not probe. The flag goes up before any thread starts and is refined
+  only after the normal join, so an iteration observer that throws leaves it up. Clear the table through
+  `clear_tt()`, which resets the flag with it.
 
 ## Search internals
 
@@ -97,7 +106,7 @@ repeats the aborted-frame tripwire; change both together.
   - **Node counters** are incremented before the guard and stay incremented — they measure work
     done, not results kept.
   - **The quiescence stand-pat cutoff store** is reached before the node searches anything, so what
-    it records owes nothing to a child.
+    it records owes nothing to a child. **The tablebase store** (`probe_tables_at_node()`) is exempt for the same reason.
   - **The pawn-structure cache** (`PawnCache.h`, one per thread) memoises a pure function of its
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
@@ -294,10 +303,14 @@ Usage, working-directory requirements and JSON examples live in
   first-depth fallback, an emergency move, a terminal root) means no pick. The seed, level and user
   N are captured by value in `cmd_go`, because a previous search's completion can still run after
   `IsSearching()` clears. Tests: `UCIStrengthLimitTests.cpp`, `StrengthLimitTests.cpp`.
-- **A tablebase result changes the reported score, never the search's.** `Syzygy::ReportedScore` maps it
+- **A root's tablebase verdict changes the reported score, never the search's.** `Syzygy::ReportedScore` maps it
   where an iteration is emitted and where the result is returned; aspiration, the soft limit and the
-  mate stop read the raw score. `tbhits`, after `time`, is on every line of a probed root and on no
-  other. Tests: `SyzygyTests.cpp`.
+  mate stop read the raw score. Below a larger root the search has table scores of its own, in the band
+  `defines.h` describes, and the same function maps them onto the same scale: `cp 20000` less the plies to the
+  tables. They do not stop the iteration as a mate does.
+- **`tbhits` follows `time`, and only when it is above zero.** For a probed root it is the root moves on every
+  line. Otherwise it counts answered nodes: the main thread's on an iteration line, as `nodes` does, and every
+  thread's on the final one. Tests: `SyzygyTests.cpp`.
 - **While `UCI_LimitStrength` is on, the tablebases are not probed**: the `UCI_Elo` calibration predates
   them.
 - **While `UCI_LimitStrength` is on, razoring and ProbCut are off**

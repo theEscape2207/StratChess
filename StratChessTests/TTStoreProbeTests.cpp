@@ -22,7 +22,7 @@ TEST_CASE("TT - store and probe preserve all Move encoding bits", "[tt]")
 
 TEST_CASE("TT - the static eval round-trips through store and probe", "[tt]")
 {
-	for (const int16_t eval : {int16_t{0}, int16_t{1}, int16_t{-1}, int16_t{-29743}, int16_t{29743}, kNoStaticEval}) {
+	for (const int16_t eval : {int16_t{0}, int16_t{1}, int16_t{-1}, int16_t{-28487}, int16_t{28487}, kNoStaticEval}) {
 		TranspositionTable tt(0);
 		tt.store(KEY_A, -250, 6, 0, no_move(), BoundType::UPPER, NodeType::ALL_NODE, SearchPhase::MAIN, eval);
 		const auto result = tt.probe(KEY_A, 0);
@@ -269,17 +269,48 @@ TEST_CASE("TT - a mate found deep from the root by a shallow node is rebased", "
 	}
 }
 
-TEST_CASE("TT - a centipawn score just outside the mate band keeps its value", "[tt]")
+TEST_CASE("TT - a centipawn score just outside the table band keeps its value", "[tt]")
 {
-	// 29743 is the largest finite score; 29744 is the first mate (distance 256 from the root).
+	// 28487 is the largest finite score; 28488 is the bottom of the tablebase band.
 	for (const int sign : {1, -1}) {
 		TranspositionTable tt(1);
 		INFO("sign " << sign);
-		do_store(tt, KEY_A, static_cast<int16_t>(sign * 29743), 5, /*ply=*/150);
-		do_store(tt, KEY_B, static_cast<int16_t>(sign * 29744), 5, /*ply=*/150);
-		CHECK(tt.probe(KEY_A, 3)->value == sign * 29743);
-		CHECK(tt.probe(KEY_A, 254)->value == sign * 29743);
-		CHECK(tt.probe(KEY_B, 3)->value == sign * 29891); // 29744 + 150 - 3
+		do_store(tt, KEY_A, static_cast<int16_t>(sign * 28487), 5, /*ply=*/150);
+		do_store(tt, KEY_B, static_cast<int16_t>(sign * 28488), 5, /*ply=*/150);
+		CHECK(tt.probe(KEY_A, 3)->value == sign * 28487);
+		CHECK(tt.probe(KEY_A, 254)->value == sign * 28487);
+		CHECK(tt.probe(KEY_B, 3)->value == sign * 28635); // 28488 + 150 - 3
+	}
+}
+
+TEST_CASE("TT - a table score and a mate keep their class through the longest reuse", "[tt]")
+{
+	// Stored at the root and read at the last ply, and the reverse. A table win entered 254 plies out is
+	// 28746, a mate there 29746; the classes meet at 29744.
+	struct Case {
+		int value;
+		int store_ply;
+		int probe_ply;
+		int expected;
+	};
+	// clang-format off
+	const Case cases[] = {
+	    {28746, 0, 255, 28491},   {29000, 0, 255, 28745},   // table wins read deeper
+	    {28746, 254, 0, 29000},   {29000, 255, 0, 29255},   // and shallower, the last one a fail-hard window edge
+	    {29746, 0, 255, 29491},   {29746, 254, 0, 30000},   // the mates
+	};
+	// clang-format on
+	for (const int sign : {1, -1}) {
+		for (const auto& c : cases) {
+			TranspositionTable tt(1);
+			INFO("sign " << sign << " value " << c.value << " store_ply " << c.store_ply << " probe_ply "
+			             << c.probe_ply);
+			do_store(tt, KEY_A, static_cast<int16_t>(sign * c.value), 5, static_cast<int16_t>(c.store_ply));
+			const int value = tt.probe(KEY_A, c.probe_ply)->value;
+			CHECK(value == sign * c.expected);
+			CHECK(std::abs(value) >= 28488);
+			CHECK((std::abs(value) <= 29256) == (c.value <= 29000));
+		}
 	}
 }
 
