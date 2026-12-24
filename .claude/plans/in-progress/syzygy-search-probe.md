@@ -191,7 +191,8 @@ hit, and then the flag stays set. Only a clear resets it.
 
 Rejected: a mode bit in the TT key, which avoids the clear. It adds work to every probe and store, for every
 user, to save one clear per game. V7 measures that clear; the choice is reopened only if it costs a completed
-depth at the default `Hash`.
+depth at the default `Hash`. Measured alone, with the same lead-in search on both sides, it costs 5 ms and 0.13
+plies of a 100 ms search there, and 38 ms and one ply at 1536, so it stays.
 
 The other direction needs no clear: ordinary scores stay valid for a search that probes. The prototype cleared
 on every change of mode, before the clock started.

@@ -320,8 +320,8 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 //
 // The store is EXACT, although a win might also be a quicker mate: the node returns this value in every
 // window, so a hit agrees with a new probe. It outranks every searched depth, because the answer holds at any
-// remaining depth, so ageing hardly retires it within a game. It is exempt from the unwind invariant like the stand-pat store: the value follows from the
-// position alone, and no child was searched to produce it.
+// remaining depth, so ageing hardly retires it within a game. It is exempt from the unwind invariant like the
+// stand-pat store: the value follows from the position alone, and no child was searched to produce it.
 STRAT_NOINLINE std::optional<int> AIPerplex::probe_tables_at_node(ThreadData& td, std::uint64_t key, int ply,
                                                                   TranspositionTable& tt)
 {
