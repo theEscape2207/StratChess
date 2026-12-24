@@ -112,6 +112,8 @@ included, the engine prefers the shorter way into the tables.
 - **A table score lies between 28488 and 29256**, that is `Table_Win + MAX_PLY`. The top is above `Table_Win`
   because fail-hard stores keep a window edge, not a score found below the node, and the TT rebases that too. A
   mate can drift below `Mate_Threshold`, but by one reuse not below 29490, so the ranges stay apart.
+  This holds for scores that come from a table answer. A window edge at the very bottom of the band can leave it
+  in one reuse, which moves an ordinary bound by a few points; accepted.
 - The TT already converts mate scores between distance from the root and distance from the node. Its test widens
   from `Mate_Threshold` to `Proven_Threshold`: another constant in the same comparison, no new work.
 - **Accepted difference without tables:** a value between 28488 and `Mate_Threshold` now counts as proven, where

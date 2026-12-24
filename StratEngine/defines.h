@@ -99,12 +99,13 @@ constexpr auto MAX_PLY = 256;
 // to its distance: a table score stays in 28488..29256 and a mate at or above 29490 through one such
 // reuse, so neither is taken for the other. Several reuses in a row can still leave the band. The top
 // is Table_Win + MAX_PLY, not Table_Win: a fail-hard store keeps a window edge, which the TT rebases too.
+// Such an edge at the bottom of the band can leave it in one reuse; that moves an ordinary bound by a few points.
 // Evaluate() stays below both bands by construction (Eval.h).
 //
 // Test Proven_Threshold where a score is computed with or rebased, Mate_Threshold where the question is
 // mate itself. The pruning guards also test Mate_Threshold, so they prune against a table score:
-// treating one as proven there switches them off across the tree of a decided root, which costs depth and
-// avoids no more mistakes.
+// treating one as proven there switches them off across the tree of a decided root, which costs depth
+// without clearly avoiding more mistakes.
 enum GameValues : int {
 	Draw = 0,
 	Mate = 30000,                               // Mate at the root; mate in n plies scores Mate - n
