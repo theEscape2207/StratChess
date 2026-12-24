@@ -714,7 +714,13 @@ TEST_CASE("Syzygy search: tbhits sums the active threads", "[syzygy][search][smp
 	int64_t helpers = 0;
 	for (int attempt = 0; attempt < 20 && helpers == 0; ++attempt) {
 		fix.ai->StartNewGame();
-		const SearchResult result = fix.ai->Search(fix.board_, SearchLimits::fixed_depth(8));
+		// On a loaded machine the main thread can finish before a helper starts. It waits before its first
+		// probe, longer each time.
+		const SearchResult result =
+		    fix.ai->Search(fix.board_, SearchLimits::fixed_depth(8), [attempt](const IterationInfo& info) {
+			    if (info.depth == 1)
+				    std::this_thread::sleep_for(std::chrono::milliseconds(10 * attempt));
+		    });
 		helpers = fix.helper_tbhits(0) + fix.helper_tbhits(1) + fix.helper_tbhits(2);
 		CHECK(result.tbhits == fix.tbhits() + helpers);
 	}
