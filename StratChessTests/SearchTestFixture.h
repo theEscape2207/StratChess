@@ -946,6 +946,16 @@ class AIPerlexTestFixture {
 		ai->td_.nodes_since_check = 0;
 	}
 
+	// --- Tablebase pokes ---
+	// Search() sets the ply from its root; the pvs() entry points never go through it.
+	void set_first_probe_ply(int ply) const { ai->first_probe_ply_ = ply; }
+	int first_probe_ply(const Board& root) const { return ai->first_probe_ply(root); }
+	bool tt_may_hold_table_scores() const { return ai->tt_may_hold_table_scores_; }
+	// Empties the table alone, as a reference for the clear Search() does itself.
+	void clear_tt_only() const { (void)ai->tt_->clear(); }
+	int64_t& tbhits() const { return ai->td_.tbhits; }
+	int64_t& helper_tbhits(size_t index) const { return ai->helper_tds_.at(index)->tbhits; }
+
 	std::optional<TTEntry> probe_tt(int ply) const { return ai->tt_->probe(board_.get_zobrist_hash(), ply); }
 
 	std::optional<TTEntry> probe_tt(uint64_t key, int ply) const { return ai->tt_->probe(key, ply); }

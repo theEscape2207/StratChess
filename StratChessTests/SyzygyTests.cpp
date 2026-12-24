@@ -1,5 +1,5 @@
 // SyzygyTests.cpp — the tablebase root probe: which root moves survive, what the search does with
-// them, and what UCI reports. Runs on the 3-man and KBN v K tables in Tests/syzygy; the full 5-man
+// them, and what UCI reports; then the probe inside the main search. Runs on the 3-man and KBN v K tables in Tests/syzygy; the full 5-man
 // set is covered by Scripts/check_syzygy_root.py. Expected survivors come from python-chess.
 
 #include <catch2/catch_test_macros.hpp>
@@ -481,6 +481,288 @@ TEST_CASE("Syzygy: KBN v K is mated inside the fifty-move rule", "[syzygy][searc
 		++plies;
 	}
 	CHECK(board.IsCheckmated());
+}
+
+// ── The probe inside the main search ───────────────────────────────────
+
+namespace {
+	constexpr const char* kKqkWon = "8/8/8/8/8/2k5/8/KQ6 w - - 0 1";
+	constexpr const char* kKqkLost = "8/8/8/8/8/2k5/8/KQ6 b - - 0 1";
+	// Six men; 1.Rxg8+ Kxg8 is forced and leaves KBN v K, won, two plies away.
+	constexpr const char* kSixMen = "6rk/8/8/8/8/8/8/NB2K1R1 w - - 10 1";
+	constexpr int kPly = 4;
+
+	// The score of one depth-1 pvs() node at kPly, whose children are all quiescence, so only the node
+	// itself can probe.
+	int probe_node(const AIPerlexTestFixture& fix, bool is_pv_node = true)
+	{
+		fix.set_first_probe_ply(kPly);
+		fix.arm_clock();
+		return fix.search_node(/*depth=*/1, kPly, -GameValues::Search_Init, GameValues::Search_Init, is_pv_node);
+	}
+} // namespace
+
+TEST_CASE("Syzygy search: the five table results become scores", "[syzygy][search]")
+{
+	using Syzygy::NodeScore;
+	using Syzygy::Wdl;
+	CHECK(NodeScore(Wdl::Win, 7, -25) == 28993);
+	CHECK(NodeScore(Wdl::Loss, 7, -25) == -28993);
+	CHECK(NodeScore(Wdl::Draw, 7, -25) == -25);
+	CHECK(NodeScore(Wdl::CursedWin, 7, -25) == -25);
+	CHECK(NodeScore(Wdl::BlessedLoss, 7, -25) == -25);
+}
+
+TEST_CASE("Syzygy search: a covered node at clock zero returns the table's score", "[syzygy][search]")
+{
+	const TableScope tables;
+	struct Case {
+		const char* name;
+		const char* fen;
+		int score;
+		int64_t hits;
+	};
+	const Case test = GENERATE(Case{"win", kKqkWon, 29000 - kPly, 1}, Case{"loss", kKqkLost, kPly - 29000, 1},
+	                           Case{"draw", "8/8/8/8/8/2k5/8/KB6 w - - 0 1", -30, 1},
+	                           Case{"stalemate", "k7/2Q5/1K6/8/8/8/8/8 b - - 0 1", 30, 1},
+	                           Case{"checkmate", "k7/1Q6/1K6/8/8/8/8/8 b - - 0 1", kPly - 30000, 0});
+	INFO(test.name);
+	const AIPerlexTestFixture fix(test.fen);
+	fix.set_contempt(30); // a table draw is a draw like any other
+	fix.set_root_color(WHITE);
+	CHECK(probe_node(fix) == test.score);
+	CHECK(fix.tbhits() == test.hits);
+	CHECK(fix.pv_length(kPly) == 0);
+}
+
+TEST_CASE("Syzygy search: nodes that are not probed", "[syzygy][search]")
+{
+	struct Case {
+		const char* name;
+		const char* fen;
+	};
+	const Case test = GENERATE(Case{"clock", "8/8/8/8/8/2k5/8/KQ6 w - - 1 1"},
+	                           Case{"castling rights", "4k3/8/8/8/8/8/8/4K2R w K - 0 1"},
+	                           Case{"missing table", "4k3/p7/8/8/8/8/P7/4K3 w - - 0 1"}, Case{"six men", kSixMen});
+	INFO(test.name);
+	const TableScope tables;
+	const AIPerlexTestFixture fix(test.fen);
+	CHECK(std::abs(probe_node(fix)) < GameValues::Proven_Threshold);
+	CHECK(fix.tbhits() == 0);
+
+	// Nor does a node before the first ply, or one quiescence searches.
+	const AIPerlexTestFixture early(kKqkWon);
+	early.set_first_probe_ply(kPly + 1);
+	early.arm_clock();
+	(void)early.search_node(/*depth=*/1, kPly);
+	CHECK(early.tbhits() == 0);
+	early.set_first_probe_ply(kPly);
+	(void)early.search_node(/*depth=*/0, kPly);
+	CHECK(early.tbhits() == 0);
+}
+
+TEST_CASE("Syzygy search: the first ply probed follows from the root's men", "[syzygy][search]")
+{
+	const AIPerlexTestFixture fix(kSixMen);
+	const Board start("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+	CHECK(fix.first_probe_ply(start) == MAX_PLY); // no tables
+	const TableScope tables;
+	CHECK(fix.first_probe_ply(start) == 27);
+	CHECK(fix.first_probe_ply(fix.board_) == 1);
+	CHECK(fix.first_probe_ply(Board("4k3/pp6/8/8/8/8/P7/4K3 w - - 0 1")) == MAX_PLY); // five men
+	fix.ai->SetUseTablebases(false);
+	CHECK(fix.first_probe_ply(start) == MAX_PLY);
+}
+
+TEST_CASE("Syzygy search: a table score is stored exact, at any depth, with the reader's distance", "[syzygy][search]")
+{
+	const TableScope tables;
+	const bool won = GENERATE(true, false);
+	const int sign = won ? 1 : -1;
+	const AIPerlexTestFixture fix(won ? kKqkWon : kKqkLost);
+	(void)probe_node(fix, /*is_pv_node=*/false);
+	for (const int ply : {0, 1, kPly, 200}) {
+		const auto entry = fix.probe_tt(ply);
+		REQUIRE(entry);
+		CHECK(entry->value == sign * (29000 - ply));
+		CHECK(entry->bound == BoundType::EXACT);
+		CHECK(entry->phase == SearchPhase::MAIN);
+		CHECK(entry->depth == MAX_PLY - 1);
+		CHECK(entry->best_move.is_null());
+	}
+	// The next visit is a transposition hit, except at a PV node, which takes no cutoff.
+	CHECK(probe_node(fix, /*is_pv_node=*/false) == sign * (29000 - kPly));
+	CHECK(fix.tbhits() == 1);
+	CHECK(probe_node(fix, /*is_pv_node=*/true) == sign * (29000 - kPly));
+	CHECK(fix.tbhits() == 2);
+	// Quiescence reads it too.
+	CHECK(fix.quiesce_node(-GameValues::Search_Init, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET, 9) ==
+	      sign * (29000 - 9));
+}
+
+TEST_CASE("Syzygy search: a capture run is probed two plies below a six-man root", "[syzygy][search]")
+{
+	const TableScope tables;
+	const AIPerlexTestFixture fix(kSixMen);
+	std::vector<IterationInfo> iterations;
+	const SearchResult result = fix.ai->Search(fix.board_, SearchLimits::fixed_depth(4),
+	                                           [&](const IterationInfo& info) { iterations.push_back(info); });
+	REQUIRE(iterations.size() == 4);
+	CHECK(iterations[0].tbhits == 0);
+	CHECK(iterations[2].tbhits > 0);
+	CHECK(iterations[3].score == 19998); // two plies away, on the reported scale
+	CHECK(result.best_score == 19998);
+	CHECK(MoveFormatter::ToUCI(result.best_move) == "g1g8");
+	CHECK(result.pv.size() == 2); // the line ends where the tables begin
+	CHECK(result.tbhits >= iterations[3].tbhits);
+	CHECK(result.depth_completed == 4); // unlike a mate, it does not stop the iteration
+}
+
+TEST_CASE("Syzygy search: reporting maps the table band onto the root probe's scale", "[syzygy]")
+{
+	for (const int sign : {1, -1}) {
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 29000) == sign * 20000);
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 28991) == sign * 19991);
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 28488) == sign * 19488);
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 29256) == sign * 20000); // a fail-hard window edge
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 28487) == sign * 28487);
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 29257) == sign * 29257);
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 29990) == sign * 29990);
+		CHECK(Syzygy::ReportedScore(std::nullopt, sign * 310) == sign * 310);
+	}
+}
+
+TEST_CASE("Syzygy search: a search that does not probe never sees a table score", "[syzygy][search]")
+{
+	enum class Second { PathCleared, TablesNotUsed, FewerMen };
+	const Second second = GENERATE(Second::PathCleared, Second::TablesNotUsed, Second::FewerMen);
+	const bool observer_throws = GENERATE(false, true);
+	INFO("second " << static_cast<int>(second) << " throws " << observer_throws);
+
+	// Two searches on one engine; the reference clears the table between them itself.
+	const auto run = [&](bool clear_between) {
+		const TableScope tables;
+		const AIPerlexTestFixture fix(kSixMen);
+		if (observer_throws) {
+			CHECK_THROWS_AS(fix.ai->Search(fix.board_, SearchLimits::fixed_depth(6),
+			                               [](const IterationInfo& info) {
+				                               if (info.tbhits > 0)
+					                               throw std::runtime_error("observer failure");
+			                               }),
+			                std::runtime_error);
+		} else {
+			CHECK(fix.ai->Search(fix.board_, SearchLimits::fixed_depth(6)).tbhits > 0);
+		}
+		CHECK(fix.tt_may_hold_table_scores());
+		if (clear_between)
+			fix.clear_tt_only();
+		Board root = fix.board_;
+		if (second == Second::PathCleared)
+			(void)Syzygy::SetPath("");
+		else if (second == Second::TablesNotUsed)
+			fix.ai->SetUseTablebases(false);
+		else
+			play(root, "g1g8 h8g8"); // four men: the root probe takes over
+		const SearchResult result = fix.ai->Search(root, SearchLimits::fixed_depth(6));
+		CHECK_FALSE(fix.tt_may_hold_table_scores());
+		return std::tuple(result.nodes_searched, result.qnodes_searched, MoveFormatter::ToUCI(result.best_move),
+		                  result.best_score);
+	};
+	CHECK(run(false) == run(true));
+}
+
+TEST_CASE("Syzygy search: a probing search without a hit leaves the table as it was", "[syzygy][search]")
+{
+	const TableScope tables;
+	const AIPerlexTestFixture fix(kSixMen);
+	const SearchResult result = fix.ai->Search(fix.board_, SearchLimits::fixed_depth(1));
+	REQUIRE(result.tbhits == 0);
+	CHECK_FALSE(fix.tt_may_hold_table_scores());
+
+	// And one after a hit keeps the mark, although it had none itself.
+	REQUIRE(fix.ai->Search(fix.board_, SearchLimits::fixed_depth(4)).tbhits > 0);
+	const Board start("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+	REQUIRE(fix.ai->Search(start, SearchLimits::fixed_depth(2)).tbhits == 0);
+	CHECK(fix.tt_may_hold_table_scores());
+	fix.ai->StartNewGame();
+	CHECK_FALSE(fix.tt_may_hold_table_scores());
+}
+
+TEST_CASE("Syzygy search: a table score teaches correction history nothing", "[syzygy][search][correction]")
+{
+	// White wins by a pawn push, a quiet best move, so only the table score itself forbids the update.
+	const auto entry_after = [](bool probing) {
+		const TableScope tables;
+		const AIPerlexTestFixture fix("7k/8/3K4/8/4P3/8/8/8 w - - 1 1");
+		fix.set_correction_history(true);
+		fix.store_eval_only_entry(static_cast<int16_t>(fix.static_eval() - 200));
+		fix.set_first_probe_ply(probing ? kPly + 1 : MAX_PLY);
+		fix.arm_clock();
+		const int score = fix.search_node(/*depth=*/2, kPly);
+		CHECK((score == 29000 - kPly - 1) == probing);
+		return fix.correction_entry();
+	};
+	CHECK(entry_after(true) == 0);
+	CHECK(entry_after(false) != 0);
+}
+
+TEST_CASE("Syzygy search: tbhits sums the active threads", "[syzygy][search][smp]")
+{
+	const TableScope tables;
+	const AIPerlexTestFixture fix(kSixMen);
+	fix.ai->SetThreads(4);
+	int64_t helpers = 0;
+	for (int attempt = 0; attempt < 20 && helpers == 0; ++attempt) {
+		fix.ai->StartNewGame();
+		const SearchResult result = fix.ai->Search(fix.board_, SearchLimits::fixed_depth(8));
+		helpers = fix.helper_tbhits(0) + fix.helper_tbhits(1) + fix.helper_tbhits(2);
+		CHECK(result.tbhits == fix.tbhits() + helpers);
+	}
+	CHECK(helpers > 0);
+
+	// Neither the last search's count nor one of a helper Threads no longer uses may be added.
+	constexpr int64_t kStale = 1'000'000'000;
+	for (size_t i = 0; i < 3; ++i)
+		fix.helper_tbhits(i) = kStale;
+	fix.ai->SetThreads(2);
+	const SearchResult fewer = fix.ai->Search(fix.board_, SearchLimits::fixed_depth(6));
+	CHECK(fewer.tbhits == fix.tbhits() + fix.helper_tbhits(0));
+	CHECK(fewer.tbhits < kStale);
+	CHECK(fix.helper_tbhits(1) == kStale);
+}
+
+TEST_CASE("Syzygy search: tbhits past the int range survives to the result", "[syzygy][search]")
+{
+	const TableScope tables;
+	const AIPerlexTestFixture fix(kSixMen);
+	constexpr int64_t kMany = 3'000'000'000;
+	int64_t last = 0;
+	const SearchResult result =
+	    fix.ai->Search(fix.board_, SearchLimits::fixed_depth(4), [&](const IterationInfo& info) {
+		    if (info.depth == 1)
+			    fix.tbhits() = kMany;
+		    last = info.tbhits;
+	    });
+	CHECK(last > kMany);
+	CHECK(result.tbhits == last);
+}
+
+TEST_CASE("Syzygy UCI: a search below a larger root reports table scores and tbhits", "[syzygy][uci]")
+{
+	const TableScope tables;
+	UciHandlerTestFixture fix;
+	fix.position(std::string("position fen ") + kSixMen);
+	const std::string output = fix.capture([&] {
+		fix.dispatch("go depth 4");
+		fix.join_search();
+	});
+	const auto lines = parse_info_depth_lines(output);
+	REQUIRE(lines.size() == 5);
+	CHECK(lines[0].tbhits == -1); // left out while zero
+	for (const size_t i : {size_t{3}, size_t{4}}) {
+		CHECK(lines[i].score == "cp 19998");
+		CHECK(lines[i].tbhits > 0);
+	}
 }
 
 TEST_CASE("Syzygy UCI: the option and its diagnostics", "[syzygy][uci]")

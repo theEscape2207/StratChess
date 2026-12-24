@@ -229,9 +229,10 @@ spelling does not survive the MSVC driver, and `CMakeLists.txt` raises a configu
 than letting a Windows build look instrumented when it is not.
 
 **`tsan-linux`** builds `StratChessEvolved` with `-fsanitize=thread` and runs
-`.github/scripts/tsan_smp_drive.py`, which drives seven multi-threaded scenarios over UCI at
+`.github/scripts/tsan_smp_drive.py`, which drives eight multi-threaded scenarios over UCI at
 `Threads=4`, `8` and `16` — including an externally requested `stop` and a time-managed `movetime`
-abort, the two paths where a search ends on something other than its own depth limit. The drive, not
+abort, the two paths where a search ends on something other than its own depth limit, and a search that
+probes the fixture tablebases on every thread. The drive, not
 the build, is what the job costs; it runs under the longest Build-tier job either way, so it adds no
 wall-clock time to a PR. Same trigger as `build-linux`: a Build-tier change to `CMakeLists.txt` is
 what breaks the sanitizer wiring.
