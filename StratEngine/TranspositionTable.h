@@ -49,7 +49,7 @@ enum class NodeType : uint8_t {
 enum class SearchPhase : uint8_t { MAIN, QUIESCENCE };
 
 // The static_eval of an entry whose writer did not evaluate. Evaluate() never returns it: static
-// scores stay below Mate_Threshold.
+// scores stay below Proven_Threshold.
 inline constexpr int16_t kNoStaticEval = std::numeric_limits<int16_t>::min();
 
 // A decoded transposition-table entry, as probe() returns it. Node type and age feed the
@@ -298,35 +298,35 @@ class TranspositionTable {
 	{
 		assert(reinterpret_cast<uintptr_t>(table.data()) % alignof(Bucket) == 0);
 	}
-	// Helper to check if value is a mate score
-	bool is_mate_score(int value) const noexcept
+	// Whether the value carries a distance: a tablebase result or a mate
+	bool is_proven_score(int value) const noexcept
 	{
 		assert(value < GameValues::Mate + MAX_PLY);
-		return std::abs(value) >= GameValues::Mate_Threshold;
+		return std::abs(value) >= GameValues::Proven_Threshold;
 	}
 
-	// Storage: normalize mate scores to a distance from this node. The band is Mate - MAX_PLY and up, so
-	// every mate within the searchable plies is rebased; Mate +/- MAX_PLY fits in int16_t (defines.h).
+	// Storage: normalize table and mate scores to a distance from this node. The bands start low enough
+	// that every distance within the searchable plies is rebased; Mate +/- MAX_PLY fits in int16_t (defines.h).
 	int16_t normalize_for_storage(int16_t value, int ply) const noexcept
 	{
-		if (value >= GameValues::Mate_Threshold) {
-			// Winning mate: add ply to "push back" the mate distance
+		if (value >= GameValues::Proven_Threshold) {
+			// Win: add ply to "push back" its distance
 			return static_cast<int16_t>(value + ply);
-		} else if (value <= -GameValues::Mate_Threshold) {
-			// Losing mate: subtract ply
+		} else if (value <= -GameValues::Proven_Threshold) {
+			// Loss: subtract ply
 			return static_cast<int16_t>(value - ply);
 		}
-		return value; // Non-mate scores unchanged
+		return value; // Unproven scores unchanged
 	}
 
-	// Retrieval: denormalize mate scores. See normalize_for_storage re: the narrowing cast.
+	// Retrieval: denormalize table and mate scores. See normalize_for_storage re: the narrowing cast.
 	int16_t denormalize_from_storage(int16_t stored_value, int ply) const noexcept
 	{
-		if (stored_value >= GameValues::Mate_Threshold) {
-			// Winning mate: back to a distance from this node
+		if (stored_value >= GameValues::Proven_Threshold) {
+			// Win: back to a distance from this node
 			return static_cast<int16_t>(stored_value - ply);
-		} else if (stored_value <= -GameValues::Mate_Threshold) {
-			// Losing mate: add ply
+		} else if (stored_value <= -GameValues::Proven_Threshold) {
+			// Loss: add ply
 			return static_cast<int16_t>(stored_value + ply);
 		}
 		return stored_value;
@@ -383,8 +383,8 @@ class TranspositionTable {
 			const PackedEntry entry = load(slot);
 			if (entry.matches(key)) {
 				TTEntry result = entry.unpack();
-				// Denormalize mate scores for current ply
-				if (is_mate_score(result.value)) {
+				// Denormalize table and mate scores for current ply
+				if (is_proven_score(result.value)) {
 					result.value = denormalize_from_storage(result.value, current_ply);
 				}
 				return result;
@@ -402,7 +402,7 @@ class TranspositionTable {
 	TTStoreOutcome store(std::uint64_t key, int16_t value, int16_t depth, int16_t ply, Move best_move, BoundType bound,
 	                     NodeType node_type, SearchPhase phase, int16_t static_eval)
 	{
-		assert(static_eval == kNoStaticEval || std::abs(static_eval) < GameValues::Mate_Threshold);
+		assert(static_eval == kNoStaticEval || std::abs(static_eval) < GameValues::Proven_Threshold);
 		const size_t index = bucket_index(key);
 		auto& bucket = table[index];
 

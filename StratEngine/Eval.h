@@ -658,8 +658,8 @@ class Evaluator {
 	static constexpr short OPPOSITE_BISHOPS_ONE_PAWN_SCALE = 4;
 	static constexpr short OPPOSITE_BISHOPS_TWO_PAWNS_SCALE = 8;
 
-	// A static score never reaches the mate band (GameValues::Mate_Threshold, defines.h): the TT and
-	// every pruning guard read |score| >= Mate_Threshold as "mate", and store() asserts it of its
+	// A static score never reaches the table or mate band (GameValues::Proven_Threshold, defines.h): the
+	// TT and the pruning guards read a score there as a proven result, and store() asserts it of its
 	// static_eval. This bounds the CODE, not typical positions, so a retune that outgrows it fails to
 	// compile. A white-POV score is (material + terms) of one colour minus the other's; the kings'
 	// 10000 cancels, which is why this covers positions with both kings (a kingless board never
@@ -697,8 +697,8 @@ class Evaluator {
 	    + std::max(CASTLING_DONE_BONUS, CASTLING_LOST_PENALTY) + MAX_MOP_UP + KING_SAFETY_MAX_PENALTY;
 	// MAX_TERMS_PER_COLOUR lists the catalogue's terms by hand: a new EvalTerm needs a bound added to it.
 	static_assert(NUM_EVAL_TERMS == 13, "extend MAX_TERMS_PER_COLOUR for the new term");
-	static_assert(MAX_MATERIAL_NO_KING + 2 * MAX_TERMS_PER_COLOUR < GameValues::Mate_Threshold,
-	              "A static score could reach the mate band -- the TT and the pruning guards would read it as a mate");
+	static_assert(MAX_MATERIAL_NO_KING + 2 * MAX_TERMS_PER_COLOUR < GameValues::Proven_Threshold,
+	              "A static score could reach the table band -- the TT and the pruning guards would read it as proven");
 
 	// Distance helpers for mop-up scoring — plain grid math, orientation-independent
 	// (works the same whether the square belongs to White or Black).

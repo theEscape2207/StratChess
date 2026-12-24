@@ -55,7 +55,7 @@ struct IterationInfo {
 	int score = 0;
 	int64_t nodes = 0;
 	int hashfull = 0;
-	int tbhits = 0;
+	int64_t tbhits = 0; // main thread only, like nodes
 	std::chrono::milliseconds elapsed{0};
 	std::vector<Move> pv;
 	std::vector<RootLine> alternatives;
@@ -192,7 +192,7 @@ class AIPerplex final {
 		multipv_ = std::clamp(n, 1u, MAX_MULTIPV);
 	}
 	unsigned MultiPV() const noexcept { return multipv_; }
-	// Whether a search probes the Syzygy tables (Syzygy::SetPath) at its root; on by default, and
+	// Whether a search probes the Syzygy tables (Syzygy::SetPath), at its root or below it; on by default, and
 	// without a table path it changes nothing. Idle-only like SetThreads().
 	void SetUseTablebases(bool use) noexcept
 	{
@@ -244,6 +244,9 @@ class AIPerplex final {
 	// per-thread state it carries, while the TranspositionTable stays a separate
 	// explicit parameter because it is shared across threads under Lazy SMP.
 	void init_search(const Board& root);
+	// The first ply below root a search may probe the tables at, or MAX_PLY for never.
+	int first_probe_ply(const Board& root) const noexcept;
+	void clear_tt();
 	void reset_prefetch_targets() noexcept;
 	SearchResult iterative_deepening(ThreadData& td, int max_depth, TranspositionTable& tt, uint8_t search_start_age,
 	                                 const IterationObserver& observer = {});
@@ -263,6 +266,7 @@ class AIPerplex final {
 	// Only LMR reads it (LmrCutNodeExtra), and it never reaches the TT.
 	int pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, bool cut_node,
 	        TranspositionTable& tt);
+	std::optional<int> probe_tables(ThreadData& td, std::uint64_t key, int ply, TranspositionTable& tt);
 	int adjust_score_for_game_state(ThreadData& td, bool move_found, int ply, int score);
 
 	// The score of a draw this search DETECTED — repetition, the fifty-move rule, stalemate — in
@@ -463,6 +467,15 @@ class AIPerplex final {
 	// root colour is constant for a whole game. It is analysis, the tactical runner and tests —
 	// one service searching both colours, or under a changed contempt — that can hit it.
 	std::optional<std::pair<eColor, int>> tt_contempt_context_;
+
+	// Written in Search() before any helper starts and read-only for the rest of it, like root_color_.
+	// MAX_PLY, which no node reaches, switches the probe off. See first_probe_ply().
+	int first_probe_ply_{MAX_PLY};
+
+	// Whether the transposition table may hold table scores, which only a search that probes may read: they
+	// are true at a clock of zero, and once the root itself is a table position they would hide the way to mate.
+	// Only a clear resets it.
+	bool tt_may_hold_table_scores_{false};
 
 	// Per-thread search state (board copy, node counter, PV, killers, history, ...).
 	// Persistent member — history is aged between moves, never cleared — used by the

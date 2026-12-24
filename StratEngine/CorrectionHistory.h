@@ -303,7 +303,7 @@ inline bool correction_update_allowed(bool enabled, bool eval_known, bool raw_is
 		return false;
 	if (bound != BoundType::UPPER && (MoveHelper::IsCapture(best_move) || MoveHelper::IsPromote(best_move)))
 		return false;
-	if (std::abs(best_value) >= GameValues::Mate_Threshold)
+	if (std::abs(best_value) >= GameValues::Proven_Threshold)
 		return false;
 	switch (bound) {
 	case BoundType::EXACT:

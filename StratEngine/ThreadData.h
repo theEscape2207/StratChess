@@ -55,6 +55,10 @@ struct ThreadData {
 	// the main tree — and are reported both together (UCI 'nodes') and apart (Run-Bench.ps1).
 	int64_t qnodes_searched = 0;
 
+	// Nodes of this search the Syzygy tables answered. Per thread rather than one shared counter, which
+	// every probe on every thread would write.
+	int64_t tbhits = 0;
+
 	// Deepest ply any pvs() or quiescence() frame of the current iteration entered; UCI 'seldepth'.
 	// Reset per iteration by iterative_deepening(). Reporting only: no search decision reads it.
 	int seldepth = 0;

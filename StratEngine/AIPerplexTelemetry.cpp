@@ -215,7 +215,7 @@ void AIPerplex::emit_iteration_info(const ThreadData& td, int depth, int score, 
 	iter.score = Syzygy::ReportedScore(tablebase, score);
 	iter.nodes = td.nodes_searched + td.qnodes_searched;
 	iter.hashfull = tt_->hashfull(search_start_age);
-	iter.tbhits = tablebase ? tablebase->probed : 0;
+	iter.tbhits = tablebase ? tablebase->probed : td.tbhits;
 	iter.elapsed = control_.Elapsed();
 	iter.pv.assign(line.begin(), line.begin() + length);
 	iter.alternatives.assign(alternatives.begin(), alternatives.end());

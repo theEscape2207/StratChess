@@ -117,19 +117,19 @@ namespace {
 		       (entry.bound == BoundType::UPPER && entry.value <= alpha);
 	}
 
-	// The entry claims the node is worth at least its value (LOWER or EXACT), and the value is not a
-	// mate score, against which margin arithmetic is meaningless.
-	bool tt_value_is_non_mate_lower_bound(const TTEntry& entry) noexcept
+	// The entry claims the node is worth at least its value (LOWER or EXACT), and the value is no table
+	// result or mate, against which margin arithmetic is meaningless.
+	bool tt_value_is_unproven_lower_bound(const TTEntry& entry) noexcept
 	{
 		return (entry.bound == BoundType::LOWER || entry.bound == BoundType::EXACT) &&
-		       std::abs(static_cast<int>(entry.value)) < GameValues::Mate_Threshold;
+		       std::abs(static_cast<int>(entry.value)) < GameValues::Proven_Threshold;
 	}
 
 	// A searched MAIN value that may raise reverse futility's comparison. A rule-50 context guard added
 	// to the TT cutoff must apply here too.
 	bool tt_refines_reverse_futility(const std::optional<TTEntry>& entry) noexcept
 	{
-		return entry && entry->phase == SearchPhase::MAIN && tt_value_is_non_mate_lower_bound(*entry);
+		return entry && entry->phase == SearchPhase::MAIN && tt_value_is_unproven_lower_bound(*entry);
 	}
 
 	// Whether pvs()'s move loop must skip move: the singular verification's excluded move in such a
@@ -311,6 +311,34 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 	return {};
 }
 
+// The tables' answer for a node at or past first_probe_ply_, stored and returned, or empty.
+//
+// WDL tables answer for a halfmove clock of zero. That misses almost nothing: the root has more men than the
+// tables cover, so the first node they cover follows a capture, and it returns here, so nothing below it
+// is searched. A covered node with a running clock lies only below a probe that failed, or in quiescence, which
+// does not probe: the few mistakes it would still fix cost more in speed (#1175).
+//
+// The store is EXACT, although a win might also be a quicker mate: the node returns this value in every
+// window, so a hit agrees with a new probe. It outranks every searched depth, because the answer holds at any
+// remaining depth. It is exempt from the unwind invariant like the stand-pat store: the value follows from the
+// position alone, and no child was searched to produce it.
+STRAT_NOINLINE std::optional<int> AIPerplex::probe_tables(ThreadData& td, std::uint64_t key, int ply,
+                                                          TranspositionTable& tt)
+{
+	if (td.board.halfmove_clock() != 0 || std::popcount(td.board.GetBitBoards()[ALL_PIECES]) > Syzygy::kMaxMen)
+		return std::nullopt;
+	const std::optional<Syzygy::Wdl> wdl = Syzygy::ProbeWdl(td.board);
+	// The tables call a checkmated side merely lost; the ordinary search gives it the mate score.
+	if (!wdl || (*wdl == Syzygy::Wdl::Loss && td.board.IsCheckmated()))
+		return std::nullopt;
+	++td.tbhits;
+	const int value = Syzygy::NodeScore(*wdl, ply, draw_score(td));
+	record_tt_store(td, tt.store(key, static_cast<int16_t>(value), static_cast<int16_t>(MAX_PLY - 1),
+	                             static_cast<int16_t>(ply), Move::EmptyMove(), BoundType::EXACT, NodeType::ALL_NODE,
+	                             SearchPhase::MAIN, kNoStaticEval));
+	return value;
+}
+
 int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool is_pv_node, bool cut_node,
                    TranspositionTable& tt)
 {
@@ -439,14 +467,24 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				}
 
 				// A singular candidate needs an entry that already claims this move is at
-				// least as good as its value (LOWER or EXACT), is not a mate score -- the
-				// margin arithmetic below is meaningless against one -- and was searched
+				// least as good as its value (LOWER or EXACT), is no table result or mate --
+				// the margin arithmetic below is meaningless against one -- and was searched
 				// to nearly this depth.
 				tt_usable_for_singular = tuning_.singular_extensions_enabled && hash_move != Move::EmptyMove() &&
-				                         tt_value_is_non_mate_lower_bound(*entry) &&
+				                         tt_value_is_unproven_lower_bound(*entry) &&
 				                         entry->depth >= depth - tuning_.singular_tt_depth_margin;
 				tt_value_for_singular = entry->value;
 			}
+		}
+	}
+
+	// Tablebases. One comparison for a search without them, whose first_probe_ply_ no ply reaches. A PV node
+	// returns too: its line ends where the tables begin.
+	if (ply >= first_probe_ply_) [[unlikely]] {
+		if (const std::optional<int> table_value = probe_tables(td, key, ply, tt)) {
+			// The parent of a verification search is the same position, so it would have returned here first.
+			assert(!is_exclusion_frame && "a verification search below a node the tables answer");
+			return *table_value;
 		}
 	}
 
@@ -1336,7 +1374,7 @@ CorrectionWeights AIPerplex::correction_weights() const noexcept
 }
 
 // A dead-draw eval is a settled result, not an estimate, so it takes no correction. The clamp keeps a
-// corrected eval out of mate range.
+// corrected eval out of the table and mate bands.
 int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept
 {
 	// Checked at any weight: at continuation weight 0 a stale key would go unseen.
@@ -1346,7 +1384,7 @@ int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval, int ply
 	const int correction =
 	    td.correction_history->correction(td.board.GetCurrentColor(), td.board.GetBitBoards(), td.cont_key[ply],
 	                                      tuning_.correction_history_grain, correction_weights());
-	return std::clamp(raw_eval + correction, -(GameValues::Mate_Threshold - 1), GameValues::Mate_Threshold - 1);
+	return std::clamp(raw_eval + correction, -(GameValues::Proven_Threshold - 1), GameValues::Proven_Threshold - 1);
 }
 
 int AIPerplex::adjust_score_for_game_state(ThreadData& td, bool move_found, int ply, int score)

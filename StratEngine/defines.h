@@ -87,21 +87,34 @@ constexpr auto MAX_PLY = 256;
 
 // Named constants used inline in arithmetic, never a stored field.
 //
-// A score lives in one of three domains, told apart by this one threshold:
-//   - finite centipawns: |s| < Mate_Threshold, static eval and the scores built from it;
-//   - root-relative mate: +-(Mate - d), d plies from the root, d <= MAX_PLY - 1;
-//   - normalised storage (the TT): +-(Mate - k), k plies from the storing node, so |s| <= Mate.
+// A score lives in one of three classes, told apart by two thresholds:
+//   - finite centipawns: |s| < Proven_Threshold, static eval and the scores built from it;
+//   - a tablebase win or loss: +-(Table_Win - d), the tables answering d plies from the root;
+//   - a mate: +-(Mate - d), d plies from the root, d <= MAX_PLY - 1.
+// The TT stores the last two relative to the storing node instead of the root (normalised storage).
+//
 // Mate_Threshold is Mate - MAX_PLY so that the band holds every mate distance the ply-indexed arrays can
 // address; a narrower band classifies a deep mate as centipawns, and the TT then skips the ply
-// rebasing for it. Evaluate() stays below the band by construction (Eval.h).
+// rebasing for it. The table band is twice as wide, because an entry read deeper than it was stored adds
+// to its distance: a table score stays in 28488..29256 and a mate at or above 29490 through one such
+// reuse, so neither is taken for the other. Several reuses in a row can still leave the band. The top
+// is Table_Win + MAX_PLY, not Table_Win: a fail-hard store keeps a window edge, which the TT rebases too.
+// Evaluate() stays below both bands by construction (Eval.h).
+//
+// Test Proven_Threshold where a score is computed with or rebased, Mate_Threshold where the question is
+// mate itself.
 enum GameValues : int {
 	Draw = 0,
-	Mate = 30000,                    // Mate at the root; mate in n plies scores Mate - n
-	Mate_Threshold = Mate - MAX_PLY, // At or above this magnitude a score is a mate
-	Search_Init = 50000              // Initial alpha-beta bounds, outside every real score
+	Mate = 30000,                               // Mate at the root; mate in n plies scores Mate - n
+	Mate_Threshold = Mate - MAX_PLY,            // At or above this magnitude a score is a mate
+	Table_Win = 29000,                          // Tablebase win at the root; entered in n plies scores Table_Win - n
+	Proven_Threshold = Table_Win - 2 * MAX_PLY, // At or above this magnitude a score is a table result or a mate
+	Search_Init = 50000                         // Initial alpha-beta bounds, outside every real score
 };
 static_assert(GameValues::Mate + MAX_PLY < std::numeric_limits<std::int16_t>::max(),
               "a normalised mate score must fit the TT's int16_t value field");
+static_assert(GameValues::Table_Win + MAX_PLY < GameValues::Mate - 2 * MAX_PLY,
+              "a table score and a mate must stay apart when the TT rebases them");
 
 // One bit per square, indexed by eSquare: bit 0 is a8 and bit 63 is h1.
 using BITBOARD = std::uint64_t;

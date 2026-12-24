@@ -37,9 +37,10 @@ struct SearchResult {
 	int64_t nodes_searched = 0;
 	int64_t qnodes_searched = 0;
 	int hashfull = 0;
-	// Root moves probed in the Syzygy tables; 0 when the root was not probed. When it was, best_score
-	// and every alternative's score are what Syzygy::ReportedScore() makes of the search's own.
-	int tbhits = 0;
+	// Successful Syzygy probes: the root moves of a probed root, else the nodes every thread's search
+	// found in the tables. best_score and every alternative's score are what Syzygy::ReportedScore()
+	// makes of the search's own.
+	int64_t tbhits = 0;
 	bool search_was_stable = true;
 	std::chrono::milliseconds elapsed{0};
 

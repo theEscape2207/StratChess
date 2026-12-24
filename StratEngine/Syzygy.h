@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Move.h"
+#include "defines.h"
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -9,7 +10,7 @@
 
 class Board;
 
-// Syzygy tablebases at the search root, through the vendored Fathom library. The tables are
+// Syzygy tablebases at the search root and inside the main search, through the vendored Fathom library. The tables are
 // process-wide: Fathom keeps its state in globals, so they belong to no AIPerplex.
 namespace Syzygy {
 	// 6- and 7-man tables on the path are ignored.
@@ -44,13 +45,38 @@ namespace Syzygy {
 	// castling rights, no legal move, or a table missing. One caller at a time.
 	std::optional<RootVerdict> ProbeRoot(const Board& root);
 
-	// The score to report for a search score under a table result: a proven win or loss shows
+	// Whether SetPath() found tables to probe.
+	bool Enabled() noexcept;
+
+	// What a WDL table says for the side to move with the halfmove clock at zero. A cursed win and a
+	// blessed loss take more than 100 plies to the next capture or pawn move.
+	enum class Wdl : uint8_t { Loss, BlessedLoss, Draw, CursedWin, Win };
+
+	// Empty when the position cannot be probed: no path, castling rights or a table missing. The caller
+	// checks the man count and the clock. Safe from several threads at once.
+	std::optional<Wdl> ProbeWdl(const Board& board) noexcept;
+
+	// The search score of a node the tables answer, ply plies from the root. A cursed win is a draw: from a
+	// clock of zero the fifty-move rule always gets there first. The distance makes the search prefer
+	// the shorter way into the tables.
+	constexpr int NodeScore(Wdl wdl, int ply, int draw_score) noexcept
+	{
+		if (wdl == Wdl::Win)
+			return GameValues::Table_Win - ply;
+		if (wdl == Wdl::Loss)
+			return ply - GameValues::Table_Win;
+		return draw_score;
+	}
+
+	// The score to report for a search score under a table result at the root: a proven win or loss shows
 	// +-kProvenScore unless the search has the mate, a draw shows 0.
 	inline constexpr int kProvenScore = 20000;
 	int ReportedScore(Result result, int search_score) noexcept;
-	// The search score itself when the root was not probed.
+	// The same scale for a root that was not probed: a table result n plies away shows +-(kProvenScore - n).
+	// Any other score is unchanged.
+	int ReportedScore(int search_score) noexcept;
 	inline int ReportedScore(const std::optional<RootVerdict>& verdict, int search_score) noexcept
 	{
-		return verdict ? ReportedScore(verdict->result, search_score) : search_score;
+		return verdict ? ReportedScore(verdict->result, search_score) : ReportedScore(search_score);
 	}
 } // namespace Syzygy
