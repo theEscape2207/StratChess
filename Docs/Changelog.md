@@ -52,7 +52,8 @@ entry, such as filling its lab result, re-dates it.
 - Table results hardly age out of the transposition table, so a very long analysis of one position with six or
   seven men could slow down.
 - Tables on against off gained +19.3 ±2.5 Elo in games started six plies before five men (`Measurements/local.md`,
-  2026-12-24), root probe included. Over whole games that is roughly +4, an extrapolation: the lab has no tables.
+  2026-12-24), root probe included. Against Stockfish 19 it was +14.7 [10.7, 18.7]. Over
+  whole games that is roughly +3 to +4, an extrapolation: the lab has no tables.
 - Not measured: games on several threads, and a cold disk.
 
 ## 2026-12-22: Syzygy tablebases at the root (#101)

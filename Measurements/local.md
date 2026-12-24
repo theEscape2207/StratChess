@@ -326,3 +326,9 @@ worth roughly +4 Elo over whole games, an extrapolation. The clock is `1+0.1` be
 reaches depth 17 in these positions, where real games reach 14; this one reaches 15. A 200-game trial from the
 first 100 openings read +19.13 +/- 10.69 and is not pooled. Book and scripts:
 `StratChessSupport\Spikes\1175-syzygy-build`.
+
+**The gain holds against another engine.** The same day, tables on and off each played Stockfish 19 (`UCI_Elo` 2800,
+no tables) from the first 1,300 of these positions, 2,600 games a side in ABBA blocks at `1+0.1`, `Hash` 64.
+Score 50.9% with tables, 48.8% without: +2.12 points per 100 games [+1.54, +2.69], +14.7 Elo [+10.7, +18.7]
+(bootstrap over openings). Self-play gave +2.78 points per 100 games. Whole-game extrapolation on this
+figure: roughly +3 Elo. Engine 9f8787b4, the same engine source. Scripts and PGNs: `sf\` in the same folder.
