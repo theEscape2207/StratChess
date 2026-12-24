@@ -51,7 +51,9 @@ entry, such as filling its lab result, re-dates it.
 - Scoring a win by its distance won no more games than a flat score: 299 of 300 each.
 - Table results hardly age out of the transposition table, so a very long analysis of one position with six or
   seven men could slow down.
-- Not measured: Elo (the lab has no tables), whole games on several threads, and a cold disk.
+- Tables on against off gained +19.3 ±2.5 Elo in games started six plies before five men (`Measurements/local.md`,
+  2026-12-24), root probe included. Over whole games that is roughly +4, an extrapolation: the lab has no tables.
+- Not measured: games on several threads, and a cold disk.
 
 ## 2026-12-22: Syzygy tablebases at the root (#101)
 
