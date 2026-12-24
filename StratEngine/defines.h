@@ -102,7 +102,9 @@ constexpr auto MAX_PLY = 256;
 // Evaluate() stays below both bands by construction (Eval.h).
 //
 // Test Proven_Threshold where a score is computed with or rebased, Mate_Threshold where the question is
-// mate itself.
+// mate itself. The pruning guards also test Mate_Threshold, so they prune against a table score: moving
+// them to Proven_Threshold fixed no measurable number of mistakes near five men and searched about a ply
+// less deep at equal nodes (#1175).
 enum GameValues : int {
 	Draw = 0,
 	Mate = 30000,                               // Mate at the root; mate in n plies scores Mate - n
