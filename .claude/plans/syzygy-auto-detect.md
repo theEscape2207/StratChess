@@ -61,8 +61,13 @@ So an empty value cannot be told apart from "the user never touched this".
 | `none` (exactly) | off |
 | anything else | that path only, even if it holds no tables |
 
-A directory really called `none` is reachable as `./none`. Builds since #1174 read `none` as a missing
-directory, which also ends with tables off, and older ones ignore the option. So a script can send it to any build.
+A directory really called `none` is reachable as `./none`. Builds from #1174 up to this change read `none` as a
+relative directory. It normally doesn't exist, which leaves tables off; only tables in a folder of that name in the
+engine's working directory would break this, and that isn't guarded. Older builds ignore the option.
+
+**What users will notice:** a GUI's "disable" action may no longer disable. Nibbler's deletes the saved option, and
+clearing the field elsewhere sends an empty value; both now mean automatic. The guide and release notes say to enter
+`none`, or to move the folder where a GUI only offers a directory picker.
 
 Rejected:
 
@@ -86,9 +91,12 @@ If it cannot be determined, there is no automatic folder.
 Output:
 
 - no folder: nothing, as today;
-- tables found: `info string SyzygyPath: using <folder>`, then the existing lines;
-- a folder without usable tables: the existing "no WDL tables" line. The issue asks for silence here; one line is
-  better, because whoever made the folder wants to know why it does nothing.
+- a folder with no table files: nothing, as the issue asks. A later empty `SyzygyPath` still answers "tablebases are off";
+- tables loaded: `info string SyzygyPath: using <folder>`, then the existing lines;
+- table files, but none that Fathom accepts: one line saying so.
+
+"Loaded" means Fathom indexed at least one table (`TB_LARGEST` above zero). Today's test is weaker: `tb_init`
+returns true even when it rejected every file as incomplete. The stricter test applies to explicit paths too.
 
 ### D3: look one level down
 
@@ -103,7 +111,8 @@ Windows, `:` elsewhere) cannot be passed to Fathom, so it is reported and skippe
 
 ### D4: load WDL without DTZ, with the current warning
 
-Measured on 600 won positions, 50 in each of 12 endings, at depth 10 against the defence that holds out longest:
+Measured on 600 won positions, 50 in each of 12 endings, at depth 10. The defender keeps the best table result and
+among those moves picks the one furthest from the next capture or pawn move:
 
 | Tables | Wins converted |
 |---|---|
@@ -111,8 +120,9 @@ Measured on 600 won positions, 50 in each of 12 endings, at depth 10 against the
 | WDL only | 445 (21 gained, 19 lost against none) |
 | WDL and DTZ | 600 |
 
-WDL alone doesn't help convert, but shows no harm either. It is also all the probe inside the search reads, so
-the better trades into five men are kept. Refusing to load would throw that away. The warning stays, because DTZ
+In this sample WDL alone converts about as often as no tables. It is also all the probe inside the search reads, so
+the probe that improves trades into five men still works; the sample starts at five men or fewer and doesn't measure that part.
+Refusing to load would throw it away. The warning stays, because DTZ
 is what makes the wins certain.
 
 ### D5: UTF-8 paths into Fathom
@@ -122,8 +132,12 @@ build on code page 1252: `café` fails when sent as UTF-8, and `棋♟` cannot b
 would fail the same way in such an install path.
 
 A small header, force-included when `tbprobe.c` is compiled, defines `CreateFile` as a wrapper that converts UTF-8
-and calls `CreateFileW`. The vendored files stay byte-identical. `Syzygy.cpp` then handles paths as UTF-8. An
-explicit value that isn't valid UTF-8 is still read in the system code page, so paths that work today keep working.
+and calls `CreateFileW`. The vendored files stay byte-identical. The automatic folder stays a
+native path until it is handed to Fathom.
+
+An explicit directory is read as UTF-8 if it is valid UTF-8 and that directory exists, otherwise in the system code
+page. Paths that work today keep working, with one exception: the same bytes can name two directories (`C3 A9` is `é` in
+UTF-8 and `Ã©` in code page 1252), and if both exist, the UTF-8 one now wins.
 
 A throwaway build with the wrapper loaded tables from all four test folders: plain, with a space, `café` and `棋♟`.
 
@@ -136,7 +150,11 @@ sends paths in the system code page would break. Also rejected: editing Fathom, 
 |---|---|
 | `UciDriver.ps1` (bench, equivalence, search profile, wall clock) | send `SyzygyPath none` before every search |
 | `Run-EloMatch.ps1`, `Run-UciEloCalibration.ps1` | add `option.SyzygyPath=none` to each StratChess side that sets no path itself |
-| `Measure-CpuProfile.ps1`, `Measure-UciLatency.ps1`, `bisect_uci_option.py`, `measure_tt_capacity.py`, `compare_lab_depth.py` | send `SyzygyPath none` |
+| `Measure-CpuProfile.ps1`, `Measure-UciLatency.ps1`, `bisect_uci_option.py`, `measure_tt_capacity.py`, `compare_lab_depth.py`, `measure_eval_error.py` | send `SyzygyPath none` |
+| `check_syzygy_root.py` | send its path, or `none` for the run without tables, only after a first `readyok`; check the answer to that command alone; fail on any `tbhits` in the run without tables |
+
+`check_syzygy_root.py` needs the extra step because the automatic load also prints a "found" line, which could pass for the
+path it asked for.
 
 fastchess leaves out an option the engine doesn't advertise, with a warning that no script treats as fatal, so
 older references still work.
@@ -159,7 +177,8 @@ would silently get no tables.
 
 ## Invariants
 
-1. With no `syzygy` folder, UCI output and search are identical to today, except after `SyzygyPath none`.
+1. With no `syzygy` folder, UCI output and search are identical to today, except after `SyzygyPath none`, for an
+   explicit path that D5 reads differently, and for files Fathom rejects (D2).
 2. An explicit path is never combined with the automatic folder.
 3. After `none`, no table is probed until `SyzygyPath` is set again.
 4. Tables are never loaded or replaced while a search runs.
@@ -173,20 +192,20 @@ Engine tier. No Elo match: the probes don't change, and their gain is already me
 
 | Closes | Evidence |
 |---|---|
-| 1 | `Compare-SearchEquivalence.ps1` IDENTICAL against `origin/main`, no folder present |
+| 1 | `Compare-SearchEquivalence.ps1` IDENTICAL against `origin/main`, no folder present. It drops everything before the search, so also compare the raw output up to `readyok`, once with no option sent and once with an empty `SyzygyPath` |
 | 2, 3, D1 | `[syzygy][uci]` tests with an injected folder: each row of the D1 table, then `none`, then empty again |
 | 4 | test: a first `uci` during a search loads nothing |
 | 5 | the existing listing test and `validate_uci_options.py --self-test` |
-| 6 | `Test-UciDriver.ps1` expects the command; self-tests for the option added in the two match scripts; then one bench with a `syzygy` folder beside the binary, showing no `tbhits` |
+| 6 | `Test-UciDriver.ps1` expects the command; self-tests for the option added in the two match scripts; a transcript test for `measure_eval_error.py`. Then, with the fixture tables beside the binary, one five-man position they cover: `tbhits` above zero without the command, none through `UciDriver.ps1`. The bench positions start above five men and its table hides hits, so a bench proves nothing here. For `check_syzygy_root.py`: a missing explicit path must fail with a folder present |
 | 7 | `git diff` shows no change there |
-| D3, D4 | tests: flat, split, WDL only, no tables, unrelated subfolder, separator in the path |
-| D5 | tests: a folder with a space, `é` and `棋`, on Windows and Linux; an explicit path in the system code page |
+| D2, D3, D4 | tests: flat, split, WDL only, empty folder, a zero-byte `KQvK.rtbw` as the only file, unrelated subfolder, separator in the path |
+| D5 | tests: a folder with a space, `é` and `棋`, on Windows and Linux; an explicit path in the system code page; the `C3 A9` pair, with either directory and with both |
 | Executable lookup | the built binary, copied into such a folder and started from another working directory, on Windows and Linux |
-| Startup time | `uci` to `readyok` with the full 3-4-5 set against no folder, in a quiet window agreed with the owner. Over 200 ms on the SSD goes back to the owner before merge |
+| Startup time | `uci` to `readyok` with the full 3-4-5 set against no folder, and again with an empty `SyzygyPath` sent, which scans twice, in a quiet window agreed with the owner. Over 200 ms on the SSD goes back to the owner before merge |
 
 ## Cost
 
-- **Size:** over 200 lines, about half of them tests; around 15 files.
+- **Size:** over 200 lines, about half of them tests; around 17 files.
 - **Blast radius:** Engine tier; the scripts in D6; `EngineGuide.md`, `EngineContracts.md`, `Dependencies.md` and
   the release notes.
 - **Review:** one code review. No search or evaluation review, since neither changes.
@@ -197,9 +216,9 @@ Engine tier. No Elo match: the probes don't change, and their gain is already me
 
 | Decision / rationale | Lands in |
 |---|---|
-| Empty means automatic because GUIs resend defaults; `none` is off (D1) | comment at the `SyzygyPath` branch in `UCIHandler.cpp`; `Docs/EngineGuide.md` |
+| Empty means automatic because GUIs resend defaults; `none` is off; what a GUI's disable does (D1) | comment at the `SyzygyPath` branch in `UCIHandler.cpp`; `Docs/EngineGuide.md`; release notes |
 | Loaded once, after `uciok`, never during a search (D2) | `Docs/EngineContracts.md`, tablebase section |
-| One level down; WDL alone is loaded, with the measured numbers (D3, D4) | comment on the folder search in `Syzygy.cpp` |
+| One level down; WDL alone is loaded, with the measured numbers and what the sample was (D3, D4) | comment on the folder search in `Syzygy.cpp` |
 | Why `CreateFile` is replaced, and to re-check it on a Fathom bump (D5) | the header's comment; `Docs/Dependencies.md` → Fathom |
 | Measuring scripts send `none` (D6) | comment in `UciDriver.ps1`; skill `measure-strength` |
 | The feature itself | `Docs/Changelog.md` |
