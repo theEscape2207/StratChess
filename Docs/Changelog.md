@@ -27,8 +27,8 @@ entry, such as filling its lab result, re-dates it.
 ## 2026-12-25: One en-passant legality test (#1173)
 
 ### Changed
-- `MoveGenerator::LegalEnPassantPawns` is the only place that decides whether an en-passant capture leaves the
-  king safe. Check evasions and the repetition key both use it, so they cannot disagree. No behaviour change.
+- Check evasions and the repetition key decide whether an en-passant capture is legal with the same read-only
+  test, `MoveGenerator::LegalEnPassantPawns`, so they cannot disagree. No behaviour change.
 
 ### Removed
 - `Board::has_legal_en_passant`, which generated all captures and played the en-passant ones on the game board

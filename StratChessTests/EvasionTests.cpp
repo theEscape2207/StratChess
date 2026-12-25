@@ -43,20 +43,10 @@ namespace {
 		return std::equal(a.begin(), a.end(), b.begin(), b.end());
 	}
 
-	// Every in-check position within `depth` plies of the board, each compared against the oracle.
-	void CompareInCheckPositions(Board& board, int depth, int& compared, int& mismatches)
+	// Visits the board and every position within `depth` plies of it, parents first.
+	template <typename Visit> void ForEachPosition(Board& board, int depth, const Visit& visit)
 	{
-		if (board.InCheck()) {
-			MoveList evasions;
-			MoveGenerator::ComputeEvasions(board, evasions);
-			MoveList expected;
-			LegalByOracle(board, expected);
-			++compared;
-			if (!SameSequence(evasions, expected)) {
-				if (++mismatches <= 5)
-					UNSCOPED_INFO("mismatch at " << board.ExtractFEN());
-			}
-		}
+		visit(board);
 		if (depth == 0)
 			return;
 		MoveList moves;
@@ -64,14 +54,38 @@ namespace {
 		for (const auto& move : moves) {
 			if (!board.DoMove(move))
 				continue;
-			CompareInCheckPositions(board, depth - 1, compared, mismatches);
+			ForEachPosition(board, depth - 1, visit);
 			board.UndoMove(move);
 		}
 	}
 
-	// Every position within `depth` plies of the board, in check or not: ComputeCaptures() then
-	// ComputeQuiets() must be ComputeLegalMoves() stably partitioned by capture-or-promotion.
-	void ComparePartitions(Board& board, int depth, int& compared, int& mismatches)
+	struct Tally {
+		int compared{0};
+		int mismatches{0};
+
+		void Record(const Board& board, bool matches)
+		{
+			++compared;
+			if (!matches && ++mismatches <= 5)
+				UNSCOPED_INFO("mismatch at " << board.ExtractFEN());
+		}
+	};
+
+	// In check, ComputeEvasions() must be the oracle's list.
+	void CompareEvasions(Board& board, Tally& tally)
+	{
+		if (!board.InCheck())
+			return;
+		MoveList evasions;
+		MoveGenerator::ComputeEvasions(board, evasions);
+		MoveList expected;
+		LegalByOracle(board, expected);
+		tally.Record(board, SameSequence(evasions, expected));
+	}
+
+	// In check or not, ComputeCaptures() then ComputeQuiets() must be ComputeLegalMoves() stably
+	// partitioned by capture-or-promotion.
+	void ComparePartitions(Board& board, Tally& tally)
 	{
 		MoveList moves;
 		MoveGenerator::ComputeLegalMoves(board, moves);
@@ -85,17 +99,7 @@ namespace {
 		MoveList staged;
 		MoveGenerator::ComputeCaptures(board, staged);
 		MoveGenerator::ComputeQuiets(board, staged);
-		++compared;
-		if (!SameSequence(staged, expected) && ++mismatches <= 5)
-			UNSCOPED_INFO("mismatch at " << board.ExtractFEN());
-		if (depth == 0)
-			return;
-		for (const auto& move : moves) {
-			if (!board.DoMove(move))
-				continue;
-			ComparePartitions(board, depth - 1, compared, mismatches);
-			board.UndoMove(move);
-		}
+		tally.Record(board, SameSequence(staged, expected));
 	}
 
 	// The evasions of a hand-built position, checked against the oracle, as UCI strings.
@@ -127,36 +131,26 @@ namespace {
 		return from;
 	}
 
-	struct EnPassantTally {
+	struct EnPassantTally : Tally {
 		int legal{0};
 		int illegal{0}; // positions with a pseudo-legal capture DoMove() rejects
-		int mismatches{0};
 	};
 
-	// Every position with an en-passant square within `depth` plies, compared against the oracle.
-	void CompareEnPassant(Board& board, int depth, EnPassantTally& tally)
+	// With an en-passant square, LegalEnPassantPawns() must be the oracle's pawns.
+	void CompareEnPassant(Board& board, EnPassantTally& tally)
 	{
+		if (board.ep_square() == NO_SQUARE)
+			return;
+		const BITBOARD expected = LegalEnPassantByOracle(board);
 		MoveList moves;
 		MoveGenerator::ComputeLegalMoves(board, moves);
-		if (board.ep_square() != NO_SQUARE) {
-			const BITBOARD expected = LegalEnPassantByOracle(board);
-			if (expected)
-				++tally.legal;
-			if (std::any_of(moves.begin(), moves.end(), [expected](const Move& move) {
-				    return MoveHelper::IsEnPassant(move) && !(expected & g_bbMask[move.from()]);
-			    }))
-				++tally.illegal;
-			if (MoveGenerator::LegalEnPassantPawns(board) != expected && ++tally.mismatches <= 5)
-				UNSCOPED_INFO("mismatch at " << board.ExtractFEN());
-		}
-		if (depth == 0)
-			return;
-		for (const auto& move : moves) {
-			if (!board.DoMove(move))
-				continue;
-			CompareEnPassant(board, depth - 1, tally);
-			board.UndoMove(move);
-		}
+		if (expected)
+			++tally.legal;
+		if (std::any_of(moves.begin(), moves.end(), [expected](const Move& move) {
+			    return MoveHelper::IsEnPassant(move) && !(expected & g_bbMask[move.from()]);
+		    }))
+			++tally.illegal;
+		tally.Record(board, MoveGenerator::LegalEnPassantPawns(board) == expected);
 	}
 
 	bool Contains(const std::vector<std::string>& moves, const char* uci)
@@ -199,29 +193,27 @@ TEST_CASE("Generators keep their emission order", "[movegen]")
 
 TEST_CASE("Evasions equal the legal subsequence of the pseudo-legal list", "[movegen][evasion]")
 {
-	int compared = 0;
-	int mismatches = 0;
+	Tally tally;
 	for (const auto& position : Testing::Perft::get_test_positions(false)) {
 		Board board(position.fen);
-		CompareInCheckPositions(board, 3, compared, mismatches);
+		ForEachPosition(board, 3, [&tally](Board& b) { CompareEvasions(b, tally); });
 	}
-	INFO("in-check positions compared: " << compared);
-	CHECK(mismatches == 0);
+	INFO("in-check positions compared: " << tally.compared);
+	CHECK(tally.mismatches == 0);
 	// A walk that reaches few checks proves little.
-	CHECK(compared > 1000);
+	CHECK(tally.compared > 1000);
 }
 
 TEST_CASE("Captures then quiets partition the pseudo-legal list", "[movegen]")
 {
-	int compared = 0;
-	int mismatches = 0;
+	Tally tally;
 	for (const auto& position : Testing::Perft::get_test_positions(false)) {
 		Board board(position.fen);
-		ComparePartitions(board, 2, compared, mismatches);
+		ForEachPosition(board, 2, [&tally](Board& b) { ComparePartitions(b, tally); });
 	}
-	INFO("positions compared: " << compared);
-	CHECK(mismatches == 0);
-	CHECK(compared > 5'000);
+	INFO("positions compared: " << tally.compared);
+	CHECK(tally.mismatches == 0);
+	CHECK(tally.compared > 5'000);
 }
 
 TEST_CASE("Evasions: double check leaves king moves only", "[movegen][evasion]")
@@ -310,7 +302,7 @@ TEST_CASE("LegalEnPassantPawns equals the en-passant captures DoMove accepts", "
 	EnPassantTally tally;
 	for (const auto& position : Testing::Perft::get_test_positions(false)) {
 		Board board(position.fen);
-		CompareEnPassant(board, 3, tally);
+		ForEachPosition(board, 3, [&tally](Board& b) { CompareEnPassant(b, tally); });
 	}
 	INFO("legal: " << tally.legal << ", illegal: " << tally.illegal);
 	CHECK(tally.mismatches == 0);
