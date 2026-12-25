@@ -38,6 +38,10 @@ class MoveGenerator final {
 	// square its victim stands on.
 	static BITBOARD AttackersTo(const BITBOARD* bbBitBoards, eSquare square, BITBOARD occupancy) noexcept;
 
+	// The pawns of the side to move that may legally capture en passant, in check or not; empty
+	// without an en-passant square.
+	static BITBOARD LegalEnPassantPawns(const Board& board) noexcept;
+
 	~MoveGenerator() = default;
 
   private:

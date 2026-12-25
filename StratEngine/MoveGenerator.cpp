@@ -63,8 +63,8 @@ void MoveGenerator::ComputeLegalMoves(const Board& board, MoveList& moveList)
 // - The king may go where no enemy attacks once it has left its square. Taking the king out of the
 //   occupancy is what stops a retreat along the checker's own line; masking the destination lets it
 //   take an undefended checker.
-// - En passant is the one move these masks cannot decide (two pawns leave one rank), so each
-//   candidate is tested exactly.
+// - En passant is the one move these masks cannot decide (two pawns leave one rank), so
+//   LegalEnPassantPawns() tests each candidate exactly.
 // - Never castling.
 void MoveGenerator::ComputeEvasions(const Board& board, MoveList& moveList)
 {
@@ -112,22 +112,12 @@ void MoveGenerator::ComputeEvasions(const Board& board, MoveList& moveList)
 	}
 	const BITBOARD movers = ~pinned;
 
-	// En passant resolves the check by removing the checking pawn or by landing between. Tested by
-	// the position it leaves: AttackersTo reads attackers from the unchanged bitboards, so the
-	// captured pawn is masked out of the result as well as the occupancy.
+	// En passant resolves the check by removing the checking pawn or by landing between.
 	BITBOARD epFrom = 0;
-	if (board.ep_square() != NO_SQUARE) {
-		const eSquare ep = board.ep_square();
+	if (const eSquare ep = board.ep_square(); ep != NO_SQUARE) {
 		const eSquare captured = SquareHelper::PreviousRow(ep, color);
-		if ((g_bbMask[captured] & checkers) || (g_bbMask[ep] & blocks)) {
-			for (BITBOARD pawns = GetAnyEnPassantAttackingPawns(bb, color, ep) & movers; pawns;
-			     pawns = Bits::clearLsb(pawns)) {
-				const eSquare from = Board::GetFirstPiece(pawns);
-				const BITBOARD occAfter = (occ & ~g_bbMask[from] & ~g_bbMask[captured]) | g_bbMask[ep];
-				if (!(AttackersTo(bb, king, occAfter) & them & ~g_bbMask[captured]))
-					epFrom |= g_bbMask[from];
-			}
-		}
+		if ((g_bbMask[captured] & checkers) || (g_bbMask[ep] & blocks))
+			epFrom = LegalEnPassantPawns(board) & movers;
 	}
 
 	GeneratePawnCaptures(board, bb, moveList, color, movers, targets, epFrom);
@@ -501,6 +491,32 @@ BITBOARD MoveGenerator::AttackersTo(const BITBOARD* bbBitBoards, eSquare square,
 	       (g_bbKnightMoves[square] & (bbBitBoards[ePiece::WHITE_KNIGHT] | bbBitBoards[ePiece::BLACK_KNIGHT])) |
 	       (g_bbKingMoves[square] & (bbBitBoards[ePiece::WHITE_KING] | bbBitBoards[ePiece::BLACK_KING])) |
 	       (BishopAttacks(square, occupancy) & bishopsAndQueens) | (RookAttacks(square, occupancy) & rooksAndQueens);
+}
+
+// Each candidate is tested by the position its capture leaves. AttackersTo reads attackers from the
+// unchanged bitboards, so the captured pawn is masked out of the result as well as the occupancy.
+BITBOARD MoveGenerator::LegalEnPassantPawns(const Board& board) noexcept
+{
+	const eSquare ep = board.ep_square();
+	if (ep == NO_SQUARE)
+		return 0;
+
+	const auto color = board.GetCurrentColor();
+	const auto boards = board.GetBitBoards();
+	const BITBOARD* bb = boards.data();
+
+	const eSquare king = Board::GetFirstPiece(bb[KING + static_cast<int>(color)]);
+	const BITBOARD captured = g_bbMask[SquareHelper::PreviousRow(ep, color)];
+	const BITBOARD them = bb[ePiece::ALL_BLACK_PIECES - static_cast<int>(color)] & ~captured;
+
+	BITBOARD legal = 0;
+	for (BITBOARD pawns = GetAnyEnPassantAttackingPawns(bb, color, ep); pawns; pawns = Bits::clearLsb(pawns)) {
+		const BITBOARD from = g_bbMask[Board::GetFirstPiece(pawns)];
+		const BITBOARD occAfter = (bb[ALL_PIECES] & ~from & ~captured) | g_bbMask[ep];
+		if (!(AttackersTo(bb, king, occAfter) & them))
+			legal |= from;
+	}
+	return legal;
 }
 
 // Every square `attackByColor` attacks (own pieces excluded except under pawn diagonals); says
