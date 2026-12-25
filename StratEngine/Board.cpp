@@ -483,16 +483,8 @@ void Board::CommitPosition()
 	// a push has hashed the square, a FEN has not but the next move will, so the XOR suits both.
 	// zobrist_hash_ stays the TT key. A double push inside the search keeps its entry as pushed, which
 	// saves this test on every such node.
-	if (state_.ep_square != NO_SQUARE && !has_legal_en_passant())
+	if (state_.ep_square != NO_SQUARE && !MoveGenerator::LegalEnPassantPawns(*this))
 		position_history_.back() = zobrist_hash_ ^ zobrist::ep_keys[state_.ep_square];
-}
-
-bool Board::has_legal_en_passant()
-{
-	MoveList moves;
-	MoveGenerator::ComputeCaptures(*this, moves);
-	return std::any_of(moves.begin(), moves.end(),
-	                   [this](const Move& move) { return MoveHelper::IsEnPassant(move) && IsLegalMove(move); });
 }
 
 // Mirror of DoMove(). Assumes the current player is the one who did NOT make the move.

@@ -24,6 +24,16 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-25: One en-passant legality test (#1173)
+
+### Changed
+- `MoveGenerator::LegalEnPassantPawns` is the only place that decides whether an en-passant capture leaves the
+  king safe. Check evasions and the repetition key both use it, so they cannot disagree. No behaviour change.
+
+### Removed
+- `Board::has_legal_en_passant`, which generated all captures and played the en-passant ones on the game board
+  to answer the same question.
+
 ## 2026-12-25: Syzygy tables load from a folder beside the engine (#1178)
 
 ### Added

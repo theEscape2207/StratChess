@@ -252,7 +252,6 @@ class Board final {
 	void push_position();
 	void pop_position();
 	void reset_repetition_history();
-	bool has_legal_en_passant();
 
 	// --- Debug ---
 	bool test_bitboards() const;
