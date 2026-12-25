@@ -3,7 +3,7 @@
     Run the pre-PR checklist, push the current worktree branch, and open (or update) its PR.
 
 .DESCRIPTION
-    Automates CLAUDE.md's "Pre-PR checklist" so the steps cannot be done out of order or
+    Automates step 2 of skill open-pull-request so the steps cannot be done out of order or
     silently skipped:
 
       1. Sync   -- `git fetch origin main` then `git merge origin/main`. Stops on conflict
