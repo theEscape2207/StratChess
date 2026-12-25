@@ -210,6 +210,7 @@ function Invoke-Case {
         Send-Command $proc 'uci'
         Wait-ForPrefix -Proc $proc -Prefix 'uciok' -Timeout $TimeoutMs -Phase 'handshake' | Out-Null
         Send-Command $proc "setoption name Threads value $Threads"
+        Send-Command $proc 'setoption name SyzygyPath value none' # tables beside the exe load unasked
         Send-Command $proc 'isready'
         Wait-ForPrefix -Proc $proc -Prefix 'readyok' -Timeout $TimeoutMs -Phase 'handshake' | Out-Null
 

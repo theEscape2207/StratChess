@@ -100,6 +100,7 @@ class Engine:
         self.send('uci')
         self.wait_for('uciok', self._collect_option)
         self.send('setoption name Threads value 1')
+        self.send('setoption name SyzygyPath value none')  # tables beside the exe load unasked
         self.send('isready')
         self.wait_for('readyok')
 

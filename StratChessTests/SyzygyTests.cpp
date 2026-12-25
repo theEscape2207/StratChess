@@ -13,6 +13,15 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#ifdef _WIN32
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	include <windows.h> // GetACP
+#endif
 
 namespace {
 	using Syzygy::Result;
@@ -56,12 +65,18 @@ namespace {
 		TempDirectory(const TempDirectory&) = delete;
 		TempDirectory& operator=(const TempDirectory&) = delete;
 
-		void copy(const std::string& name) const { fs::copy_file(TestsDataFile("syzygy") / name, path_ / name); }
+		// One of the fixture's tables, into this directory or a subdirectory made for it.
+		void copy(const std::string& name, const fs::path& subdirectory = {}) const
+		{
+			fs::create_directories(path_ / subdirectory);
+			fs::copy_file(TestsDataFile("syzygy") / name, path_ / subdirectory / name);
+		}
 		void create(const std::string& name, size_t size) const
 		{
 			std::ofstream(path_ / name, std::ios::binary) << std::string(size, '\0');
 		}
 		std::string str() const { return path_.string(); }
+		const fs::path& path() const { return path_; }
 
 	  private:
 		fs::path path_;
@@ -224,7 +239,7 @@ TEST_CASE("Syzygy: SetPath counts and normalises", "[syzygy]")
 	}
 	SECTION("values that turn tables off")
 	{
-		for (const std::string& path : {std::string{}, std::string{"<empty>"}, kSeparator, kSeparator + kSeparator}) {
+		for (const std::string& path : {std::string{}, kSeparator, kSeparator + kSeparator}) {
 			INFO(path);
 			const TableScope tables(path);
 			CHECK_FALSE(tables.report.enabled);
@@ -293,9 +308,166 @@ TEST_CASE("Syzygy: SetPath counts and normalises", "[syzygy]")
 		const TempDirectory directory;
 		directory.create("KQvK.rtbw", 100);
 		const TableScope tables(directory.str());
+		CHECK_FALSE(tables.report.enabled);
+		REQUIRE(tables.report.messages.size() == 2);
+		CHECK(tables.report.messages[1] == "none of the files could be loaded, tablebases are off");
 		CHECK_FALSE(Syzygy::ProbeRoot(Board("8/8/8/8/2k5/8/8/Q4K2 w - - 0 1")));
 	}
 }
+
+namespace {
+	std::string utf8(const fs::path& path)
+	{
+		const std::u8string text = path.u8string();
+		return {text.begin(), text.end()};
+	}
+
+	// KQ v K and KR v K, won, for telling which tables are loaded.
+	constexpr const char* kQueenEnding = "8/8/8/8/2k5/8/8/Q4K2 w - - 0 1";
+	constexpr const char* kRookEnding = "8/8/8/8/2k5/8/8/R4K2 w - - 0 1";
+} // namespace
+
+TEST_CASE("Syzygy: the automatic folder is read one level down", "[syzygy]")
+{
+	const TableScope off("");
+	const TempDirectory directory;
+	const fs::path folder = directory.path() / "syzygy";
+	const std::string using_folder = "using " + utf8(folder);
+
+	SECTION("flat")
+	{
+		directory.copy("KQvK.rtbw", "syzygy");
+		directory.copy("KQvK.rtbz", "syzygy");
+		const auto report = Syzygy::LoadFolder(folder);
+		CHECK(report.enabled);
+		CHECK(report.messages == std::vector<std::string>{using_folder, "found 1 WDL and 1 DTZ files, 5 men or fewer"});
+		CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+	}
+	SECTION("split, beside an unrelated subfolder")
+	{
+		directory.copy("KQvK.rtbw", "syzygy/3-4-5-wdl");
+		directory.copy("KQvK.rtbz", "syzygy/3-4-5-dtz");
+		fs::create_directories(folder / "notes");
+		const auto report = Syzygy::LoadFolder(folder);
+		CHECK(report.enabled);
+		CHECK(report.messages == std::vector<std::string>{using_folder, "found 1 WDL and 1 DTZ files, 5 men or fewer"});
+		const auto verdict = Syzygy::ProbeRoot(Board(kQueenEnding));
+		REQUIRE(verdict);
+		CHECK(verdict->result == Result::Win); // proven, so the DTZ file was found too
+	}
+	SECTION("two levels down is too deep")
+	{
+		directory.copy("KQvK.rtbw", "syzygy/more/3-4-5-wdl");
+		const auto report = Syzygy::LoadFolder(folder);
+		CHECK_FALSE(report.enabled);
+		CHECK(report.messages.empty());
+	}
+	SECTION("WDL only")
+	{
+		directory.copy("KQvK.rtbw", "syzygy");
+		const auto report = Syzygy::LoadFolder(folder);
+		CHECK(report.enabled);
+		REQUIRE(report.messages.size() == 3);
+		CHECK(report.messages[2].find("wins may not be converted") != std::string::npos);
+		CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+	}
+	SECTION("missing, empty or without a path: silent")
+	{
+		CHECK(Syzygy::LoadFolder(folder).messages.empty());
+		fs::create_directories(folder);
+		CHECK(Syzygy::LoadFolder(folder).messages.empty());
+		CHECK(Syzygy::LoadFolder({}).messages.empty());
+		CHECK_FALSE(Syzygy::Enabled());
+	}
+	SECTION("only files Fathom rejects")
+	{
+		fs::create_directories(folder);
+		directory.create("syzygy/KQvK.rtbw", 0);
+		const auto report = Syzygy::LoadFolder(folder);
+		CHECK_FALSE(report.enabled);
+		CHECK(report.messages == std::vector<std::string>{"none of the table files in " + utf8(folder) +
+		                                                  " could be loaded, tablebases are off"});
+		CHECK_FALSE(Syzygy::Enabled());
+	}
+	SECTION("a subfolder with the path separator in its name")
+	{
+		directory.copy("KQvK.rtbw", "syzygy/good");
+		directory.copy("KRvK.rtbw", "syzygy/b" + kSeparator + "d");
+		const auto report = Syzygy::LoadFolder(folder);
+		CHECK(report.enabled);
+		REQUIRE_FALSE(report.messages.empty());
+		CHECK(report.messages[0].starts_with("cannot use a folder with '" + kSeparator + "' in its path: "));
+		CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+		CHECK_FALSE(Syzygy::ProbeRoot(Board(kRookEnding)));
+	}
+	SECTION("the separator in the folder's own path")
+	{
+		const fs::path parent = "a" + kSeparator + "b";
+		directory.copy("KQvK.rtbw", parent / "syzygy");
+		const auto report = Syzygy::LoadFolder(directory.path() / parent / "syzygy");
+		CHECK_FALSE(report.enabled);
+		CHECK(report.messages.size() == 1);
+	}
+}
+
+TEST_CASE("Syzygy: paths outside the code page", "[syzygy]")
+{
+	const TableScope off("");
+	const TempDirectory directory;
+	const std::u8string name = GENERATE(as<std::u8string>{}, u8"with space", u8"caf\u00e9", u8"\u68cb\u265f");
+	const fs::path relative = fs::path(name) / "syzygy";
+	directory.copy("KQvK.rtbw", relative);
+	directory.copy("KQvK.rtbz", relative);
+	const fs::path folder = directory.path() / relative;
+	INFO(utf8(folder));
+
+	CHECK(Syzygy::LoadFolder(folder).enabled);
+	CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+	(void)Syzygy::SetPath("");
+	const auto report = Syzygy::SetPath(utf8(folder));
+	CHECK(report.enabled);
+	CHECK(report.messages.size() == 1);
+	CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+}
+
+#ifdef _WIN32
+TEST_CASE("Syzygy: a path in the system code page", "[syzygy]")
+{
+	if (GetACP() != 1252)
+		SKIP("the bytes below are code page 1252");
+	const TableScope off("");
+	const TempDirectory directory;
+	const std::string base = directory.str() + "\\";
+
+	SECTION("bytes that are no UTF-8")
+	{
+		directory.copy("KQvK.rtbw", u8"caf\u00e9");
+		CHECK(Syzygy::SetPath(base + "caf\xe9").enabled);
+		CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+	}
+	// C3 A9 is one letter in UTF-8 and two in the code page.
+	SECTION("ambiguous bytes, only the code page's directory")
+	{
+		directory.copy("KRvK.rtbw", u8"\u00c3\u00a9");
+		CHECK(Syzygy::SetPath(base + "\xc3\xa9").enabled);
+		CHECK(Syzygy::ProbeRoot(Board(kRookEnding)));
+	}
+	SECTION("ambiguous bytes, only the UTF-8 directory")
+	{
+		directory.copy("KQvK.rtbw", u8"\u00e9");
+		CHECK(Syzygy::SetPath(base + "\xc3\xa9").enabled);
+		CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+	}
+	SECTION("ambiguous bytes, both: UTF-8 wins")
+	{
+		directory.copy("KQvK.rtbw", u8"\u00e9");
+		directory.copy("KRvK.rtbw", u8"\u00c3\u00a9");
+		CHECK(Syzygy::SetPath(base + "\xc3\xa9").enabled);
+		CHECK(Syzygy::ProbeRoot(Board(kQueenEnding)));
+		CHECK_FALSE(Syzygy::ProbeRoot(Board(kRookEnding)));
+	}
+}
+#endif
 
 TEST_CASE("Syzygy: WDL alone keeps the result class but proves no win", "[syzygy]")
 {
@@ -792,6 +964,96 @@ TEST_CASE("Syzygy UCI: the option and its diagnostics", "[syzygy][uci]")
 	});
 	CHECK(search.find("tbhits") == std::string::npos);
 	CHECK(count_bestmoves(search) == 1);
+}
+
+TEST_CASE("Syzygy UCI: what each value of the option does", "[syzygy][uci]")
+{
+	const TableScope off("");
+	const TempDirectory directory;
+	directory.copy("KQvK.rtbw", "syzygy");
+	directory.copy("KQvK.rtbz", "syzygy");
+	directory.copy("KRvK.rtbw", "other");
+	directory.copy("KRvK.rtbz", "other");
+	fs::create_directories(directory.path() / "empty");
+	UciHandlerTestFixture fix(directory.path() / "syzygy");
+	const std::string automatic = "info string SyzygyPath: using " + utf8(directory.path() / "syzygy") +
+	                              "\ninfo string SyzygyPath: found 1 WDL and 1 DTZ files, 5 men or fewer\n";
+	const auto set = [&fix](const std::string& rest) {
+		return fix.capture([&] { fix.setoption("setoption name SyzygyPath" + rest); });
+	};
+	const auto queen = [] { return Syzygy::ProbeRoot(Board(kQueenEnding)).has_value(); };
+	const auto rook = [] { return Syzygy::ProbeRoot(Board(kRookEnding)).has_value(); };
+
+	// Never sent: the first uci loads the folder, after uciok, and only the first.
+	const std::string first = fix.capture([&] { fix.uci(); });
+	CHECK(first.ends_with(automatic));
+	CHECK(first.find("uciok\n") < first.find("SyzygyPath: using"));
+	CHECK(queen());
+	CHECK(fix.capture([&] { fix.uci(); }).find("SyzygyPath:") == std::string::npos);
+
+	for (const char* const empty : {" value", " value ", " value <empty>", ""}) {
+		INFO("[" << empty << "]");
+		CHECK(set(" value none") == "info string SyzygyPath: none, tablebases are off\n");
+		CHECK_FALSE(queen());
+		CHECK_FALSE(Syzygy::Enabled());
+		CHECK(set(empty) == automatic);
+		CHECK(queen());
+	}
+
+	// An explicit path replaces the folder, tables or not.
+	CHECK(set(" value " + utf8(directory.path() / "other")) ==
+	      "info string SyzygyPath: found 1 WDL and 1 DTZ files, 5 men or fewer\n");
+	CHECK(rook());
+	CHECK_FALSE(queen());
+	CHECK(set(" value " + utf8(directory.path() / "empty")).find("tablebases are off") != std::string::npos);
+	CHECK_FALSE(rook());
+	CHECK_FALSE(queen());
+	(void)set(" value None"); // only the exact word is off; this is a path
+	CHECK_FALSE(queen());
+
+	// Without the folder, an empty value still replaces an explicit path.
+	(void)set(" value " + utf8(directory.path() / "other"));
+	fs::rename(directory.path() / "syzygy", directory.path() / "moved");
+	CHECK(set(" value") == "info string SyzygyPath: empty, tablebases are off\n");
+	CHECK_FALSE(rook());
+}
+
+TEST_CASE("Syzygy UCI: when the first uci loads nothing", "[syzygy][uci]")
+{
+	const TableScope off("");
+	const TempDirectory directory;
+	directory.copy("KQvK.rtbw", "syzygy");
+	const fs::path folder = directory.path() / "syzygy";
+
+	SECTION("the option was set before")
+	{
+		UciHandlerTestFixture fix(folder);
+		fix.setoption("setoption name SyzygyPath value none");
+		CHECK(fix.capture([&] { fix.uci(); }).find("SyzygyPath:") == std::string::npos);
+		CHECK_FALSE(Syzygy::Enabled());
+	}
+	SECTION("a search is running")
+	{
+		UciHandlerTestFixture fix(folder);
+		fix.start_silent_search();
+		CHECK(fix.capture([&] { fix.uci(); }).find("SyzygyPath:") == std::string::npos);
+		CHECK_FALSE(Syzygy::Enabled());
+		// Nor can the option load or drop tables until the search ends.
+		CHECK(fix.capture([&] { fix.setoption("setoption name SyzygyPath value"); }).find("ignored") !=
+		      std::string::npos);
+		CHECK_FALSE(Syzygy::Enabled());
+		fix.stop();
+	}
+	SECTION("the folder is missing or empty")
+	{
+		UciHandlerTestFixture none;
+		UciHandlerTestFixture missing(directory.path() / "missing");
+		fs::create_directories(directory.path() / "empty");
+		UciHandlerTestFixture empty(directory.path() / "empty");
+		const std::string expected = none.capture([&] { none.uci(); });
+		CHECK(missing.capture([&] { missing.uci(); }) == expected);
+		CHECK(empty.capture([&] { empty.uci(); }) == expected);
+	}
 }
 
 TEST_CASE("Syzygy UCI: iteration and final lines agree on score and tbhits", "[syzygy][uci]")

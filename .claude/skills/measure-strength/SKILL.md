@@ -135,6 +135,12 @@ alone is worth tens of Elo and gets credited to whatever change is under test. T
 `elo-reference-v1` is the one Windows exception: its delta includes the compiler change, and
 `Run-EloMatch.ps1` warns. Never read a GCC-built CI-lab row against a local clang-cl row.
 
+## Tablebases
+
+The engine loads tables from a `syzygy` folder beside its exe unasked. The scripts here send
+`SyzygyPath none`; a new driver, or an engine driven by hand, must send it too. An empty value turns
+them back on. To measure with tables, pass `option.SyzygyPath=<dirs>` to `Run-EloMatch.ps1`.
+
 ## Speed
 
 Compare **nps**, never node counts at fixed depth. Node count is a property of the search, not the

@@ -3,6 +3,7 @@
 #include "Move.h"
 #include "defines.h"
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,15 +38,20 @@ namespace Syzygy {
 		int probed = 0; // distinct legal root moves
 	};
 
-	// Replaces the table path: directories separated by ';' on Windows and ':' elsewhere. An empty
-	// value or "<empty>" turns tables off. Must not overlap a search.
+	// Replaces the table path: directories separated by ';' on Windows and ':' elsewhere, read without
+	// their subdirectories. An empty value turns tables off; what an empty UCI option means is
+	// UciHandler's business. Must not overlap a search.
 	LoadReport SetPath(std::string_view value);
+
+	// Replaces the table path with the folder and its direct subfolders, those that hold tables, in name
+	// order. No message if there are none. Must not overlap a search.
+	LoadReport LoadFolder(const std::filesystem::path& folder);
 
 	// Ranks the root's legal moves. Empty when the root cannot be probed: no path, too many men,
 	// castling rights, no legal move, or a table missing. One caller at a time.
 	std::optional<RootVerdict> ProbeRoot(const Board& root);
 
-	// Whether SetPath() found tables to probe.
+	// Whether the last SetPath() or LoadFolder() loaded tables to probe.
 	bool Enabled() noexcept;
 
 	// What a WDL table says for the side to move with the halfmove clock at zero. A cursed win and a

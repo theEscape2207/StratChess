@@ -5,10 +5,12 @@
 #include "Game.h"
 #include "Board.h"
 #include "UCIHandler.h"
+#include "AIPerplex.h"
 #include <Tools/Perft.h>
 #include <Tools/TacticalTestRunner.h>
 #include "Eval.h"
 #include "Utils/ArgParse.h"
+#include "Utils/ExecutablePath.h"
 #include "Utils/FenBatch.h"
 #include <spdlog/spdlog.h>
 
@@ -350,7 +352,10 @@ int main(int argc, char** argv)
 			if (argc > 2 && !parse_uci_args(argc - 2, &argv[2], log_path)) {
 				return 1;
 			}
-			UciHandler handler;
+			// Release files carry no tables; a user drops them into this folder.
+			const std::filesystem::path directory = ExecutableDirectory();
+			UciHandler handler(UciHandler::DefaultSearchConfig(), nullptr,
+			                   directory.empty() ? directory : directory / "syzygy");
 			// Fatal rather than a warning: the log was asked for explicitly, and running on
 			// without it produces an empty answer to whatever question it was enabled for.
 			if (log_path && !handler.EnableCommandLog(*log_path)) {

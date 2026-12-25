@@ -258,6 +258,7 @@ def measure_ebf(exe: Path, fens: list[str], depth: int) -> list[dict[int, int]]:
     try:
         send("uci")
         read_until("uciok")
+        send("setoption name SyzygyPath value none")  # tables beside the exe load unasked
         results = []
         for fen in fens:
             send("ucinewgame")

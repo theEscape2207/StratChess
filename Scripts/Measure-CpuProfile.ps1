@@ -609,6 +609,7 @@ function Invoke-ProfiledRun {
         Send-EngineCommand $proc 'uci'
         $null = Read-EngineLine $proc '^uciok' 30000
         Send-EngineCommand $proc 'setoption name Threads value 1'
+        Send-EngineCommand $proc 'setoption name SyzygyPath value none' # tables beside the exe load unasked
         Send-EngineCommand $proc 'isready'
         $null = Read-EngineLine $proc '^readyok' 30000
 

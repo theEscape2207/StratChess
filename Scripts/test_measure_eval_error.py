@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -118,6 +119,15 @@ class SampleTest(unittest.TestCase):
         self.assertEqual(len(sampled), 30)
         self.assertEqual(stats["sampled"], 30)
 
+
+class HandshakeTest(unittest.TestCase):
+    def test_tables_are_off_before_the_first_isready(self):
+        process = mock.Mock()
+        process.stdout.readline.side_effect = ["uciok\n", "info string SyzygyPath: none\n", "readyok\n"]
+        with mock.patch.object(mee.subprocess, "Popen", return_value=process):
+            mee.StaticEval(sys.executable)  # any existing file; nothing is started
+        sent = [call.args[0] for call in process.stdin.write.call_args_list]
+        self.assertEqual(sent, ["uci\n", "setoption name SyzygyPath value none\n", "isready\n"])
 
 
 if __name__ == "__main__":

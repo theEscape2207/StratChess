@@ -95,7 +95,8 @@ param(
     # Re-tune if this ever runs on different hardware.
     [int]$Concurrency = 6,
     # Extra fastchess -engine option tokens for the candidate, space-separated
-    # (e.g. 'option.Threads=4 option.Hash=64'). Appended verbatim after args=uci.
+    # (e.g. 'option.Threads=4 option.Hash=64'). Appended verbatim after args=uci. Tablebases are
+    # off unless this sets option.SyzygyPath.
     [string]$CandidateOptions = '',
     # Extra fastchess -engine option tokens for the reference build, same format.
     [string]$ReferenceOptions = '',
@@ -238,6 +239,15 @@ function Get-OptionThreadCount {
     return ($found.Count -gt 0) ? [int]$found[-1].Groups[1].Value : 1
 }
 
+# The fastchess tokens of one side's options. A side that names no tablebase path plays without tables:
+# the engine otherwise loads them from a syzygy folder beside its exe.
+function Get-EngineOptionToken {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Options)
+    $tokens = @($Options -split '\s+' | Where-Object { $_ })
+    if (@($tokens | Where-Object { $_ -like 'option.SyzygyPath=*' }).Count -eq 0) { $tokens += 'option.SyzygyPath=none' }
+    return $tokens
+}
+
 # Two different binaries at two thread counts change two things at once: the Elo mixes the code
 # change with the Lazy SMP gain. The same binary at two counts is the
 # documented configuration comparison and stays allowed.
@@ -270,6 +280,21 @@ if ($SelfTest) {
             Write-Host "  ok    $($c.Name)" -ForegroundColor DarkGray
         } else {
             Write-Host "  FAIL  $($c.Name): expected $($c.Expect), got $got" -ForegroundColor Red
+            $failures++
+        }
+    }
+
+    $tokenCases = @(
+        @{ Name = 'no options: tables off';              Options = '';                                        Expect = 'option.SyzygyPath=none' }
+        @{ Name = 'other options are kept, tables off';  Options = 'option.Threads=4  option.Hash=64';        Expect = 'option.Threads=4 option.Hash=64 option.SyzygyPath=none' }
+        @{ Name = 'a path the caller asked for is kept'; Options = 'option.SyzygyPath=C:\tb option.Hash=64'; Expect = 'option.SyzygyPath=C:\tb option.Hash=64' }
+    )
+    foreach ($c in $tokenCases) {
+        $got = @(Get-EngineOptionToken -Options $c.Options) -join ' '
+        if ($got -ceq $c.Expect) {
+            Write-Host "  ok    $($c.Name)" -ForegroundColor DarkGray
+        } else {
+            Write-Host "  FAIL  $($c.Name): expected '$($c.Expect)', got '$got'" -ForegroundColor Red
             $failures++
         }
     }
@@ -705,9 +730,9 @@ if ($ResumeDir -ne '') {
     # Engine specs as arrays so -CandidateOptions/-ReferenceOptions (e.g. option.Threads=4)
     # splat in as extra fastchess "-engine" option tokens without disturbing the base spec.
     $candidateEngineArgs = @("cmd=$CandidateExe", "name=$candidateName", "dir=$dirA", 'args=uci')
-    if ($CandidateOptions) { $candidateEngineArgs += $CandidateOptions -split '\s+' }
+    $candidateEngineArgs += @(Get-EngineOptionToken -Options $CandidateOptions)
     $referenceEngineArgs = @("cmd=$refExe", "name=$refName", "dir=$dirB", 'args=uci')
-    if ($ReferenceOptions) { $referenceEngineArgs += $ReferenceOptions -split '\s+' }
+    $referenceEngineArgs += @(Get-EngineOptionToken -Options $ReferenceOptions)
 
     # SPRT tokens splatted the same way as the -engine option arrays above: empty
     # array = argument absent entirely, so the non-SPRT path is byte-identical to

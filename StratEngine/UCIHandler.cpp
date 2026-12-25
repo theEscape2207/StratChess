@@ -192,11 +192,10 @@ AIPerplexConfig UciHandler::DefaultSearchConfig()
 	return config;
 }
 
-UciHandler::UciHandler() : UciHandler(DefaultSearchConfig()) {}
-
-UciHandler::UciHandler(const AIPerplexConfig& config, std::shared_ptr<UciWriter> writer)
+UciHandler::UciHandler(const AIPerplexConfig& config, std::shared_ptr<UciWriter> writer,
+                       std::filesystem::path tables_folder)
     : ai_(std::make_unique<AIPerplex>(config)), writer_(writer ? std::move(writer) : std::make_shared<UciWriter>()),
-      user_tuning_(config.tuning)
+      user_tuning_(config.tuning), tables_folder_(std::move(tables_folder))
 {
 	[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
 	assert(ok && "STARTING_FEN failed to parse");
@@ -248,6 +247,10 @@ void UciHandler::cmd_uci()
 	// and an 'info' line among them is out of spec even though GUIs tolerate it.
 	send("uciok");
 	send("info string benchcontract " + std::to_string(MEASUREMENT_CONTRACT));
+	// Here rather than at process start, where the output would precede 'uci', or at the first 'go', where
+	// the disk work would run on the clock. Once only, and never under a search, which may be probing.
+	if (std::exchange(automatic_tables_due_, false) && !ai_->IsSearching())
+		send_tables_report(Syzygy::LoadFolder(tables_folder_));
 }
 
 void UciHandler::cmd_isready() { send("readyok"); }
@@ -636,7 +639,7 @@ void UciHandler::cmd_setoption(std::string_view line)
 	//   setoption name MultiPV value N
 	//   setoption name UCI_LimitStrength value true|false
 	//   setoption name UCI_Elo value N
-	//   setoption name SyzygyPath value <directories>
+	//   setoption name SyzygyPath value <directories>|none|<empty>
 	//   setoption name <tuning option> value V   (SearchTuning.def's UCI names)
 	// An unknown option name, or a malformed/missing Threads, Hash, MultiPV or UCI_Elo value, is
 	// silently ignored (standard UCI convention — same as unknown top-level
@@ -666,8 +669,7 @@ void UciHandler::cmd_setoption(std::string_view line)
 		return;
 	}
 	if (name == "SyzygyPath") {
-		for (const std::string& message : Syzygy::SetPath(value).messages)
-			send("info string SyzygyPath: " + message);
+		set_syzygy_path(value);
 		return;
 	}
 	if (name != "Threads" && name != "Hash" && name != "MultiPV" && name != "UCI_Elo") {
@@ -718,6 +720,32 @@ void UciHandler::cmd_setoption(std::string_view line)
 
 	send("info string hash " + std::to_string(result.entry_mb) + " MiB (" + std::to_string(result.bucket_count) +
 	     " buckets)");
+}
+
+// Empty means automatic, not off: Cute Chess, Scid vs PC and others send the advertised default back although
+// the user never touched it, so an empty value cannot be told from an unset one. `none` is off. A GUI's own
+// "disable" or a cleared field therefore restores the automatic folder. A directory called none is ./none.
+void UciHandler::set_syzygy_path(std::string_view value)
+{
+	automatic_tables_due_ = false;
+	if (value == "none") {
+		(void)Syzygy::SetPath("");
+		send("info string SyzygyPath: none, tablebases are off");
+		return;
+	}
+	if (!value.empty() && value != "<empty>") {
+		send_tables_report(Syzygy::SetPath(value));
+		return;
+	}
+	send_tables_report(Syzygy::LoadFolder(tables_folder_));
+	if (!Syzygy::Enabled())
+		send("info string SyzygyPath: empty, tablebases are off");
+}
+
+void UciHandler::send_tables_report(const Syzygy::LoadReport& report)
+{
+	for (const std::string& message : report.messages)
+		send("info string SyzygyPath: " + message);
 }
 
 // UCI defines a check option's values as exactly 'true' and 'false'.

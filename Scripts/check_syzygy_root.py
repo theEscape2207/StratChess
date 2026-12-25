@@ -97,13 +97,17 @@ class Engine:
         self.send("uci")
         self.until("uciok")
         self.send(f"setoption name Threads value {threads}")
-        if tables:
-            separator = ";" if sys.platform == "win32" else ":"
-            self.send(f"setoption name SyzygyPath value {separator.join(tables)}")
+        # Tables beside the engine load by themselves after uciok, and report a load of their own. This
+        # fence keeps that report out of the answer checked below.
         self.send("isready")
-        loaded = [line for line in self.until("readyok") if "SyzygyPath: found" in line]
-        if tables and not loaded:
-            raise RuntimeError("the engine did not load the tables")
+        self.until("readyok")
+        separator = ";" if sys.platform == "win32" else ":"
+        self.send(f"setoption name SyzygyPath value {separator.join(tables) if tables else 'none'}")
+        self.send("isready")
+        answer = self.until("readyok")
+        if tables and not tables_loaded(answer):
+            self.close()
+            raise RuntimeError(f"the engine did not load the tables: {answer[:-1]}")
 
     def send(self, line):
         self.process.stdin.write(line + "\n")
@@ -128,6 +132,12 @@ class Engine:
     def close(self):
         self.send("quit")
         self.process.wait(timeout=30)
+
+
+def tables_loaded(answer):
+    """Whether the engine's answer to setoption SyzygyPath reports tables found and in use."""
+    return any("SyzygyPath: found" in line for line in answer) \
+        and not any("tablebases are off" in line for line in answer)
 
 
 def parse_info(line):
@@ -189,6 +199,9 @@ def check_results(oracle, args, rng):
                     if tables and hits != len(ranks):
                         wrong_report += 1
                         print(f"  tbhits {hits}, expected {len(ranks)}: {board.fen()}")
+                    if not tables and hits:
+                        failures += 1
+                        print(f"  tbhits {hits} in the run without tables: {board.fen()}")
                     if result == "edge":
                         edges += 1
                         continue
@@ -322,6 +335,13 @@ def self_test():
         ("an info line's score and tbhits",
          parse_info("info depth 3 seldepth 5 score cp -20000 nodes 9 nps 9 hashfull 0 time 1 tbhits 14 pv a1a2"),
          (("cp", -20000), 14)),
+        ("a load that worked", tables_loaded(["info string SyzygyPath: found 6 WDL and 6 DTZ files, 5 men or fewer"]), True),
+        ("a missing directory is no load",
+         tables_loaded(["info string SyzygyPath: cannot read directory: x",
+                        "info string SyzygyPath: no WDL tables of 5 men or fewer found, tablebases are off"]), False),
+        ("files that could not be loaded are no load",
+         tables_loaded(["info string SyzygyPath: found 1 WDL and 0 DTZ files, 5 men or fewer",
+                        "info string SyzygyPath: none of the files could be loaded, tablebases are off"]), False),
         ("no tbhits field", parse_info("info depth 3 score mate 4 nodes 9 pv a1a2"), (("mate", 4), 0)),
         ("a win reports itself or a mate",
          (score_matches(("cp", 20000), "win"), score_matches(("mate", 4), "win"), score_matches(("cp", 310), "win"),
