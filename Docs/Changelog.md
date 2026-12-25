@@ -24,6 +24,21 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: Skill gate covers measuring scripts
+
+### Added
+- **In Claude Code, the first run of a measuring script in a session is denied until skill `measure-strength` is
+  loaded.** Long timing runs were started without the skill, so without the owner's go, and had to be
+  redone. Naming a script in a search or git command, its `-?` help and its `-SelfTest` all pass.
+- The gate interrupts once and does not prove a load: a plain retry passes. It misses a script started through a
+  variable, a job, `cmd` or another script, and it does not cover Codex. Each shell command naming a `.ps1` costs one
+  extra `pwsh` start.
+
+### Changed
+- `New-PullRequest.ps1` reminds about `search-reviewer` for static exchange, transposition table, correction
+  history, iteration policy, search control, search limits, `TimeManager.h` and `SearchTuning.def`, and about `eval-reviewer` for
+  `PawnCache.h`. These were reviewed areas with no reminder.
+
 ## 2026-12-25: One en-passant legality test (#1173)
 
 ### Changed

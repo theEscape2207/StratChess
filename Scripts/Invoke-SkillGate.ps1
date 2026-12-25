@@ -1,34 +1,43 @@
 <#
 .SYNOPSIS
-    PreToolUse hook: interrupts the first edit per session to a file type that has a skill, unless
-    that skill was already loaded. As a PostToolUse hook on Claude Code's Skill tool it records the load.
+    PreToolUse hook: interrupts the first edit per session to a file type that has a skill, and the
+    first run of a measuring script, unless that skill was already loaded. As a PostToolUse hook on
+    Claude Code's Skill tool it records the load.
 
 .DESCRIPTION
-    A skill's description is matched against the task, not the file being edited. This hook fires
-    on the edit itself: the first edit to a matching file in a session is denied with "load skill
-    X, then retry"; the retry and every later edit pass.
+    A skill's description is matched against the task, not the file being edited or the script being
+    run. This hook fires on the action itself: the first matching edit or run in a session is denied
+    with "load skill X, then retry"; the retry and every later one pass.
 
     It interrupts; it does not prove a load. The marker records the denial, so a retry without
     loading the skill also passes. A load signal is used only to pre-create the marker: Claude
-    Code's Skill tool runs this script as a PostToolUse hook, so an edit after the load is never
+    Code's Skill tool runs this script as a PostToolUse hook, so a call after the load is never
     denied. Codex loads a skill by reading its file, which raises no event, so it keeps the one
-    denial; a missed signal falls back to the same, never to blocking every edit.
+    denial; a missed signal falls back to the same, never to blocking every call.
 
     Fails open: a missing session id, unparseable input, an unwritable marker or any error allows
-    the edit. The marker is created with CreateNew, so concurrent edits yield one denial.
+    the call. The marker is created with CreateNew, so concurrent calls yield one denial.
 
     Reads the hook JSON on stdin from either host:
       Claude Code  Edit/Write          tool_input.file_path
+      Claude Code  Bash/PowerShell     tool_input.command
       Claude Code  Skill (PostToolUse) tool_input.skill, "<plugin>:<skill>" for a plugin skill
       Codex        apply_patch         tool_input.command (every "*** ... File:" line)
 
-    Not covered: edits made through a shell.
+    Only running a measuring script counts. Naming one in a search or a git command must pass
+    without spending the session's one denial, and so must its -? help and -SelfTest.
 
-    $SkillFileSets is the single list of patterns. The Claude config repeats each one as an
+    Not covered: edits made through a shell; a measuring script started through a variable, a
+    job, cmd or another script; any command in Codex, whose hooks have no `if` filter, so the gate would add
+    a pwsh start to every shell call.
+
+    $SkillFileSets is the single list of file patterns. The Claude config repeats each one as an
     Edit(...) and a Write(...) `if` rule, and -SelfTest fails when the two drift apart.
+    $SkillScriptSets lists the measuring scripts; the config holds one broad `*.ps1` rule per shell.
 
 .PARAMETER SelfTest
-    Run the decision cases, the concurrent-marker case and the hook-config checks, then exit.
+    Run the decision and command-reading cases, the script-list check, the concurrent-marker case
+    and the hook-config checks, then exit.
 
 .HOW TO INVOKE
     Registered in .claude/settings.json and .codex/hooks.json; not run by hand.
@@ -54,6 +63,14 @@ $script:SkillFileSets = [ordered]@{
     'writing-for-agents' = @('**/CLAUDE.md', '**/AGENTS.md', '**/.claude/skills/**', '**/.agents/skills/**',
                              '**/.claude/agents/**', '**/.codex/agents/**')
 }
+
+# Scripts whose run needs the skill: those that time something or play games.
+$script:SkillScriptSets = [ordered]@{
+    'measure-strength' = @('Compare-Bench', 'Compare-BenchLinux', 'Compare-WallClock', 'Measure-CpuProfile',
+                           'Measure-UciLatency', 'Run-Bench', 'Run-EloMatch', 'Run-UciEloCalibration',
+                           'Start-StrengthLab')
+}
+$script:ShellRules = @('Bash(*.ps1*)', 'PowerShell(*.ps1*)')
 
 function ConvertTo-PathRegex {
     param([Parameter(Mandatory)][string]$Pattern)
@@ -84,6 +101,187 @@ function Get-EditedPath {
         foreach ($m in [regex]::Matches($patch, $rx)) { $found += $m.Groups[1].Value }
     }
     return $found
+}
+
+# Index of the parenthesis closing the one before $Start, or the text's end.
+function Find-ClosingParen {
+    param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][int]$Start)
+
+    $depth = 1
+    for ($i = $Start; $i -lt $Source.Length; $i++) {
+        if ($Source[$i] -eq '(') { $depth++ }
+        elseif ($Source[$i] -eq ')') { $depth--; if ($depth -eq 0) { return $i } }
+    }
+    return $Source.Length
+}
+
+# Each simple command in a Bash text as one array of words, quotes removed. Comments and heredoc
+# bodies are skipped; the commands inside $(...) follow as commands of their own.
+function Get-BashCommand {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Source)
+
+    $lf = [char]10
+    $commands = [System.Collections.Generic.List[string[]]]::new()
+    $words = [System.Collections.Generic.List[string]]::new()
+    $word = [System.Text.StringBuilder]::new()
+    $nested = [System.Collections.Generic.List[string]]::new()
+    $heredocs = [System.Collections.Generic.Queue[string]]::new()
+    $endWord = { if ($word.Length -gt 0) { $words.Add($word.ToString()); $null = $word.Clear() } }
+    $endCommand = { & $endWord; if ($words.Count -gt 0) { $commands.Add($words.ToArray()); $words.Clear() } }
+
+    $text = $Source.Replace("`r`n", "`n")
+    for ($i = 0; $i -lt $text.Length; $i++) {
+        $c = $text[$i]
+        $next = if ($i + 1 -lt $text.Length) { $text[$i + 1] } else { [char]0 }
+        if ($c -eq '\') {
+            if ($next -ne $lf) { $null = $word.Append($next) }
+            $i++
+        }
+        elseif ($c -eq "'") {
+            $close = $text.IndexOf("'", $i + 1)
+            if ($close -lt 0) { $close = $text.Length }
+            $null = $word.Append($text, $i + 1, $close - $i - 1)
+            $i = $close
+        }
+        elseif ($c -eq '"') {
+            for ($i++; $i -lt $text.Length -and $text[$i] -ne '"'; $i++) {
+                if ($text[$i] -eq '\' -and $i + 1 -lt $text.Length -and $text[$i + 1] -in '"', '\', '$') { $i++ }
+                elseif ($text[$i] -eq '$' -and $i + 1 -lt $text.Length -and $text[$i + 1] -eq '(') {
+                    $close = Find-ClosingParen -Source $text -Start ($i + 2)
+                    $nested.Add($text.Substring($i + 2, $close - $i - 2))
+                    $i = $close
+                    continue
+                }
+                $null = $word.Append($text[$i])
+            }
+        }
+        elseif ($c -in '$', '<', '>' -and $next -eq '(') {
+            $close = Find-ClosingParen -Source $text -Start ($i + 2)
+            $nested.Add($text.Substring($i + 2, $close - $i - 2))
+            $null = $word.Append($c)
+            $i = $close
+        }
+        elseif ($c -eq '(' -and $word.Length -gt 0 -and $word[$word.Length - 1] -eq '=') {
+            # An array assignment holds data, not commands.
+            $i = Find-ClosingParen -Source $text -Start ($i + 1)
+        }
+        elseif ($c -eq '#' -and $word.Length -eq 0) {
+            while ($i + 1 -lt $text.Length -and $text[$i + 1] -ne $lf) { $i++ }
+        }
+        elseif ($c -eq '<' -and $next -eq '<') {
+            $tag = [regex]::new('\G<<(?!<)-?[ \t]*(["'']?)([^\s"'';|&<>()]+)\1').Match($text, $i)
+            if ($tag.Success) { $heredocs.Enqueue($tag.Groups[2].Value); $i += $tag.Length - 1 }
+            else { $i += 2 }
+        }
+        elseif ($c -eq '>') {
+            & $endWord
+            $null = $word.Append($c)
+            if ($next -eq '&') { $i++ }
+        }
+        elseif ($c -eq $lf) {
+            & $endCommand
+            while ($heredocs.Count -gt 0) {
+                $body = [regex]::new('(?m)^\t*' + [regex]::Escape($heredocs.Dequeue()) + '$').Match($text, $i + 1)
+                $i = if ($body.Success) { $body.Index + $body.Length } else { $text.Length }
+            }
+        }
+        elseif ([char]::IsWhiteSpace($c)) { & $endWord }
+        elseif ($c -in ';', '|', '&', '(', ')', [char]96) { & $endCommand }
+        else { $null = $word.Append($c) }
+    }
+    & $endCommand
+    foreach ($command in $commands) { , $command }
+    foreach ($inner in $nested) { Get-BashCommand -Source $inner }
+}
+
+# The same for a PowerShell text, from PowerShell's own parser.
+function Get-PowerShellCommand {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Source)
+
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($Source, [ref]$null, [ref]$null)
+    foreach ($call in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $callWords = @(foreach ($element in $call.CommandElements) {
+                if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
+                    "-$($element.ParameterName)"
+                    if ($element.Argument) { $element.Argument.Extent.Text }
+                }
+                elseif ($element.PSObject.Properties['Value']) { [string]$element.Value }
+                elseif ($element -is [System.Management.Automation.Language.ArrayLiteralAst] -or
+                    $element -is [System.Management.Automation.Language.ArrayExpressionAst]) {
+                    $element.FindAll({ param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) |
+                        ForEach-Object Value
+                }
+                elseif ($element -is [System.Management.Automation.Language.ParenExpressionAst]) {
+                    # (Join-Path $root 'Scripts\X.ps1') stands for the script its last string names.
+                    $strings = @($element.FindAll({ param($node) $node.PSObject.Properties['Value'] -and $node.Value -is [string] }, $true))
+                    if ($strings.Count -gt 0) { $strings[-1].Value } else { $element.Extent.Text }
+                }
+                else { $element.Extent.Text }
+            })
+        , [string[]]$callWords
+    }
+}
+
+# The base name of the .ps1 a command runs, or nothing. A -? or -SelfTest call does not count.
+function Get-CommandScript {
+    param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Words)
+
+    # Shell keywords, prefix commands with their options, and assignments come before the program.
+    $at = 0
+    while ($at -lt $Words.Count -and
+        $Words[$at] -match '^(?:then|do|else|if|while|until|!|\{|time|timeout|nohup|nice|env|exec|stdbuf|winpty|\w+=.*|-.*|\d+[smh]?)$') { $at++ }
+    if ($at -ge $Words.Count) { return }
+    $program = ($Words[$at] -split '[\\/]')[-1] -replace '\.exe$', ''
+    $rest = @($Words | Select-Object -Skip ($at + 1))
+
+    if ($program -match '^([\w-]+)\.ps1$') {
+        $script = $Matches[1]
+        if (@($rest | Where-Object { $_ -match '^-(?:\?|SelfTest)(?::|$)' }).Count -eq 0) { $script }
+    }
+    elseif ($program -in 'bash', 'sh') {
+        for ($i = 0; $i -lt $rest.Count - 1; $i++) {
+            if ($rest[$i] -cmatch '^-\w*c$') { Get-RunScript -CommandLine $rest[$i + 1] -Shell 'Bash'; return }
+        }
+    }
+    elseif ($program -in 'Start-Process', 'saps', 'start') {
+        $shellAt = @($rest | Where-Object { $_ -match '(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$' })
+        if ($shellAt.Count -eq 0) { return }
+        # The started shell's words follow -ArgumentList, or the shell itself when that is left out.
+        $from = 0
+        while ($from -lt $rest.Count -and $rest[$from] -notin '-ArgumentList', '-Args') { $from++ }
+        if ($from -eq $rest.Count) { $from = [array]::IndexOf($rest, $shellAt[0]) }
+        # One string can hold every argument, with its own quotes around a path.
+        $started = @(foreach ($argument in @($rest | Select-Object -Skip ($from + 1))) {
+                if ($argument -like '-* *') { [regex]::Matches($argument, '"[^"]*"|[^\s"]+') | ForEach-Object { $_.Value.Trim('"') } }
+                else { $argument.Trim('"') }
+            })
+        Get-CommandScript -Words (@('pwsh') + $started)
+    }
+    elseif ($program -in 'pwsh', 'powershell') {
+        for ($i = 0; $i -lt $rest.Count; $i++) {
+            if ($rest[$i] -in '-Command', '-c') {
+                Get-RunScript -CommandLine (@($rest | Select-Object -Skip ($i + 1)) -join ' ') -Shell 'PowerShell'
+                return
+            }
+            if ($rest[$i] -in '-ExecutionPolicy', '-ep', '-ex', '-exec', '-WorkingDirectory', '-wd', '-WindowStyle', '-w',
+                '-OutputFormat', '-o', '-InputFormat', '-ConfigurationName', '-SettingsFile') { $i++; continue }
+            if ($rest[$i] -like '-*') { continue }
+            # The value of -File, or a bare path: only a script can run from here.
+            if ($rest[$i] -like '*.ps1') { Get-CommandScript -Words @($rest | Select-Object -Skip $i) }
+            return
+        }
+    }
+}
+
+# The base names of the .ps1 scripts a shell command runs.
+function Get-RunScript {
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$CommandLine,
+        [Parameter(Mandatory)][ValidateSet('Bash', 'PowerShell')][string]$Shell
+    )
+
+    $found = @(if ($Shell -eq 'Bash') { Get-BashCommand -Source $CommandLine } else { Get-PowerShellCommand -Source $CommandLine })
+    foreach ($words in $found) { Get-CommandScript -Words $words }
 }
 
 # Repo-relative with forward slashes, or $null for a path outside the repository.
@@ -137,23 +335,36 @@ function Get-GateOutput {
             $loaded = Get-Field $toolInput 'skill'
             if ($loaded -is [string] -and $loaded) {
                 $loaded = ($loaded -split ':')[-1]
-                if ($script:SkillFileSets.Contains($loaded)) {
+                if ($script:SkillFileSets.Contains($loaded) -or $script:SkillScriptSets.Contains($loaded)) {
                     $null = New-GateMarker -Directory $MarkerDir -Session $session -Skill $loaded
                 }
             }
             return ''
         }
-        $cwd = Get-Field $hook 'cwd'
-        if (-not ($cwd -is [string] -and $cwd)) { $cwd = $Root }
-
         $hits = [ordered]@{}
-        foreach ($edited in @(Get-EditedPath $toolInput)) {
-            $rel = Get-RepoRelativePath -Path $edited -Base $cwd -Root $Root
-            if (-not $rel) { continue }
-            foreach ($skill in $script:SkillFileSets.Keys) {
-                if ($hits.Contains($skill)) { continue }
-                foreach ($pattern in $script:SkillFileSets[$skill]) {
-                    if ($rel -match (ConvertTo-PathRegex $pattern)) { $hits[$skill] = $rel; break }
+        $toolName = Get-Field $hook 'tool_name'
+        if ($toolName -in 'Bash', 'PowerShell') {
+            $commandLine = Get-Field $toolInput 'command'
+            if (-not ($commandLine -is [string])) { return '' }
+            foreach ($ran in @(Get-RunScript -CommandLine $commandLine -Shell $toolName)) {
+                foreach ($skill in $script:SkillScriptSets.Keys) {
+                    if (-not $hits.Contains($skill) -and $script:SkillScriptSets[$skill] -contains $ran) {
+                        $hits[$skill] = "running $ran.ps1"
+                    }
+                }
+            }
+        }
+        else {
+            $cwd = Get-Field $hook 'cwd'
+            if (-not ($cwd -is [string] -and $cwd)) { $cwd = $Root }
+            foreach ($edited in @(Get-EditedPath $toolInput)) {
+                $rel = Get-RepoRelativePath -Path $edited -Base $cwd -Root $Root
+                if (-not $rel) { continue }
+                foreach ($skill in $script:SkillFileSets.Keys) {
+                    if ($hits.Contains($skill)) { continue }
+                    foreach ($pattern in $script:SkillFileSets[$skill]) {
+                        if ($rel -match (ConvertTo-PathRegex $pattern)) { $hits[$skill] = "editing $rel"; break }
+                    }
                 }
             }
         }
@@ -163,9 +374,9 @@ function Get-GateOutput {
             })
         if ($due.Count -eq 0) { return '' }
 
-        $asks = @(foreach ($skill in $due) { 'load skill `{0}` before editing {1}' -f $skill, $hits[$skill] })
+        $asks = @(foreach ($skill in $due) { 'load skill `{0}` before {1}' -f $skill, $hits[$skill] })
         $reason = 'Skill gate: ' + ($asks -join '; ') +
-            ', then retry this edit. The gate fires once per skill per session.'
+            ', then retry. The gate fires once per skill per session.'
         $decision = @{
             hookSpecificOutput = @{
                 hookEventName            = 'PreToolUse'
@@ -221,6 +432,14 @@ if ($SelfTest) {
         @{ Name = 'CLAUDE.md edit after the plugin load -> allowed'; Json = (New-HookJson 's14' 'Edit' @{ file_path = 'CLAUDE.md' });                            Expect = @() }
         @{ Name = 'unrelated skill load -> gate stays armed';        Json = (New-HookJson 's15' 'Skill' @{ skill = 'tdd' });                                     Expect = @() }
         @{ Name = '.ps1 edit after unrelated load -> write-powershell'; Json = (New-HookJson 's15' 'Edit' @{ file_path = $ps1Abs });                             Expect = @('write-powershell') }
+        @{ Name = 'Bash pwsh -File run -> measure-strength';         Json = (New-HookJson 's16' 'Bash' @{ command = 'pwsh -ExecutionPolicy Bypass -File C:/repo/Scripts/Run-Bench.ps1 -Rounds 3' }); Expect = @('measure-strength') }
+        @{ Name = 'FALSIFY: the retry -> allowed';                   Json = (New-HookJson 's16' 'Bash' @{ command = 'pwsh -File C:/repo/Scripts/Run-Bench.ps1' }); Expect = @() }
+        @{ Name = 'PowerShell run -> measure-strength';              Json = (New-HookJson 's17' 'PowerShell' @{ command = '$r = & .\Scripts\Run-EloMatch.ps1 -Sprt Gain' }); Expect = @('measure-strength') }
+        @{ Name = 'a search for the name -> allowed';                Json = (New-HookJson 's18' 'Bash' @{ command = 'grep -nE "Run-Bench.ps1|Run-EloMatch.ps1" Docs/Workflow.md' }); Expect = @() }
+        @{ Name = 'FALSIFY: the search left the gate armed';         Json = (New-HookJson 's18' 'Bash' @{ command = 'pwsh -File Scripts/Run-Bench.ps1' }); Expect = @('measure-strength') }
+        @{ Name = 'Skill load measure-strength -> allowed';          Json = (New-HookJson 's19' 'Skill' @{ skill = 'measure-strength' }); Expect = @() }
+        @{ Name = 'FALSIFY: a run after the load -> allowed';        Json = (New-HookJson 's19' 'Bash' @{ command = 'pwsh -File Scripts/Run-Bench.ps1' }); Expect = @() }
+        @{ Name = 'shell call without a command -> allowed';         Json = (New-HookJson 's20' 'Bash' @{ description = 'x' }); Expect = @() }
     )
 
     foreach ($c in $cases) {
@@ -240,6 +459,75 @@ if ($SelfTest) {
         }
     }
 
+    $bench = 'Scripts/Run-Bench.ps1'
+    $runCases = @(
+        @{ Name = 'Bash: quoted path with a space';   Line = 'pwsh -NoProfile -File "C:/my repo/Scripts/Run-Bench.ps1" -Rounds 3'; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: options, no -File';          Line = "pwsh -NoProfile -ExecutionPolicy Bypass $bench"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: full pwsh path';             Line = ('"C:/Program Files/PowerShell/7/pwsh.exe" -File ' + $bench); Expect = 'Run-Bench' }
+        @{ Name = 'Bash: path from $(...)';           Line = 'pwsh -File "$(git rev-parse --show-toplevel)/Scripts/Run-Bench.ps1"'; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: -Command string';            Line = 'pwsh -Command "& ./Scripts/Run-Bench.ps1 -Rounds 1"'; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: -Command, unquoted';         Line = "pwsh -Command ./$bench"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: bash -lc';                   Line = "bash -lc 'pwsh -File $bench'"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: after a build';              Line = "./build.ps1 main && pwsh -File $bench"; Expect = 'build,Run-Bench' }
+        @{ Name = 'Bash: behind timeout';             Line = "timeout -k 5 900 pwsh -File $bench 2>&1 | tail -5"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: in a loop';                  Line = "for i in 1 2; do pwsh -File $bench; done"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: line continuation';          Line = "pwsh -File \`n  $bench"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: after an apostrophe comment'; Line = "# don't forget`npwsh -File $bench`necho 'done'"; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: after a heredoc';            Line = "cat > x <<'EOF'`ntext`nEOF`npwsh -File $bench"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: bare path';            Line = '.\Scripts\Run-Bench.ps1'; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: call operator, assigned'; Line = '$out=& "C:\my repo\Scripts\Run-Bench.ps1" -Rounds 3'; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: Start-Process list';   Line = "Start-Process pwsh -ArgumentList '-NoProfile','-File','$bench' -NoNewWindow"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: Start-Process string'; Line = "Start-Process -FilePath pwsh -ArgumentList '-File $bench -Rounds 3'"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: Start-Process, options first'; Line = ('Start-Process -FilePath "pwsh.exe" -WindowStyle Hidden -RedirectStandardOutput o.txt -ArgumentList "-NoProfile","-File","' + $bench + '"'); Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: Start-Process, inner quotes'; Line = "Start-Process pwsh -ArgumentList '-File `"C:\my repo\Scripts\Run-Bench.ps1`"'"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: call through Join-Path'; Line = '& (Join-Path $repo ''Scripts\Run-Bench.ps1'') -Rounds 3'; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: -File through Join-Path'; Line = 'pwsh -exec bypass -File (Join-Path $PWD "Scripts/Run-Bench.ps1")'; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: redirect without a space';   Line = "pwsh -File $bench>out.txt 2>&1"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: comment naming -?';    Line = "pwsh -File $bench # see -?"; Expect = 'Run-Bench' }
+        @{ Name = 'FALSIFY Bash: grep -c, not -Command'; Line = 'grep -c "Run-Bench.ps1" Docs/Workflow.md'; Expect = '' }
+        @{ Name = 'FALSIFY Bash: escaped alternation'; Line = 'grep -E Run-Bench.ps1\|Run-EloMatch.ps1 x'; Expect = '' }
+        @{ Name = 'FALSIFY Bash: assignment';         Line = ('X=' + $bench + '; ls $X'); Expect = '' }
+        @{ Name = 'FALSIFY Bash: git add, brace list'; Line = 'git add Scripts/{Run-Bench.ps1,Run-EloMatch.ps1}'; Expect = '' }
+        @{ Name = 'FALSIFY Bash: commit message';     Line = 'git commit -m "Fix; Run-Bench.ps1 rounds"'; Expect = '' }
+        @{ Name = 'FALSIFY Bash: heredoc body';       Line = "cat > x.md <<'EOF'`npwsh -File $bench`nEOF"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: heredoc in $(...)';  Line = ('git commit -m "$(cat <<''EOF''' + "`nRun-Bench.ps1 don't`nEOF`n)" + '"'); Expect = '' }
+        @{ Name = 'FALSIFY Bash: comment';            Line = "# pwsh -File $bench`nls"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: process substitution'; Line = "diff <(git show HEAD:$bench) $bench"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: array of names';     Line = "files=($bench Scripts/Run-EloMatch.ps1); ls"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: command -v';         Line = "command -v $bench"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: self-test, redirected'; Line = "pwsh -File $bench -SelfTest>o.txt"; Expect = '' }
+        @{ Name = 'FALSIFY PowerShell: Test-Path';    Line = 'Test-Path (Join-Path $PWD "Scripts/Run-Bench.ps1")'; Expect = '' }
+        @{ Name = 'FALSIFY Bash: test -f';            Line = "test -f $bench"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: quoted help switch'; Line = "pwsh -File $bench '-?'"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: self-test';          Line = 'pwsh -File Scripts/Compare-Bench.ps1 -SelfTest'; Expect = '' }
+        @{ Name = 'FALSIFY Bash: argument to another'; Line = "pwsh -File Scripts/Test-ScriptTraps.ps1 -Path $bench"; Expect = 'Test-ScriptTraps' }
+        @{ Name = 'FALSIFY PowerShell: path as data'; Line = ('$p = "' + $bench + '"; $all = @("' + $bench + '")'); Expect = '' }
+        @{ Name = 'FALSIFY PowerShell: method argument'; Line = "[IO.File]::ReadAllText('$bench')"; Expect = '' }
+        @{ Name = 'FALSIFY PowerShell: piped string'; Line = "'$bench' | Get-Item"; Expect = '' }
+        @{ Name = 'FALSIFY PowerShell: here-string';  Line = "git commit -m @'`nDon't`nRun-Bench.ps1 rounds`n'@"; Expect = '' }
+        @{ Name = 'FALSIFY PowerShell: help';         Line = ".\$bench -?"; Expect = '' }
+    )
+    foreach ($c in $runCases) {
+        $got = @(Get-RunScript -CommandLine $c.Line -Shell (@('Bash', 'PowerShell')[[int]($c.Name -match 'PowerShell:')])) -join ','
+        if ($got -eq $c.Expect) { Write-Host "  PASS  run: $($c.Name)" }
+        else { Write-Host "  FAIL  run: $($c.Name): got [$got], expected [$($c.Expect)]"; $failed++ }
+    }
+
+    # Every listed script exists, and every script that announces quiet windows is listed.
+    $gated = @($script:SkillScriptSets.Values | ForEach-Object { $_ })
+    $gone = @($gated | Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "$_.ps1")) })
+    $quietUsers = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' |
+            Where-Object { Select-String -LiteralPath $_.FullName -Pattern '^\. \(Join-Path \$PSScriptRoot ''QuietWindow\.ps1''\)' -Quiet } |
+            ForEach-Object BaseName)
+    $ungated = @($quietUsers | Where-Object { $gated -notcontains $_ })
+    if ($quietUsers.Count -gt 0 -and $gone.Count -eq 0 -and $ungated.Count -eq 0) {
+        Write-Host "  PASS  measuring scripts: $($gated.Count) exist, all $($quietUsers.Count) quiet-window scripts gated"
+    }
+    else {
+        Write-Host "  FAIL  measuring scripts: missing [$($gone -join ', ')], ungated [$($ungated -join ', ')], quiet-window users $($quietUsers.Count)"
+        $failed++
+    }
+
     # Concurrent matching edits in one session: exactly one call may create the marker.
     $markerDef = ${function:New-GateMarker}.ToString()
     $created = @(1..8 | ForEach-Object -ThrottleLimit 8 -Parallel {
@@ -249,7 +537,8 @@ if ($SelfTest) {
     if ($created.Count -eq 1) { Write-Host '  PASS  8 concurrent markers -> one denial' }
     else { Write-Host "  FAIL  8 concurrent markers -> $($created.Count) denials, expected 1"; $failed++ }
 
-    # The Claude config must carry an Edit and a Write rule for every pattern, and no other.
+    # The Claude config must carry an Edit and a Write rule for every pattern, the shell rules, and
+    # no other.
     $claude = Get-Content -LiteralPath (Join-Path $repoRoot '.claude/settings.json') -Raw | ConvertFrom-Json
     $rules = @(foreach ($group in @($claude.hooks.PreToolUse)) {
             foreach ($h in @($group.hooks)) {
@@ -258,7 +547,7 @@ if ($SelfTest) {
         })
     $wanted = @(foreach ($pattern in @($script:SkillFileSets.Values | ForEach-Object { $_ })) {
             "Edit($pattern)"; "Write($pattern)"
-        })
+        }) + $script:ShellRules
     $missing = @($wanted | Where-Object { $rules -notcontains $_ })
     $extra = @($rules | Where-Object { $wanted -notcontains $_ })
     if ($missing.Count -eq 0 -and $extra.Count -eq 0) {
@@ -300,6 +589,6 @@ try {
     if ($out) { [Console]::Out.Write($out) }
 }
 catch {
-    # Fail open: a broken gate must never stop edits.
+    # Fail open: a broken gate must never stop a call.
 }
 exit 0

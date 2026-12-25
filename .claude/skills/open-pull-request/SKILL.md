@@ -86,8 +86,8 @@ Match by what the change can alter, not by file name; the same rule routes a des
   `SearchLimits.*`.
 - Both, when a change crosses — an eval change aimed at pruning, or a search change reading eval.
 
-They run on the session's model whatever the code-review mode. `New-PullRequest.ps1` only reminds, and
-not for every file above, so its silence is no reason to skip.
+They run on the session's model whatever the code-review mode. `New-PullRequest.ps1` only reminds,
+and by file name, so its silence is no reason to skip.
 
 Brief a reviewer with the diff as a file, the tests already run with their results, and for a
 specialised reviewer also the issue, the design doc and its `.domain-review.md` if they exist, and
