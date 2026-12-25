@@ -155,11 +155,15 @@ function Get-BashCommand {
                 $null = $word.Append($text[$i])
             }
         }
-        elseif ($c -eq '$' -and $next -eq '(') {
+        elseif ($c -in '$', '<', '>' -and $next -eq '(') {
             $close = Find-ClosingParen -Source $text -Start ($i + 2)
             $nested.Add($text.Substring($i + 2, $close - $i - 2))
-            $null = $word.Append('$')
+            $null = $word.Append($c)
             $i = $close
+        }
+        elseif ($c -eq '(' -and $word.Length -gt 0 -and $word[$word.Length - 1] -eq '=') {
+            # An array assignment holds data, not commands.
+            $i = Find-ClosingParen -Source $text -Start ($i + 1)
         }
         elseif ($c -eq '#' -and $word.Length -eq 0) {
             while ($i + 1 -lt $text.Length -and $text[$i + 1] -ne $lf) { $i++ }
@@ -169,7 +173,11 @@ function Get-BashCommand {
             if ($tag.Success) { $heredocs.Enqueue($tag.Groups[2].Value); $i += $tag.Length - 1 }
             else { $i += 2 }
         }
-        elseif ($c -eq '>' -and $next -eq '&') { $i++ }
+        elseif ($c -eq '>') {
+            & $endWord
+            $null = $word.Append($c)
+            if ($next -eq '&') { $i++ }
+        }
         elseif ($c -eq $lf) {
             & $endCommand
             while ($heredocs.Count -gt 0) {
@@ -203,6 +211,11 @@ function Get-PowerShellCommand {
                     $element.FindAll({ param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true) |
                         ForEach-Object Value
                 }
+                elseif ($element -is [System.Management.Automation.Language.ParenExpressionAst]) {
+                    # (Join-Path $root 'Scripts\X.ps1') stands for the script its last string names.
+                    $strings = @($element.FindAll({ param($node) $node.PSObject.Properties['Value'] -and $node.Value -is [string] }, $true))
+                    if ($strings.Count -gt 0) { $strings[-1].Value } else { $element.Extent.Text }
+                }
                 else { $element.Extent.Text }
             })
         , [string[]]$callWords
@@ -216,14 +229,14 @@ function Get-CommandScript {
     # Shell keywords, prefix commands with their options, and assignments come before the program.
     $at = 0
     while ($at -lt $Words.Count -and
-        $Words[$at] -match '^(?:then|do|else|if|while|until|!|\{|time|timeout|nohup|nice|env|exec|command|\w+=.*|-.*|\d+[smh]?)$') { $at++ }
+        $Words[$at] -match '^(?:then|do|else|if|while|until|!|\{|time|timeout|nohup|nice|env|exec|stdbuf|winpty|\w+=.*|-.*|\d+[smh]?)$') { $at++ }
     if ($at -ge $Words.Count) { return }
     $program = ($Words[$at] -split '[\\/]')[-1] -replace '\.exe$', ''
     $rest = @($Words | Select-Object -Skip ($at + 1))
 
     if ($program -match '^([\w-]+)\.ps1$') {
         $script = $Matches[1]
-        if (@($rest | Where-Object { $_ -in '-?', '-SelfTest' }).Count -eq 0) { $script }
+        if (@($rest | Where-Object { $_ -match '^-(?:\?|SelfTest)(?::|$)' }).Count -eq 0) { $script }
     }
     elseif ($program -in 'bash', 'sh') {
         for ($i = 0; $i -lt $rest.Count - 1; $i++) {
@@ -231,11 +244,18 @@ function Get-CommandScript {
         }
     }
     elseif ($program -in 'Start-Process', 'saps', 'start') {
-        # -ArgumentList may be one string or several; both read as the started program's words.
-        $started = @(($rest -join ' ') -split '\s+' | Where-Object { $_ -and $_ -notin '-FilePath', '-ArgumentList', '-Args' })
-        $first = 0
-        while ($first -lt $started.Count -and $started[$first] -notmatch '(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$') { $first++ }
-        if ($first -lt $started.Count) { Get-CommandScript -Words @($started | Select-Object -Skip $first) }
+        $shellAt = @($rest | Where-Object { $_ -match '(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$' })
+        if ($shellAt.Count -eq 0) { return }
+        # The started shell's words follow -ArgumentList, or the shell itself when that is left out.
+        $from = 0
+        while ($from -lt $rest.Count -and $rest[$from] -notin '-ArgumentList', '-Args') { $from++ }
+        if ($from -eq $rest.Count) { $from = [array]::IndexOf($rest, $shellAt[0]) }
+        # One string can hold every argument, with its own quotes around a path.
+        $started = @(foreach ($argument in @($rest | Select-Object -Skip ($from + 1))) {
+                if ($argument -like '-* *') { [regex]::Matches($argument, '"[^"]*"|[^\s"]+') | ForEach-Object { $_.Value.Trim('"') } }
+                else { $argument.Trim('"') }
+            })
+        Get-CommandScript -Words (@('pwsh') + $started)
     }
     elseif ($program -in 'pwsh', 'powershell') {
         for ($i = 0; $i -lt $rest.Count; $i++) {
@@ -243,7 +263,7 @@ function Get-CommandScript {
                 Get-RunScript -CommandLine (@($rest | Select-Object -Skip ($i + 1)) -join ' ') -Shell 'PowerShell'
                 return
             }
-            if ($rest[$i] -in '-ExecutionPolicy', '-ep', '-ex', '-WorkingDirectory', '-wd', '-WindowStyle', '-w',
+            if ($rest[$i] -in '-ExecutionPolicy', '-ep', '-ex', '-exec', '-WorkingDirectory', '-wd', '-WindowStyle', '-w',
                 '-OutputFormat', '-o', '-InputFormat', '-ConfigurationName', '-SettingsFile') { $i++; continue }
             if ($rest[$i] -like '-*') { continue }
             # The value of -File, or a bare path: only a script can run from here.
@@ -458,6 +478,11 @@ if ($SelfTest) {
         @{ Name = 'PowerShell: call operator, assigned'; Line = '$out=& "C:\my repo\Scripts\Run-Bench.ps1" -Rounds 3'; Expect = 'Run-Bench' }
         @{ Name = 'PowerShell: Start-Process list';   Line = "Start-Process pwsh -ArgumentList '-NoProfile','-File','$bench' -NoNewWindow"; Expect = 'Run-Bench' }
         @{ Name = 'PowerShell: Start-Process string'; Line = "Start-Process -FilePath pwsh -ArgumentList '-File $bench -Rounds 3'"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: Start-Process, options first'; Line = ('Start-Process -FilePath "pwsh.exe" -WindowStyle Hidden -RedirectStandardOutput o.txt -ArgumentList "-NoProfile","-File","' + $bench + '"'); Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: Start-Process, inner quotes'; Line = "Start-Process pwsh -ArgumentList '-File `"C:\my repo\Scripts\Run-Bench.ps1`"'"; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: call through Join-Path'; Line = '& (Join-Path $repo ''Scripts\Run-Bench.ps1'') -Rounds 3'; Expect = 'Run-Bench' }
+        @{ Name = 'PowerShell: -File through Join-Path'; Line = 'pwsh -exec bypass -File (Join-Path $PWD "Scripts/Run-Bench.ps1")'; Expect = 'Run-Bench' }
+        @{ Name = 'Bash: redirect without a space';   Line = "pwsh -File $bench>out.txt 2>&1"; Expect = 'Run-Bench' }
         @{ Name = 'PowerShell: comment naming -?';    Line = "pwsh -File $bench # see -?"; Expect = 'Run-Bench' }
         @{ Name = 'FALSIFY Bash: grep -c, not -Command'; Line = 'grep -c "Run-Bench.ps1" Docs/Workflow.md'; Expect = '' }
         @{ Name = 'FALSIFY Bash: escaped alternation'; Line = 'grep -E Run-Bench.ps1\|Run-EloMatch.ps1 x'; Expect = '' }
@@ -467,6 +492,11 @@ if ($SelfTest) {
         @{ Name = 'FALSIFY Bash: heredoc body';       Line = "cat > x.md <<'EOF'`npwsh -File $bench`nEOF"; Expect = '' }
         @{ Name = 'FALSIFY Bash: heredoc in $(...)';  Line = ('git commit -m "$(cat <<''EOF''' + "`nRun-Bench.ps1 don't`nEOF`n)" + '"'); Expect = '' }
         @{ Name = 'FALSIFY Bash: comment';            Line = "# pwsh -File $bench`nls"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: process substitution'; Line = "diff <(git show HEAD:$bench) $bench"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: array of names';     Line = "files=($bench Scripts/Run-EloMatch.ps1); ls"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: command -v';         Line = "command -v $bench"; Expect = '' }
+        @{ Name = 'FALSIFY Bash: self-test, redirected'; Line = "pwsh -File $bench -SelfTest>o.txt"; Expect = '' }
+        @{ Name = 'FALSIFY PowerShell: Test-Path';    Line = 'Test-Path (Join-Path $PWD "Scripts/Run-Bench.ps1")'; Expect = '' }
         @{ Name = 'FALSIFY Bash: test -f';            Line = "test -f $bench"; Expect = '' }
         @{ Name = 'FALSIFY Bash: quoted help switch'; Line = "pwsh -File $bench '-?'"; Expect = '' }
         @{ Name = 'FALSIFY Bash: self-test';          Line = 'pwsh -File Scripts/Compare-Bench.ps1 -SelfTest'; Expect = '' }
