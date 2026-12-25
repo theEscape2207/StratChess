@@ -99,8 +99,8 @@ them are brace- or punctuation-only**, so nothing meaningful is misattributed.
 
 ## When `search-reviewer` may be skipped
 
-**Default is to dispatch.** Self-certification is permitted only when **every** condition below
-holds; failing any one means dispatch.
+**Always dispatch, with one exception:** a logging-only diff for which **every** condition below
+holds. Failing any one means dispatch.
 
 Do not judge by "it's only logging". The question is whether the edit changes what the search
 computes *or how fast it computes it* — a log call added inside a per-node path can cut NPS, and
@@ -147,7 +147,7 @@ Codex runs it only once the project's `.codex/` layer and the hook definition ar
 ## Cross-agent review
 
 Separate from the specialised reviewers: a second agent reviews selected artifacts before work
-starts. The user routes it.
+starts. The user decides what is sent; the hand-off goes through Herdr (skill `herdr`).
 
 **What to send.** Issues and specs before work starts, design docs, measurement and validation
 plans, and documents making provenance claims — these are where a bad premise is expensive and

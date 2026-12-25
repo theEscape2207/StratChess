@@ -35,9 +35,9 @@ indifference region it may not converge at any practical N.
 
 ≈**12–13 games/min** at the default `-Concurrency 6`: 500 games ≈ 40 min, 800 ≈ 1 h, 1,900 ≈ 2.5 h.
 
-**The binding ceiling is operational, not statistical.** A background-launched match is capped near
-**700–750 games** by a background-task duration limit (the 2026-07-26 mop-up row was killed at
-~60 min). Past that, run it in the foreground or expect to resume.
+**The harness can kill a long match; that does not cap its size.** One died at ~60 min, and a single
+shell call ends at 2 h. `Run-EloMatch.ps1 -ResumeDir <match dir>` continues a killed match, so size it
+for the question and put the resume command in the restart prompt.
 
 - **Do not raise `-Concurrency`** to buy throughput. It is pinned to physical cores deliberately;
   oversubscribing injects timing noise — or genuine time losses — into a fixed real-time control, and
