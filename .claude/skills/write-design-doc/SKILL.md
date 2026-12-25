@@ -47,7 +47,7 @@ review (skill `cross-agent-review`) and, once approved, execute it (skill `exec-
 
 ## Hand-off
 
-The user passes your hand-off verbatim to a reviewer in another worktree, so it has to locate the
+Your hand-off reaches a reviewer in another worktree verbatim, so it has to locate the
 document with no git lookup. The self-review is done when every check above has run and this block
 reports it:
 

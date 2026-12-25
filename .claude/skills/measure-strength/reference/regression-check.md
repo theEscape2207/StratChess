@@ -47,8 +47,9 @@ its round count fixed up front:
 1. `New-OrderedBuildPair.ps1` on both trees. It fails rather than return a pair whose `pvs` and
    `quiescence` addresses differ. Read its `only in candidate` lines: a per-node helper there was
    inlined in the baseline, and the relink cannot remove that call.
-2. `-Control -Rounds 60 -Affinity 4` on the pair it prints, about 35 min. The control arm measures
-   the machine's own noise and the relink removes placement, so the one series settles both.
+2. `-Control -Rounds 60 -Affinity 4` on the pair it prints, about 35 min, so wait for the
+   owner's go. The control arm measures the machine's own noise and the relink removes placement, so
+   the one series settles both.
 
 If the relink fails, run step 2 on the as-built exes and report its verdict as placement-unruled.
 Only a delta that survives the relink is a slowdown, and then find it before shipping.

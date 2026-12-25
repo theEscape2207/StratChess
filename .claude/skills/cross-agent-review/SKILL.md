@@ -5,9 +5,9 @@ description: Review a design doc, plan, spec, issue or PR another agent wrote, o
 
 # Cross-agent review
 
-A second agent reviews an artifact before work or merge; the user routes every hand-off. Why, what is
-worth sending, and how this splits from `search-reviewer` / `eval-reviewer`: `Docs/Workflow.md` →
-Cross-agent review.
+A second agent reviews an artifact before work or merge; the user decides what is sent, and the
+hand-off goes through Herdr (skill `herdr`). Why, what is worth sending, and how this splits from
+`search-reviewer` / `eval-reviewer`: `Docs/Workflow.md` → Cross-agent review.
 
 ## The channel
 

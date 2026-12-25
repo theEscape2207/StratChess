@@ -60,7 +60,7 @@ verdict: gate on wall clock and Elo as above. Screen with
 read the Screen block's ±2 SE. One run per side carries tree noise larger than a typical ordering
 effect (`Measurements/profile-screen.md`). Field meanings and emission conditions:
 [EngineGuide](../../../Docs/EngineGuide.md#interpret-search-output). Fixed-depth wall clock is
-`Compare-WallClock.ps1 -Baseline <merge-base exe> -Candidate <exe>` (~6-9 min at its defaults: 8.8 min on 2026-11-06, 5.5 min on 2026-12-05).
+`Compare-WallClock.ps1 -Baseline <merge-base exe> -Candidate <exe>` (~6-9 min at its defaults).
 Neither screen predicts Elo: #545 and #634 parked on wall clock and later passed the lab.
 
 ## Before a local measurement: quiet window
@@ -72,10 +72,11 @@ For `Run-Bench.ps1`, `Compare-Bench.ps1`, `Compare-BenchLinux.ps1`, `Compare-Wal
    settings. Include benchmark warm-up and all arms/rounds; for matches use the effective game
    budget, or restored remaining work on resume. For SPRT estimate through the game cap and say
    it may stop earlier. Give an honest rough range for unusual settings; no calibration run is needed.
-2. **Wait for the owner's explicit go before a long quiet period**, such as SPRT or an extended
-   match, after stating the estimate. Routine seconds-to-few-minutes runs proceed without a new
-   permission step. If existing diagnostics show a short run was noisy or unstable and a retry
-   needs deliberate quiet, explain that and wait for go before the retry.
+2. **Estimate over 10 minutes: state it, end the turn, and launch only on the owner's explicit go.**
+   The owner runs other sessions in parallel, and a run launched into their load has to be redone.
+   Shorter routine runs proceed without a new permission step. If existing diagnostics show a short
+   run was noisy or unstable and a retry needs deliberate quiet, explain that and wait for go before
+   the retry.
 3. **Immediately before launching, give one short chat heads-up** with the quiet duration and
    approximate end time in the owner's timezone: `Starting the benchmark: quiet for ~5 min,
    until ~14:30.` Relay it even when console output is hidden. After a long-run go, repeat the
@@ -114,9 +115,10 @@ builds neither, and only `-ReferenceExe <merge-base build>` attributes a delta t
 
 - **CI measurement budget is the user's call.** Report what deciding would cost and let them
   choose before dispatching the lab. Local-run permission follows the quiet-window rule above.
-- **Do not hold the session open across a long match.** Start it, report that it is running, and end
-  the turn. Polling keeps a large context alive for hours, the prompt cache expires underneath it,
-  and the whole context is re-read at full price on wake.
+- **Hand off any run expected to pass an hour**, local or lab. Start it, then end the session with a
+  ready-to-paste restart prompt: what is running, its output directory or run URL, the expected end,
+  how to resume it if it was killed, and the next step. The prompt cache expires after 60 minutes, so
+  waiting or waking in this session re-reads the whole context at full price.
 - State a lab run's slots held and end time when proposing it and at dispatch, as its cost, not as
   a reason to fall back on an instrument that will not answer.
 

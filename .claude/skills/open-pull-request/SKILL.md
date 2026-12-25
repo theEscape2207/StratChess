@@ -17,9 +17,9 @@ to the risk:
 
 - **inline:** a trivial fix whose cause and whole effect you can read off the changed functions and
   their callers, already shown working by a before/after run or a focused check. Review it in your
-  own context against the inputs below. Example: the first commit of #780.
+  own context against the inputs below.
 - **light:** anything else without a hard trigger. Both axes run in one fresh subagent on a cheaper
-  model (Claude: `sonnet`; Codex: Luna 6). Where none can be selected, it runs on the session's
+  model (Claude: `sonnet`; Codex: Luna). Where none can be selected, it runs on the session's
   model, recorded as `light (session model)`.
 - **full:** each axis runs in its own subagent on the session's model.
 
@@ -69,7 +69,11 @@ PR. Each nearby-debt item:
 
 ### Specialised reviewers
 
-Dispatch by what the change can alter, not by file name; the same rule routes a design doc
+**Always dispatch the reviewer a change matches**, however small the diff and however sure you are of
+it. The one exception is a logging-only search diff meeting all six conditions in `Docs/Workflow.md` →
+When `search-reviewer` may be skipped; read them before claiming it. `eval-reviewer` has no exception.
+
+Match by what the change can alter, not by file name; the same rule routes a design doc
 (skill `write-design-doc`). Check the diff with `git diff --name-only origin/main...HEAD`.
 
 - **The score a position gets** → `eval-reviewer`. For example `Eval.cpp/.h` (**`Eval.h` counts**:
@@ -82,11 +86,8 @@ Dispatch by what the change can alter, not by file name; the same rule routes a 
   `SearchLimits.*`.
 - Both, when a change crosses — an eval change aimed at pruning, or a search change reading eval.
 
-They run on the session's model whatever the code-review mode. **Default is to dispatch**; the
-script only reminds, it never blocks. A narrow self-certification
-carve-out exists for logging-only diffs — its six conditions are in `Docs/Workflow.md` → When
-`search-reviewer` may be skipped. Read them before claiming a skip, and state the skip in the PR
-body so it is auditable.
+They run on the session's model whatever the code-review mode. `New-PullRequest.ps1` only reminds, and
+not for every file above, so its silence is no reason to skip.
 
 Brief a reviewer with the diff as a file, the tests already run with their results, and for a
 specialised reviewer also the issue, the design doc and its `.domain-review.md` if they exist, and
@@ -146,6 +147,9 @@ lacks.
   `cost unknown` rather than estimate. Write `Spec: skipped (no spec)` when no spec was given. An
   inline review gives its reason instead of a cost: `Review: inline — <why it is trivial>`.
   Notes lists each rejected finding on its own line: the finding in a few words, then the reason.
+- **An Engine-tier PR** also carries a **Specialised review** line there: each reviewer dispatched with
+  its finding count, `search-reviewer skipped: logging-only, criteria 1-6`, or
+  `none — <why neither score nor search can change>`.
 - **A PR a UCI client can observe** gets `gh pr edit <n> --add-label uci-facing`: any advertised
   option (tuning options included), `info` output (`info string` too), `bestmove`, the `id` lines,
   or protocol behaviour. It is a release-notes notification (`Docs/Releasing.md`), broader than
