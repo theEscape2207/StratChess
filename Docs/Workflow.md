@@ -137,10 +137,11 @@ Never teach the script to suppress the reminder — escalating it is fine.
 ## Skill gate hook
 
 `Scripts/Invoke-SkillGate.ps1` denies the first edit per session to a `.ps1`, a skill or
-`CLAUDE.md`/`AGENTS.md`, and in Claude Code the first run of a measuring script, naming the skill to
-load. Skill descriptions match the task, not the file or script, so these skills were often skipped. In Claude Code, loading the skill first disarms the gate, so a
-compliant session is never interrupted; Codex raises no load event and always gets the one denial.
-Codex runs it only once the project's `.codex/` layer and the hook definition are both trusted.
+`CLAUDE.md`/`AGENTS.md`, and in Claude Code the first run of a measuring script, naming the skill
+to load. Skill descriptions match the task, not the file or script, so these skills were often
+skipped. In Claude Code, loading the skill first disarms the gate, so a compliant session is never
+interrupted; Codex raises no load event and always gets the one denial. Codex runs it only once the
+project's `.codex/` layer and the hook definition are both trusted.
 
 ---
 

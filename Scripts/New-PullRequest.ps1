@@ -166,10 +166,10 @@ function Test-ChangelogMissing {
 # is for skill open-pull-request to say, so add no suppression here. defines.h needs line ranges and
 # is handled where the diff is read.
 function Get-PathReviewer {
-    param([AllowNull()][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths)
+    param([string[]]$Paths)
     $evalFiles = '^StratEngine/(Eval\.(cpp|h)|PawnCache\.h)$'
     $searchFiles = '^StratEngine/(AIPerplex\w*\.(cpp|h)|(Sort|See|TranspositionTable|IterationPolicy|SearchControl|SearchLimits)\.(cpp|h)' +
-        '|ThreadData\.h|CorrectionHistory\.h|SearchTuning\.def)$'
+        '|ThreadData\.h|CorrectionHistory\.h|SearchTuning\.def|Utils/TimeManager\.h)$'
     $due = @()
     if (@(@($Paths) -match $evalFiles).Count -gt 0)   { $due += 'eval-reviewer' }
     if (@(@($Paths) -match $searchFiles).Count -gt 0) { $due += 'search-reviewer' }
@@ -276,6 +276,7 @@ if ($SelfTest) {
         @{ Name = 'See.cpp -> search-reviewer';                    Paths = @('StratEngine/See.cpp');                Expect = 'search-reviewer' }
         @{ Name = 'TranspositionTable.h -> search-reviewer';       Paths = @('StratEngine/TranspositionTable.h');   Expect = 'search-reviewer' }
         @{ Name = 'SearchLimits.cpp -> search-reviewer';           Paths = @('StratEngine/SearchLimits.cpp');       Expect = 'search-reviewer' }
+        @{ Name = 'TimeManager.h -> search-reviewer';              Paths = @('StratEngine/Utils/TimeManager.h');    Expect = 'search-reviewer' }
         @{ Name = 'AIPerplexRoot.cpp -> search-reviewer';          Paths = @('StratEngine/AIPerplexRoot.cpp');      Expect = 'search-reviewer' }
         @{ Name = 'both areas -> both reviewers';                  Paths = @('StratEngine/Sort.h', 'StratEngine/Eval.cpp'); Expect = 'eval-reviewer|search-reviewer' }
         @{ Name = 'FALSIFY: UCIHandler.cpp needs neither';         Paths = @('StratEngine/UCIHandler.cpp');         Expect = '' }
