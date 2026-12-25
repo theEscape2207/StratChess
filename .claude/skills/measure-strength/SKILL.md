@@ -66,7 +66,8 @@ Neither screen predicts Elo: #545 and #634 parked on wall clock and later passed
 ## Before a local measurement: quiet window
 
 For `Run-Bench.ps1`, `Compare-Bench.ps1`, `Compare-BenchLinux.ps1`, `Compare-WallClock.ps1`,
-`Run-EloMatch.ps1`, `Measure-UciLatency.ps1` and `Measure-CpuProfile.ps1`, do this before each launch:
+`Run-EloMatch.ps1`, `Run-UciEloCalibration.ps1`, `Measure-UciLatency.ps1` and
+`Measure-CpuProfile.ps1`, do this before each launch:
 
 1. **Estimate before launch** from script help, guidance or comparable past runs, adjusted for
    settings. Include benchmark warm-up and all arms/rounds; for matches use the effective game

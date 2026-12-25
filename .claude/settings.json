@@ -32,6 +32,13 @@
           { "type": "command", "if": "Edit(**/.codex/agents/**)", "timeout": 30, "command": "pwsh", "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/Scripts/Invoke-SkillGate.ps1"] },
           { "type": "command", "if": "Write(**/.codex/agents/**)", "timeout": 30, "command": "pwsh", "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/Scripts/Invoke-SkillGate.ps1"] }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "if": "Bash(*.ps1*)", "timeout": 30, "command": "pwsh", "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/Scripts/Invoke-SkillGate.ps1"] },
+          { "type": "command", "if": "PowerShell(*.ps1*)", "timeout": 30, "command": "pwsh", "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/Scripts/Invoke-SkillGate.ps1"] }
+        ]
       }
     ],
     "PostToolUse": [
