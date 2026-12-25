@@ -11,20 +11,20 @@
 #include "SearchLimits.h"
 #include "SearchTuning.h"
 #include "StrengthLimit.h"
+#include "Syzygy.h"
 #include "UciWriter.h"
 
 class AIPerplex;
 struct AIPerplexConfig;
 class UciHandler {
   public:
-	UciHandler();
 	// The search service is built here, once, and persists across ucinewgame. A null writer
 	// builds a stdout UciWriter; a caller passes one only to inject a different sink (tests).
 	// `tables_folder` is where Syzygy tables are looked for when the client names no path; empty, the
 	// default, for nowhere, so a test stays without tables whatever lies beside its binary.
 	explicit UciHandler(const AIPerplexConfig& config, std::shared_ptr<UciWriter> writer = nullptr,
 	                    std::filesystem::path tables_folder = {});
-	// What UciHandler() uses; a caller adjusts a copy rather than restating the UCI defaults.
+	// The UCI defaults; a caller adjusts a copy rather than restating them.
 	static AIPerplexConfig DefaultSearchConfig();
 	~UciHandler();
 	void run(); // blocking command loop; reads from stdin
@@ -74,7 +74,7 @@ class UciHandler {
 	void set_tuning_option(std::string_view name, std::string_view value);
 	void set_limit_strength(std::string_view value);
 	void set_syzygy_path(std::string_view value);
-	void load_automatic_tables();
+	void send_tables_report(const Syzygy::LoadReport& report);
 	void apply_strength_tuning();
 	SearchTuning effective_tuning(SearchTuning tuning) const;
 	// The search's MultiPV: the user's, raised to StrengthLimit::kMinMultiPV while limiting.

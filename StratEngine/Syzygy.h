@@ -39,7 +39,7 @@ namespace Syzygy {
 	};
 
 	// Replaces the table path: directories separated by ';' on Windows and ':' elsewhere, read without
-	// their subdirectories. An empty value or "<empty>" turns tables off; what an empty UCI option means is
+	// their subdirectories. An empty value turns tables off; what an empty UCI option means is
 	// UciHandler's business. Must not overlap a search.
 	LoadReport SetPath(std::string_view value);
 

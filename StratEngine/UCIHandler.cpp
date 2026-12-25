@@ -192,8 +192,6 @@ AIPerplexConfig UciHandler::DefaultSearchConfig()
 	return config;
 }
 
-UciHandler::UciHandler() : UciHandler(DefaultSearchConfig()) {}
-
 UciHandler::UciHandler(const AIPerplexConfig& config, std::shared_ptr<UciWriter> writer,
                        std::filesystem::path tables_folder)
     : ai_(std::make_unique<AIPerplex>(config)), writer_(writer ? std::move(writer) : std::make_shared<UciWriter>()),
@@ -252,7 +250,7 @@ void UciHandler::cmd_uci()
 	// Here rather than at process start, where the output would precede 'uci', or at the first 'go', where
 	// the disk work would run on the clock. Once only, and never under a search, which may be probing.
 	if (std::exchange(automatic_tables_due_, false) && !ai_->IsSearching())
-		load_automatic_tables();
+		send_tables_report(Syzygy::LoadFolder(tables_folder_));
 }
 
 void UciHandler::cmd_isready() { send("readyok"); }
@@ -735,19 +733,18 @@ void UciHandler::set_syzygy_path(std::string_view value)
 		send("info string SyzygyPath: none, tablebases are off");
 		return;
 	}
-	if (value.empty() || value == "<empty>") {
-		load_automatic_tables();
-		if (Syzygy::Enabled())
-			return;
+	if (!value.empty() && value != "<empty>") {
+		send_tables_report(Syzygy::SetPath(value));
+		return;
 	}
-	// For an empty value without automatic tables this only says that they are off.
-	for (const std::string& message : Syzygy::SetPath(value).messages)
-		send("info string SyzygyPath: " + message);
+	send_tables_report(Syzygy::LoadFolder(tables_folder_));
+	if (!Syzygy::Enabled())
+		send("info string SyzygyPath: empty, tablebases are off");
 }
 
-void UciHandler::load_automatic_tables()
+void UciHandler::send_tables_report(const Syzygy::LoadReport& report)
 {
-	for (const std::string& message : Syzygy::LoadFolder(tables_folder_).messages)
+	for (const std::string& message : report.messages)
 		send("info string SyzygyPath: " + message);
 }
 

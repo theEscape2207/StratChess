@@ -138,7 +138,7 @@ namespace {
 	}
 
 	// A directory the client named. On Windows its bytes are UTF-8 if they are valid UTF-8 and that directory
-	// exists, else in the system code page, which is all that was understood before and what some GUIs send.
+	// exists, else in the system code page, which some GUIs send.
 	// Empty if they are neither.
 	std::filesystem::path client_directory(const std::string& name)
 	{
@@ -274,7 +274,7 @@ Syzygy::LoadReport Syzygy::SetPath(std::string_view value)
 {
 	LoadReport report;
 	turn_off();
-	const std::vector<std::string> requested = split_path(value == "<empty>" ? std::string_view{} : value);
+	const std::vector<std::string> requested = split_path(value);
 	TableNames names;
 	std::vector<std::string> usable;
 	for (const std::string& name : requested) {

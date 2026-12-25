@@ -117,8 +117,8 @@ searched unfiltered when a table it needs is missing, so the full guarantee take
 ending a capture or promotion can reach. Give it both the WDL (`.rtbw`) and DTZ (`.rtbz`) files, about 1 GB for all
 3-4-5-man endings: with WDL alone the clock is not considered and a win may not be converted. The answer
 is an `info string SyzygyPath: ...` with the number of files found, not checked for damage, and names
-each directory it could not read. If Fathom accepts none of the files, tables stay off and a line says so. Fathom, the probing library, may print an `info string Found ...`
-line of its own. `ucinewgame` keeps the tables. Set the path
+each directory it could not read. If Fathom accepts none of the files, tables stay off and a line says so. Fathom, the probing library, adds an
+`info string Incomplete tablebase file ...` line of its own for each truncated file. `ucinewgame` keeps the tables. Set the path
 before the ending starts: conversion assumes the tables were on throughout. They are not used while
 limiting strength.
 

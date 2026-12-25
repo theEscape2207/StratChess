@@ -165,7 +165,7 @@ Bump it for a fix the engine needs:
    threads at once. On Windows, `StratEngine/FathomUtf8Paths.h` is force-included and replaces the `CreateFile`
    macro so that paths are UTF-8: check that `tbprobe.c` still opens every file through it, without `_UNICODE`.
 3. Run the `[syzygy]` tests, `Scripts/check_syzygy_root.py` on the full 3-4-5 tables, and
-   `Compare-SearchEquivalence.ps1`, which must be IDENTICAL: without a path no Fathom code runs. Build on
+   `Compare-SearchEquivalence.ps1`, which must be IDENTICAL: without tables nothing is probed. Build on
    Linux/GCC.
 
 ## The Windows toolchain

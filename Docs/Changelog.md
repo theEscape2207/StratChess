@@ -29,7 +29,8 @@ entry, such as filling its lab result, re-dates it.
 ### Added
 - **Tables in a `syzygy` folder next to the executable, or in folders directly inside it, load without any
   setting.** Before, only a user who set `SyzygyPath` got their +15 to +19 Elo in games started just before five
-  men. The load happens after the first `uciok`; without the folder nothing changes.
+  men. The load happens after the first `uciok`; without the folder nothing changes. Where to
+  download the files: `Docs/EngineGuide.md`.
 - `SyzygyPath none` turns tables off.
 - On Windows, table paths may hold characters outside the system code page.
 

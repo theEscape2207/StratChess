@@ -13,6 +13,15 @@
 #include <filesystem>
 #include <fstream>
 #include <set>
+#ifdef _WIN32
+#	ifndef WIN32_LEAN_AND_MEAN
+#		define WIN32_LEAN_AND_MEAN
+#	endif
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	include <windows.h> // GetACP
+#endif
 
 namespace {
 	using Syzygy::Result;
@@ -230,7 +239,7 @@ TEST_CASE("Syzygy: SetPath counts and normalises", "[syzygy]")
 	}
 	SECTION("values that turn tables off")
 	{
-		for (const std::string& path : {std::string{}, std::string{"<empty>"}, kSeparator, kSeparator + kSeparator}) {
+		for (const std::string& path : {std::string{}, kSeparator, kSeparator + kSeparator}) {
 			INFO(path);
 			const TableScope tables(path);
 			CHECK_FALSE(tables.report.enabled);

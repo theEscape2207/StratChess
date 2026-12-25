@@ -39,9 +39,9 @@ import sys
 _SPIN = re.compile(r"^option name ([A-Za-z][A-Za-z0-9_]*) type spin default (-?[0-9]+) min (-?[0-9]+) max (-?[0-9]+)\s*$")
 _CHECK = re.compile(r"^option name ([A-Za-z][A-Za-z0-9_]*) type check default (true|false)\s*$")
 
-# The one string option: off by default, and the lab has no tables, so it is no part of a side's
-# settings. Any other default would be, and falls through to the refusal.
-_TABLEBASES_OFF = "option name SyzygyPath type string default <empty>"
+# The one string option. This default loads tables only from a folder beside the exe, which the lab does
+# not have, so it is no part of a side's settings. Any other default would be, and falls through to the refusal.
+_SYZYGY_DEFAULT = "option name SyzygyPath type string default <empty>"
 
 # What SearchTuningSchema::read_uci accepts for an arithmetic field: it rejects
 # any character outside this set before parsing (SearchTuningSchema.cpp:120), so
@@ -63,12 +63,12 @@ def parse_option_table(uci_output):
         line = line.strip()
         spin = _SPIN.match(line)
         check = _CHECK.match(line)
-        if line == _TABLEBASES_OFF or spin or check:
+        if line == _SYZYGY_DEFAULT or spin or check:
             name = (spin or check).group(1) if spin or check else "SyzygyPath"
             if name in names:
                 raise ValueError(f"duplicate advertised option '{name}'")
             names.add(name)
-            if line == _TABLEBASES_OFF:
+            if line == _SYZYGY_DEFAULT:
                 continue
             if spin:
                 lo, hi, default = int(spin.group(3)), int(spin.group(4)), int(spin.group(2))
@@ -310,9 +310,9 @@ def self_test():
         (SELF_TEST_UCI + "option name Hash type spin default 64 min 1 max 4096\n", "duplicate advertised names fail"),
         ("option name Book type string default none\n", "unsupported advertised types fail"),
         ("option name SyzygyPath type string default /tables\n", "a SyzygyPath that is on by default fails"),
-        (f"{_TABLEBASES_OFF}\n{_TABLEBASES_OFF}\n", "a duplicate SyzygyPath fails"),
-        (f"{_TABLEBASES_OFF}\noption name SyzygyPath type check default false\n", "a SyzygyPath of another type after it fails"),
-        (f"option name SyzygyPath type check default false\n{_TABLEBASES_OFF}\n", "a SyzygyPath of another type before it fails"),
+        (f"{_SYZYGY_DEFAULT}\n{_SYZYGY_DEFAULT}\n", "a duplicate SyzygyPath fails"),
+        (f"{_SYZYGY_DEFAULT}\noption name SyzygyPath type check default false\n", "a SyzygyPath of another type after it fails"),
+        (f"option name SyzygyPath type check default false\n{_SYZYGY_DEFAULT}\n", "a SyzygyPath of another type before it fails"),
         ("option name Hash type spin default 4 min 5 max 10\n", "out-of-domain defaults fail"),
         ("option name Bad Name type check default true\n", "unsupported advertised names fail"),
         ("option name Hash type spin default nope min 1 max 5\n", "malformed advertised values fail"),
@@ -323,8 +323,8 @@ def self_test():
             expect(description, True)
         else:
             expect(description, False)
-    with_tablebases = parse_option_table(SELF_TEST_UCI + _TABLEBASES_OFF + "\n")
-    expect("SyzygyPath, off by default, stays out of the settings", with_tablebases == table)
+    with_tablebases = parse_option_table(SELF_TEST_UCI + _SYZYGY_DEFAULT + "\n")
+    expect("SyzygyPath at its default stays out of the settings", with_tablebases == table)
     expect("a SyzygyPath override is refused",
            any("advertises no option 'SyzygyPath'" in p
                for p in validate("SyzygyPath=/tables", with_tablebases, "candidate")[0]))
