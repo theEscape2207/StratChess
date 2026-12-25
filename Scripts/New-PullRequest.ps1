@@ -27,10 +27,9 @@
     changed.
 
     This script deliberately does NOT dispatch the specialised reviewers (eval-reviewer,
-    search-reviewer). That is step 3 of the checklist and is a judgement call about what
-    the diff touches -- it prints a reminder naming the relevant reviewer when the diff
-    includes Eval.cpp/Eval.h, AIPerplex*.cpp/.h, or the PST/material tables in defines.h,
-    and leaves the call to you.
+    search-reviewer). Skill open-pull-request, step 1 says when each is due. The script prints a
+    reminder naming the reviewer when the diff includes a file listed in Get-PathReviewer, or the
+    PST/material tables in defines.h.
 
 .PARAMETER Title
     PR title. Required when creating. On an open PR, replaces its title when it differs;
@@ -163,6 +162,20 @@ function Test-ChangelogMissing {
     return $section.Groups[1].Value -notmatch $escape
 }
 
+# The specialised reviewers a set of changed paths calls for. Any touch counts: which diffs may skip
+# is for skill open-pull-request to say, so add no suppression here. defines.h needs line ranges and
+# is handled where the diff is read.
+function Get-PathReviewer {
+    param([AllowNull()][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths)
+    $evalFiles = '^StratEngine/(Eval\.(cpp|h)|PawnCache\.h)$'
+    $searchFiles = '^StratEngine/(AIPerplex\w*\.(cpp|h)|(Sort|See|TranspositionTable|IterationPolicy|SearchControl|SearchLimits)\.(cpp|h)' +
+        '|ThreadData\.h|CorrectionHistory\.h|SearchTuning\.def)$'
+    $due = @()
+    if (@(@($Paths) -match $evalFiles).Count -gt 0)   { $due += 'eval-reviewer' }
+    if (@(@($Paths) -match $searchFiles).Count -gt 0) { $due += 'search-reviewer' }
+    return $due
+}
+
 # The body lines open-pull-request requires for a tier and this body lacks: a Review line above
 # Docs tier, and a Measurement line on an Engine-tier diff. A line counts when it is visible
 # (not in a comment), starts with the label (a quote, list marker, checkbox and emphasis allowed)
@@ -256,7 +269,26 @@ if ($SelfTest) {
         @{ Name = 'a mid-sentence mention does not count';         Tier = 'Build';   Body = "- see the Review: line below";                     Expect = 'Review' }
     )
 
+    $reviewerCases = @(
+        @{ Name = 'Eval.h -> eval-reviewer';                       Paths = @('StratEngine/Eval.h');                 Expect = 'eval-reviewer' }
+        @{ Name = 'PawnCache.h -> eval-reviewer';                  Paths = @('StratEngine/PawnCache.h');            Expect = 'eval-reviewer' }
+        @{ Name = 'SearchTuning.def -> search-reviewer';           Paths = @('StratEngine/SearchTuning.def');       Expect = 'search-reviewer' }
+        @{ Name = 'See.cpp -> search-reviewer';                    Paths = @('StratEngine/See.cpp');                Expect = 'search-reviewer' }
+        @{ Name = 'TranspositionTable.h -> search-reviewer';       Paths = @('StratEngine/TranspositionTable.h');   Expect = 'search-reviewer' }
+        @{ Name = 'SearchLimits.cpp -> search-reviewer';           Paths = @('StratEngine/SearchLimits.cpp');       Expect = 'search-reviewer' }
+        @{ Name = 'AIPerplexRoot.cpp -> search-reviewer';          Paths = @('StratEngine/AIPerplexRoot.cpp');      Expect = 'search-reviewer' }
+        @{ Name = 'both areas -> both reviewers';                  Paths = @('StratEngine/Sort.h', 'StratEngine/Eval.cpp'); Expect = 'eval-reviewer|search-reviewer' }
+        @{ Name = 'FALSIFY: UCIHandler.cpp needs neither';         Paths = @('StratEngine/UCIHandler.cpp');         Expect = '' }
+        @{ Name = 'FALSIFY: a test named like a source';           Paths = @('StratChessTests/See.cpp');            Expect = '' }
+        @{ Name = 'an empty diff';                                 Paths = $null;                                   Expect = '' }
+    )
+
     $failed = 0
+    foreach ($case in $reviewerCases) {
+        $actual = @(Get-PathReviewer -Paths $case.Paths) -join '|'
+        if ($actual -eq $case.Expect) { Write-Host "  PASS  $($case.Name)" -ForegroundColor Green }
+        else { $failed++; Write-Host "  FAIL  $($case.Name): got '$actual', expected '$($case.Expect)'" -ForegroundColor Red }
+    }
     foreach ($case in $headingCases) {
         $actual = @(Get-BodyHeading -Text $case.Body) -join '|'
         if ($actual -eq $case.Expect) { Write-Host "  PASS  $($case.Name)" -ForegroundColor Green }
@@ -298,7 +330,7 @@ if ($SelfTest) {
         Write-Host "$failed self-test case(s) FAILED." -ForegroundColor Red
         exit 1
     }
-    $total = $branchCases.Count + $untrackedCases.Count + $editCases.Count + $headingCases.Count + $missingCases.Count + $changelogCases.Count + $bodyLineCases.Count
+    $total = $branchCases.Count + $untrackedCases.Count + $editCases.Count + $headingCases.Count + $missingCases.Count + $changelogCases.Count + $bodyLineCases.Count + $reviewerCases.Count
     Write-Host "All $total self-test cases passed." -ForegroundColor Green
     exit 0
 }
@@ -381,12 +413,7 @@ if ($SkipValidation) {
 # --- 2b. Reviewer reminder ------------------------------------------------------
 $changed = (& git -C $RepoRoot diff --name-only origin/main...HEAD)
 $diffFailed = $LASTEXITCODE -ne 0
-$reviewers = @()
-if ($changed -match 'StratEngine/Eval\.(cpp|h)$')      { $reviewers += 'eval-reviewer' }
-# Move ordering is not confined to AIPerplex: killer/history maintenance lives in ThreadData.h
-# and MVV-LVA ordering in Sort.cpp. Reminding on any touch is deliberate -- see CLAUDE.md step 3
-# for the criteria under which a human may self-certify a skip. Do not add suppression logic here.
-if ($changed -match 'StratEngine/(AIPerplex\w*\.(cpp|h)|ThreadData\.h|Sort\.(cpp|h))$') { $reviewers += 'search-reviewer' }
+$reviewers = @(Get-PathReviewer -Paths $changed)
 # defines.h is not an eval file in general, but the PSTs (g_Eval_Bitboards) and the material
 # values (g_iPieceValues) live there, so a retune can land without touching Eval.cpp/.h at all.
 # Match on touched line ranges rather than on the diff text: a retune edits table *values*, and
@@ -415,7 +442,7 @@ if ($changed -match 'StratEngine/defines\.h$') {
 $reviewers = @($reviewers | Select-Object -Unique)
 if ($reviewers.Count -gt 0) {
     Write-Host "`nREMINDER: this diff touches a reviewed area." -ForegroundColor Yellow
-    foreach ($r in $reviewers) { Write-Host "  dispatch the '$r' subagent before merging (CLAUDE.md step 3)." -ForegroundColor Yellow }
+    foreach ($r in $reviewers) { Write-Host "  dispatch the '$r' subagent before merging (skill open-pull-request, step 1)." -ForegroundColor Yellow }
 }
 
 # --- 3. Push -------------------------------------------------------------------
