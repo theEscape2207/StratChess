@@ -106,6 +106,9 @@ function Invoke-UciFixedDepthSearch {
     $commands = @(
         'uci'
         'isready'
+        # The engine loads tables from a syzygy folder beside its exe unasked, which would change the
+        # result unnoticed. An empty value would mean that folder too; older builds ignore the option.
+        'setoption name SyzygyPath value none'
         "setoption name Threads value $Threads"
         $requestedOptions | ForEach-Object { "setoption name $($_.Name) value $($_.Value)" }
         "position $Position"

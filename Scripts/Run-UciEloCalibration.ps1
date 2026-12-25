@@ -160,6 +160,15 @@ function Get-AttemptPlan {
     }
 }
 
+function Get-StratChessOption {
+    <# StratChess's UCI options for one attempt; no CandidateElo means full strength. Tables are off by
+       name: the engine otherwise loads them from a syzygy folder beside its exe. #>
+    param([AllowNull()][object]$CandidateElo)
+    $uciOptions = [ordered]@{ Threads = 1; Hash = 64; SyzygyPath = 'none' }
+    if ($null -ne $CandidateElo) { $uciOptions['UCI_LimitStrength'] = 'true'; $uciOptions['UCI_Elo'] = $CandidateElo }
+    return $uciOptions
+}
+
 function ConvertTo-EloList {
     <# Splits each item on commas, so "1320,1455" (pwsh -File) and 1320, 1455 (in-process) agree. #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Item)
@@ -193,6 +202,8 @@ if ($SelfTest) {
         @{ Name = 'in-process array passes through'; Got = { (ConvertTo-EloList -Item @('1320', '1455')) -join '/' }; Expect = '1320/1455' }
         @{ Name = 'calibration plan: one attempt per pair'; Got = { @(Get-AttemptPlan -Candidate 907, 1103 -Opponent 1320, 1400 | ForEach-Object { "$($_.UciElo)v$($_.Opponents -join '+')" }) -join '/' }; Expect = '907v1320/1103v1400' }
         @{ Name = 'full-strength plan: one attempt, every opponent in slot order'; Got = { @(Get-AttemptPlan -Candidate @() -Opponent 2600, 3000, 2400, 2800 -SingleGauntlet | ForEach-Object { "$($_.UciElo)v$($_.Opponents -join '+')" }) -join '/' }; Expect = 'v2600+3000+2400+2800' }
+        @{ Name = 'limited options, tables off'; Got = { $o = Get-StratChessOption -CandidateElo 907; ($o.Keys | ForEach-Object { "$_=$($o[$_])" }) -join '/' }; Expect = 'Threads=1/Hash=64/SyzygyPath=none/UCI_LimitStrength=true/UCI_Elo=907' }
+        @{ Name = 'full-strength options, tables off'; Got = { $o = Get-StratChessOption -CandidateElo $null; ($o.Keys | ForEach-Object { "$_=$($o[$_])" }) -join '/' }; Expect = 'Threads=1/Hash=64/SyzygyPath=none' }
         @{ Name = 'forecast by level'; Got = { '{0}/{1}/{2}' -f (Get-GameSecondsForecast -Level 4.0078), (Get-GameSecondsForecast -Level 10.0047), (Get-GameSecondsForecast -Level 14.0125) }; Expect = '90/115/155' }
     )
     foreach ($c in $cases) {
@@ -328,8 +339,7 @@ for ($i = 0; $i -lt $attempts.Count; $i++) {
     $pgnOut = Join-Path $attemptDir 'games.pgn'
     $matchLog = Join-Path $attemptDir 'match.log'
 
-    $stratOptions = [ordered]@{ Threads = 1; Hash = 64 }
-    if (-not $FullStrength) { $stratOptions['UCI_LimitStrength'] = 'true'; $stratOptions['UCI_Elo'] = $candElo }
+    $stratOptions = Get-StratChessOption -CandidateElo $candElo
     $sfOptions = [ordered]@{ Threads = 1; Hash = 64; UCI_LimitStrength = 'true' }
     $stratArgs = @("cmd=$CandidateExe", 'name=StratChess', "dir=$wdStrat", 'args=uci') + @($stratOptions.Keys | ForEach-Object { "option.$_=$($stratOptions[$_])" })
     $sfArgs = @(foreach ($opp in $opponents) {

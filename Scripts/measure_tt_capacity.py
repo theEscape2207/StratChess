@@ -77,6 +77,7 @@ class Engine:
         self.send('uci')
         self.wait_for('uciok')
         self.send('setoption name Threads value 1')
+        self.send('setoption name SyzygyPath value none')  # tables beside the exe load unasked
         self.send(f'setoption name Hash value {hash_mb}')
         self.send('ucinewgame')
         self.send('isready')

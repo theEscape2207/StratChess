@@ -134,9 +134,9 @@ $cases = @(
        Mode = 'stderr-flood';         TimeoutMs = 20000; Throws = $false; Expect = 'bestmove e2e4' }
     @{ Name = 'an engine that ignores quit is timed out after bestmove'
        Mode = 'ignore-quit';          TimeoutMs = 3000;  Throws = $true;  Expect = 'did not exit within 3s after bestmove' }
-    @{ Name = 'the request is uci, isready, threads, position, depth, in order'
+    @{ Name = 'the request is uci, isready, tables off, threads, position, depth, in order'
        Mode = 'ok';                   TimeoutMs = 20000; Throws = $false
-       Expect = '(?s)got uci\r?\n.*got isready\r?\n.*got setoption name Threads value 3\r?\n.*got position startpos moves e2e4\r?\n.*got go depth 2\r?\n' }
+       Expect = '(?s)got uci\r?\n.*got isready\r?\n.*got setoption name SyzygyPath value none\r?\n.*got setoption name Threads value 3\r?\n.*got position startpos moves e2e4\r?\n.*got go depth 2\r?\n' }
     @{ Name = 'bestmove before the requested depth is refused'
        Mode = 'ok'; Depth = 3;        TimeoutMs = 20000; Throws = $true;  Expect = 'did not complete depth 3' }
     @{ Name = 'UCI options are sent in order after Threads and before position'
@@ -233,6 +233,12 @@ $mutations = @(
        Find = 'if ($echoed -cnotcontains "info string $($requested.Name) $($requested.Value)") {'
        Repl = 'if ($false) {'
        Mode = 'refuse-option'; Options = @('CorrectionHistory=true'); TimeoutMs = 20000; Expect = 'bestmove e2e4'; Returns = $true }
+
+    @{ Name = 'FALSIFY: without the tables-off command, nothing keeps a folder beside the exe out'
+       Tag  = 'tableson'
+       Find = "'setoption name SyzygyPath value none'"
+       Repl = ''
+       Mode = 'ok'; TimeoutMs = 20000; Expect = '(?s)^(?!.*SyzygyPath).*bestmove e2e4'; Returns = $true }
 
     @{ Name = 'FALSIFY: without the completion check, a short search is returned as a result'
        Tag  = 'nocompletion'
