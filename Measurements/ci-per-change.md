@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-25 | ba2f00ad, `StabilityTimeFloor=70` at **30+0.3**: stable moves keep more of the soft limit (#948; option-only run on `main`, run `51679452319`, 9 of 18 shards favour it) | ba2f00ad (same commit, floor 50 by option) | 9720 | 30+0.3 | **+0.82 +/- 4.70** | inconclusive (fixed batch, interval spans 0); default stays 50 |
 | 2026-12-22 | f478a9c3, `RazoringMargin=150`: razoring's margin per ply lowered from 200 (#1130; option-only run on `main`, run `51014591041`, 14 of 18 shards favour it) | f478a9c3 (same commit, margin 200 by option) | 26568 | 10+0.1 | **+2.81 +/- 3.02** | inconclusive, does not pass at the cap (SPRT [0, 3] undecided after wave 4, LLR +1.65, interval spans 0); default stays 200 |
 | 2026-12-22 | f478a9c3, `RazoringMargin=200`: razoring's margin per ply lowered from 250 (#1130; option-only run on `main`, run `50931692110`) | f478a9c3 (same commit, margin 250) | 36000 | 10+0.1 | **+5.40 +/- 2.58** | gain; default set to 200 |
 | 2026-12-20 | 68f12b04, quiescence fail-low floored at a delta-pruned move's bound + 1 (#1138; PR #1141, run `50622618062`, 7 of 18 shards favour it) | 23620615 | 26568 | 10+0.1 | **-0.69 +/- 3.05** | does not pass at the cap (SPRT [0, 3] undecided after wave 4, LLR -2.72); ships as a correctness fix, the predeclared harm veto (Elo + err < 0) not met |
@@ -169,6 +170,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-25 -- ba2f00ad, `StabilityTimeFloor=70` vs 50 at 30+0.3 (#948) (9720 games)
+
+Ptnml [267, 1156, 2006, 1149, 282], interval [-3.88, +5.52]. The upper bound is just above the +5 below which #948 parks the route, so its rule reads inconclusive and stops there. Time per move was not compared between the sides.
 
 ### 2026-12-22 -- f478a9c3, razoring margin 150 (#1130) (26568 games)
 

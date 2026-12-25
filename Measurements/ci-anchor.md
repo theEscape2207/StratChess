@@ -10,9 +10,14 @@ base.
 
 | Date | Candidate | Anchor | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-25 | ba2f00ad, `main` with razoring and Syzygy merged since the checkpoint, search-only (#1018; run `51679416682`) | 14632cf9 (`main` of 2026-11-29) | 6660 | 10+0.1 | **+217.55 +/- 7.68** | gain; #1018 final batch, the +100 claim holds (interval at or above +100) |
 | 2026-12-16 | ec64b6dc, `main` after the #1010 selectivity work, search-only (#1018; run `49671176129`) | 14632cf9 (`main` of 2026-11-29) | 6660 | 10+0.1 | **+185.40 +/- 7.32** | gain; first #1018 checkpoint, not the predeclared final batch |
 
 ## Row detail
+
+### 2026-12-25 -- ba2f00ad, `main` against the #1018 baseline, final batch (#1018) (6660 games)
+
+Ptnml [17, 141, 658, 1154, 1360], interval [+209.87, +225.23]. Opening offset 3330, just past the checkpoint's range, with the candidate and range fixed before dispatch. No tablebases were configured, so Syzygy adds nothing here.
 
 ### 2026-12-16 -- ec64b6dc, `main` against the #1018 baseline (#1018) (6660 games)
 
