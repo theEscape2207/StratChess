@@ -60,7 +60,7 @@ verdict: gate on wall clock and Elo as above. Screen with
 read the Screen block's ±2 SE. One run per side carries tree noise larger than a typical ordering
 effect (`Measurements/profile-screen.md`). Field meanings and emission conditions:
 [EngineGuide](../../../Docs/EngineGuide.md#interpret-search-output). Fixed-depth wall clock is
-`Compare-WallClock.ps1 -Baseline <merge-base exe> -Candidate <exe>` (~6-9 min at its defaults: 8.8 min on 2026-11-06, 5.5 min on 2026-12-05).
+`Compare-WallClock.ps1 -Baseline <merge-base exe> -Candidate <exe>` (~6-9 min at its defaults).
 Neither screen predicts Elo: #545 and #634 parked on wall clock and later passed the lab.
 
 ## Before a local measurement: quiet window

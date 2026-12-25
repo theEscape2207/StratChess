@@ -17,9 +17,9 @@ to the risk:
 
 - **inline:** a trivial fix whose cause and whole effect you can read off the changed functions and
   their callers, already shown working by a before/after run or a focused check. Review it in your
-  own context against the inputs below. Example: the first commit of #780.
+  own context against the inputs below.
 - **light:** anything else without a hard trigger. Both axes run in one fresh subagent on a cheaper
-  model (Claude: `sonnet`; Codex: Luna 6). Where none can be selected, it runs on the session's
+  model (Claude: `sonnet`; Codex: Luna). Where none can be selected, it runs on the session's
   model, recorded as `light (session model)`.
 - **full:** each axis runs in its own subagent on the session's model.
 

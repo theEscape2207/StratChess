@@ -66,7 +66,7 @@ history is needed; a full-history fork cannot override the model).
   prior failure.
 - Batch small same-shape edits into one dispatch.
 - Hand over files, not pasted history; record the base SHA first and diff from it, never `HEAD~1`.
-- The subagent writes detail to a report file and returns at most ~5 lines: status
+- The subagent writes detail to a report file and returns only: status
   (DONE / DONE_WITH_CONCERNS / BLOCKED / NEEDS_CONTEXT), commits, one-line test summary, concerns.
 - Subagents never dispatch subagents, reviewers included.
 - Never re-dispatch a stuck subagent unchanged: change the context, the model, or the slice.

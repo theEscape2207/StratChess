@@ -7,7 +7,7 @@ description: Analyse strength-lab games or a position corpus to find what the en
 
 The deliverable is a **finding**: *the engine does X in positions like Y, the code that does it is
 at Z, and changing it would mean W.* #598 is the model — "king safety is designed for ~600 cp of
-swing (`Eval.h:516`) and never exceeds 71 cp". A number about the evaluation (a slope, a
+swing (`KING_SAFETY_MAX_PENALTY`) and never exceeds 71 cp". A number about the evaluation (a slope, a
 correlation, a calibration line) is a **lead**: turn it into a chess statement or drop it.
 
 ## 1. Write the hypothesis card
@@ -44,7 +44,7 @@ Run the cheapest cut that can confirm or kill the card. At its end, list candida
 - **One or more** → step 4.
 - **None** → re-cut the same rows once, by position class (phase, material balance, pawn structure,
   contested band), with the instrument unchanged.
-- **None after the re-cut** → stop. Report in five lines what was cut and why the card's answer is
+- **None after the re-cut** → stop. Report only what was cut and why the card's answer is
   "no engine change". A negative result is a finished analysis.
 
 **Repair, don't refine.** When the instrument gives a *wrong* answer — a failed self-check, a
