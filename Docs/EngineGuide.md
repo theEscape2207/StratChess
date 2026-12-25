@@ -89,8 +89,27 @@ full root search, so N > 1 costs roughly N times the nodes per depth. Under a cl
 limit cuts is discarded, so N > 1 spends more time per move and reaches less depth; and the search
 stops on rank 1's mate score, so `go depth D` can end below D with every rank at that depth.
 
-`SyzygyPath` (string, default `<empty>`) names the directories holding Syzygy tablebases, separated by
-`;` on Windows and `:` elsewhere. With at most five men on the board and no castling rights, the engine
+**Endgame tables need no setting.** Put Syzygy files in a folder named `syzygy` next to the engine's
+executable, or in folders directly inside it. The 3-4-5-man set is the directories
+[`3-4-5-wdl`](https://tablebase.lichess.ovh/tables/standard/3-4-5-wdl/) and
+[`3-4-5-dtz`](https://tablebase.lichess.ovh/tables/standard/3-4-5-dtz/); copy both in as they are. The engine
+loads them after its first `uciok` and answers `info string SyzygyPath: using <folder>`; without tables there it
+says nothing. Only UCI mode does this.
+
+`SyzygyPath` (string, default `<empty>`) overrides that:
+
+| Value | Tables |
+|---|---|
+| never sent, empty or `<empty>` | the `syzygy` folder, if it holds tables |
+| `none` | off |
+| anything else | those directories only, without their subfolders, even if they hold no tables |
+
+**To turn tables off, enter `none`.** Clearing the field, or a GUI's own "disable" or "reset", sends an empty
+value or nothing, and both mean the `syzygy` folder again. Where a GUI only offers a folder picker, move the folder
+away. A directory really called `none` is `./none`.
+
+Separate directories with `;` on Windows and `:` elsewhere. On Windows a path is read as UTF-8 if that directory
+exists, else in the system code page. With at most five men on the board and no castling rights, the engine
 then keeps only the root moves that preserve the best result under the fifty-move rule, and searches those.
 One case stays open: where the distance to the next capture or pawn move plus the clock is exactly 100,
 the tables can be one ply off, so the result is not guaranteed. Larger tables are ignored, and a root is
@@ -98,8 +117,8 @@ searched unfiltered when a table it needs is missing, so the full guarantee take
 ending a capture or promotion can reach. Give it both the WDL (`.rtbw`) and DTZ (`.rtbz`) files, about 1 GB for all
 3-4-5-man endings: with WDL alone the clock is not considered and a win may not be converted. The answer
 is an `info string SyzygyPath: ...` with the number of files found, not checked for damage, and names
-each directory it could not read. Fathom, the probing library, may print an `info string Found ...`
-line of its own. An empty value or `<empty>` turns tables off; `ucinewgame` keeps them. Set the path
+each directory it could not read. If Fathom accepts none of the files, tables stay off and a line says so. Fathom, the probing library, may print an `info string Found ...`
+line of its own. `ucinewgame` keeps the tables. Set the path
 before the ending starts: conversion assumes the tables were on throughout. They are not used while
 limiting strength.
 

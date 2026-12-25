@@ -24,6 +24,30 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-25: Syzygy tables load from a folder beside the engine (#1178)
+
+### Added
+- **Tables in a `syzygy` folder next to the executable, or in folders directly inside it, load without any
+  setting.** Before, only a user who set `SyzygyPath` got their +15 to +19 Elo in games started just before five
+  men. The load happens after the first `uciok`; without the folder nothing changes.
+- `SyzygyPath none` turns tables off.
+- On Windows, table paths may hold characters outside the system code page.
+
+### Changed
+- **An empty `SyzygyPath` now means the `syzygy` folder, not off.** Several GUIs send the empty default back
+  although the user never touched it, so an empty value cannot mean off. A GUI's own "disable", or clearing the
+  field, therefore brings the tables back: enter `none`, or move the folder where a GUI only has a folder picker.
+- Tables count as loaded only if Fathom accepted at least one file. A path with only damaged files is now
+  reported as off.
+- The measuring scripts send `SyzygyPath none`, so a folder beside the binary cannot change a result.
+  `check_syzygy_root.py` also fails if its run without tables reports a hit.
+
+### Trade-offs
+- WDL files without DTZ still load, with the warning: they won no more endings than no tables in a 600-position
+  sample (445 against 443; 600 with both), but the probe inside the search reads only them.
+- A path whose bytes name one directory in UTF-8 and another in the code page now opens the UTF-8 one if both exist.
+- Builds since #1174 but before this one read `none` as a directory of that name, which is not guarded against.
+
 ## 2026-12-24: Syzygy tablebases inside the search (#1175)
 
 ### Added

@@ -83,6 +83,10 @@ repeats the aborted-frame tripwire; change both together.
   stores nothing at its key, so the TT cannot order it: `td.root_rank_hint` carries the previous
   depth's best move instead. Tables are process-wide, so `Syzygy::SetPath` is idle-only like `SetHash`.
   `SetUseTablebases(false)` skips this probe and the one below. Tests: `SyzygyTests.cpp`.
+- **`UciHandler` loads the `syzygy` folder beside the executable once: at the first `uci`, after `uciok`.** Not if
+  `SyzygyPath` came first or a search is running. An empty `SyzygyPath` loads it again and `none` is off, but
+  `Syzygy::SetPath("")` itself means off. Only `main()` passes the folder in, so a handler built without one, as in
+  tests, has no automatic tables. A script that measures the engine sends `SyzygyPath none`.
 - **`pvs()` probes the tables below a root with more than `Syzygy::kMaxMen` men, never below a smaller one.**
   `Search()` sets `first_probe_ply_` before any helper starts: the root's men less `kMaxMen`, or `MAX_PLY` for a
   search that does not probe. Below a smaller root a table win would hide the way to mate, and the root probe has
