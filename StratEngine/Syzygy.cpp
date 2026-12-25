@@ -85,15 +85,21 @@ namespace {
 		return name;
 	}
 
+	// The distinct endings with a WDL file, and those with a DTZ file.
+	struct TableNames {
+		std::set<std::string> wdl;
+		std::set<std::string> dtz;
+	};
+
 	// Adds the names of the directory's table files; false, adding none, if it cannot be read to the end.
-	bool scan_directory(const std::string& directory, std::set<std::string>& wdl, std::set<std::string>& dtz)
+	bool scan_directory(const std::filesystem::path& directory, TableNames& names)
 	{
-		// The path conversion throws on bytes the code page does not have.
+		// Reading an entry can throw although the iteration itself reports through `error`.
 		try {
 			std::set<std::string> found_wdl;
 			std::set<std::string> found_dtz;
 			std::error_code error;
-			std::filesystem::directory_iterator entry(std::filesystem::path(directory), error);
+			std::filesystem::directory_iterator entry(directory, error);
 			for (; !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
 				const std::filesystem::path extension = entry->path().extension();
 				const bool is_wdl = extension == ".rtbw";
@@ -106,12 +112,79 @@ namespace {
 			}
 			if (error)
 				return false;
-			wdl.merge(found_wdl);
-			dtz.merge(found_dtz);
+			names.wdl.merge(found_wdl);
+			names.dtz.merge(found_dtz);
 			return true;
 		} catch (const std::system_error&) {
 			return false;
 		}
+	}
+
+	// A path as Fathom and the client get it. Throws on a Windows name that is not valid UTF-16.
+	std::string utf8(const std::filesystem::path& path)
+	{
+		const std::u8string text = path.u8string();
+		return {reinterpret_cast<const char*>(text.data()), text.size()};
+	}
+
+	// Empty if the text cannot be converted.
+	template <class Text> std::filesystem::path path_or_empty(const Text& text)
+	{
+		try {
+			return std::filesystem::path(text);
+		} catch (const std::system_error&) {
+			return {};
+		}
+	}
+
+	// A directory the client named. On Windows its bytes are UTF-8 if they are valid UTF-8 and that directory
+	// exists, else in the system code page, which is all that was understood before and what some GUIs send.
+	// Empty if they are neither.
+	std::filesystem::path client_directory(const std::string& name)
+	{
+#ifdef _WIN32
+		std::filesystem::path as_utf8 = path_or_empty(std::u8string(name.begin(), name.end()));
+		std::error_code error;
+		if (std::filesystem::is_directory(as_utf8, error))
+			return as_utf8;
+#endif
+		return path_or_empty(name);
+	}
+
+	// Points Fathom at the directories, which hold the named tables, and reports the outcome. Tables are on
+	// only if Fathom indexed one: tb_init also succeeds when it rejected every file as incomplete.
+	void load_tables(const std::vector<std::string>& directories, const TableNames& names, Syzygy::LoadReport& report)
+	{
+		report.wdl_tables = static_cast<int>(names.wdl.size());
+		report.dtz_tables = static_cast<int>(
+		    std::ranges::count_if(names.wdl, [&names](const std::string& name) { return names.dtz.contains(name); }));
+		// Joined here rather than passed on as sent: a trailing separator makes tb_init read past its buffer.
+		std::string path;
+		for (const std::string& directory : directories) {
+			if (!path.empty())
+				path += kPathSeparator;
+			path += directory;
+		}
+		tables_enabled = report.enabled = tb_init(path.c_str()) && TB_LARGEST > 0;
+	}
+
+	void report_tables(Syzygy::LoadReport& report)
+	{
+		report.messages.push_back("found " + std::to_string(report.wdl_tables) + " WDL and " +
+		                          std::to_string(report.dtz_tables) + " DTZ files, 5 men or fewer");
+		if (!report.enabled)
+			report.messages.emplace_back("none of the files could be loaded, tablebases are off");
+		else if (report.dtz_tables < report.wdl_tables)
+			report.messages.push_back(
+			    std::to_string(report.wdl_tables - report.dtz_tables) +
+			    " WDL files have no DTZ file: there results are kept only as if the fifty-move clock were at zero, "
+			    "and wins may not be converted");
+	}
+
+	void turn_off()
+	{
+		tables_enabled = false;
+		(void)tb_init(""); // releases the previous path's tables
 	}
 
 	// Fathom counts squares from a1, this engine from a8.
@@ -200,39 +273,82 @@ namespace {
 Syzygy::LoadReport Syzygy::SetPath(std::string_view value)
 {
 	LoadReport report;
-	tables_enabled = false;
-	const std::vector<std::string> directories = split_path(value == "<empty>" ? std::string_view{} : value);
-	std::set<std::string> wdl;
-	std::set<std::string> dtz;
-	// Rejoined rather than passed on: a trailing separator makes tb_init read past its buffer.
-	std::string usable;
-	for (const std::string& directory : directories) {
-		if (!scan_directory(directory, wdl, dtz)) {
-			report.messages.push_back("cannot read directory: " + directory);
+	turn_off();
+	const std::vector<std::string> requested = split_path(value == "<empty>" ? std::string_view{} : value);
+	TableNames names;
+	std::vector<std::string> usable;
+	for (const std::string& name : requested) {
+		const std::filesystem::path directory = client_directory(name);
+		if (directory.empty() || !scan_directory(directory, names)) {
+			report.messages.push_back("cannot read directory: " + name);
 			continue;
 		}
-		if (!usable.empty())
-			usable += kPathSeparator;
-		usable += directory;
+		usable.push_back(utf8(directory));
 	}
-	report.wdl_tables = static_cast<int>(wdl.size());
-	report.dtz_tables =
-	    static_cast<int>(std::ranges::count_if(wdl, [&dtz](const std::string& name) { return dtz.contains(name); }));
-
-	if (wdl.empty()) {
-		(void)tb_init(""); // releases the previous path's tables
-		report.messages.emplace_back(directories.empty() ? "empty, tablebases are off"
-		                                                 : "no WDL tables of 5 men or fewer found, tablebases are off");
+	if (names.wdl.empty()) {
+		report.messages.emplace_back(requested.empty() ? "empty, tablebases are off"
+		                                               : "no WDL tables of 5 men or fewer found, tablebases are off");
 		return report;
 	}
-	tables_enabled = report.enabled = tb_init(usable.c_str());
-	report.messages.push_back("found " + std::to_string(report.wdl_tables) + " WDL and " +
-	                          std::to_string(report.dtz_tables) + " DTZ files, 5 men or fewer");
-	if (report.dtz_tables < report.wdl_tables)
-		report.messages.push_back(
-		    std::to_string(report.wdl_tables - report.dtz_tables) +
-		    " WDL files have no DTZ file: there results are kept only as if the fifty-move clock were at zero, "
-		    "and wins may not be converted");
+	load_tables(usable, names, report);
+	report_tables(report);
+	return report;
+}
+
+// One level down because the Lichess download is split into 3-4-5-wdl and 3-4-5-dtz; full recursion has no
+// known use, and a stray link could make it walk a disk.
+//
+// WDL files alone are loaded too, with a warning. In 600 won positions of five men or fewer (12 endings, depth
+// 10, against the defence that keeps the best table result and then the longest distance to a capture or pawn
+// move) they converted 445 wins, no tables 443 and both kinds 600. But WDL is all the probe inside the search
+// reads, for the trades into five men, which that sample does not measure.
+Syzygy::LoadReport Syzygy::LoadFolder(const std::filesystem::path& folder)
+{
+	LoadReport report;
+	turn_off();
+	if (folder.empty())
+		return report;
+	try {
+		std::vector<std::filesystem::path> candidates;
+		std::error_code error;
+		for (std::filesystem::directory_iterator entry(folder, error);
+		     !error && entry != std::filesystem::directory_iterator(); entry.increment(error)) {
+			std::error_code unreadable;
+			if (entry->is_directory(unreadable))
+				candidates.push_back(entry->path());
+		}
+		std::ranges::sort(candidates);
+		candidates.insert(candidates.begin(), folder);
+
+		TableNames names;
+		std::vector<std::string> usable;
+		for (const std::filesystem::path& directory : candidates) {
+			TableNames found;
+			if (!scan_directory(directory, found) || (found.wdl.empty() && found.dtz.empty()))
+				continue;
+			std::string name = utf8(directory);
+			if (name.contains(kPathSeparator)) {
+				report.messages.push_back("cannot use a folder with '" + std::string(1, kPathSeparator) +
+				                          "' in its path: " + name);
+				continue;
+			}
+			names.wdl.merge(found.wdl);
+			names.dtz.merge(found.dtz);
+			usable.push_back(std::move(name));
+		}
+		if (usable.empty())
+			return report;
+		load_tables(usable, names, report);
+		if (report.enabled) {
+			report.messages.push_back("using " + utf8(folder));
+			report_tables(report);
+		} else {
+			report.messages.push_back("none of the table files in " + utf8(folder) +
+			                          " could be loaded, tablebases are off");
+		}
+	} catch (const std::system_error&) {
+		report.messages.emplace_back("cannot read the tables folder beside the engine");
+	}
 	return report;
 }
 

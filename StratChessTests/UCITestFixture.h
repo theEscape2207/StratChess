@@ -16,6 +16,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <iterator>
 #include <mutex>
 #include <regex>
@@ -121,6 +122,10 @@ class UciHandlerTestFixture {
 	// writer -- for the [writer] tests, which manage the sink themselves outside the fixture.
 	UciHandlerTestFixture(const AIPerplexConfig& config, std::shared_ptr<UciWriter> writer)
 	    : handler(config, std::move(writer))
+	{}
+	// With `tables_folder` as the folder beside the engine.
+	explicit UciHandlerTestFixture(const std::filesystem::path& tables_folder)
+	    : UciHandlerTestFixture(small_hash_config(), make_capture_writer(), tables_folder)
 	{}
 
 	UciHandler handler;
@@ -264,8 +269,9 @@ class UciHandlerTestFixture {
 	}
 
   private:
-	UciHandlerTestFixture(const AIPerplexConfig& config, CaptureWriter cw)
-	    : handler(config, std::move(cw.writer)), output_(std::move(cw.sink))
+	UciHandlerTestFixture(const AIPerplexConfig& config, CaptureWriter cw,
+	                      const std::filesystem::path& tables_folder = {})
+	    : handler(config, std::move(cw.writer), tables_folder), output_(std::move(cw.sink))
 	{}
 
 	const CaptureSink& captured() const
