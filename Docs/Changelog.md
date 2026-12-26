@@ -30,8 +30,8 @@ entry, such as filling its lab result, re-dates it.
 - **The pinned sccache moves from 0.22.0 to 0.23.0**, a security release. Most of its advisories are in
   `sccache-dist` and none is in a part these builds use. The first build after the bump reconfigures and
   compiles cold.
-- sccache now hashes `/showIncludes` (`mozilla/sccache#3156`), so the rule against mixing depfile modes in one
-  cache is gone. The `/showIncludes` override stays: a direct-mode hit still writes no depfile (`#3155`).
+- sccache now hashes `/showIncludes` (`mozilla/sccache#3156`), so entries written by 0.23 are safe across depfile
+  modes and the rule against mixing them in one cache is gone. The `/showIncludes` override stays: a direct-mode hit still writes no depfile (`#3155`).
 
 ## 2026-12-26: Skill gate covers measuring scripts
 

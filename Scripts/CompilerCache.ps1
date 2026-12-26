@@ -51,7 +51,7 @@ function Get-SccachePin {
     return $pin
 }
 
-# <repos>\StratChessSupport\Sccache: one cache for every worktree.
+# <repos>\StratChessSupport\Sccache.
 function Get-SccacheCacheDir {
     param([Parameter(Mandatory)][string]$RepoRoot)
     return (Join-Path (Split-Path (Get-LlvmToolchainsDir -RepoRoot $RepoRoot) -Parent) 'Sccache')
