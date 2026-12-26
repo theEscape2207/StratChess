@@ -24,6 +24,13 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: Main compiler cache retention (#1190)
+
+### Changed
+- After Build and test or Nightly finishes on main, cleanup frees shared storage by
+  pruning older compiler archives per family and cache version. A five-minute grace
+  period protects recent readers but cannot rule out a restore racing deletion.
+
 ## 2026-12-26: Tactical solve counts with noise controls (#1161)
 
 ### Added
