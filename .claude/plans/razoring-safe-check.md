@@ -2,8 +2,8 @@
 
 **Issue:** #1187
 
-> **Recommendation: park.** About one chance in twelve of passing the lab, for a gain of about +2.5 Elo if
-> it does. The design below is what to build if the owner decides otherwise.
+> **A tactical fix, not an Elo change.** Owner decision, 2026-12-26: a zero lab result is acceptable, because the engine then misses fewer
+> tactics that start with a safe quiet check. v1 of this document recommended parking, judged as an Elo gain; the search design is unchanged since.
 
 ## Goal
 
@@ -11,18 +11,19 @@ Razoring returns alpha when a frame's eval is far below alpha and a quiescence s
 Quiescence out of check searches captures and promotions only, so a side whose one resource is a
 quiet check looks hopeless. When such a frame has a quiet check that SEE calls safe, the cut is wrong
 2.4% of the time, against 0.45% for razoring overall. This change searches those checks before the cut is
-taken. **Elo unknown, sign open.**
+taken. In the probe it reliably solves 6 more WAC-300 positions and 4 more ECM positions, and reliably loses none.
 
-## Odds
+## What it costs in Elo
 
 - **Gain, very roughly +2 Elo.** The guard corrects 28% of razoring's wrong cuts. The only yardstick for what a wrong cut costs is the
   margin sweep: 250 to 200 saved about 2.6% of nodes and gained +5.40 ± 2.58, while 200 to 150 saved 6.5% and gained
   only +2.81 ± 3.02, as its new depth-2 cuts were wrong 5.8% of the time. The intervals are wide, so this sets a scale and no more.
 - **Price, up to 2.6 Elo.** 0.47% of nodes go directly into the new searches, and finding the checks costs 1.05% nps, 95% interval
   [0.68%, 1.41%]. Both convert at 1.7 Elo per 1%, which `Docs/Workflow.md` calls an upper bound.
-- **Net: about −0.5 ± 2 Elo, a judgement and not a measurement.** The lab passes that 8% of the time. Even at 0 ± 2 it is 12%.
-- **The lab cannot settle an effect this small.** A true +2 passes one run in four, and a true 0 ends undecided about
-  two times in three. The likeliest outcome is an undecided run followed by deletion.
+- **Net: about −0.5 ± 2 Elo, a judgement and not a measurement.** Near zero, slightly more likely below than above.
+- **The lab run is a check for harm, not proof of neutrality.** D4's rule blocks a true −2 Elo one time in five, −4 about half
+  the time and −6 five times in six (simulated, `gate_power.py` in the probe folder). On the estimate above the change ships about
+  seven times in eight. Max would block a true −2 one time in three.
 - Outside context: Stockfish razors on a bare quiescence search, and an earlier change removed quiet checks from its quiescence, as the
   message of `official-stockfish/Stockfish` commit `607c3e40` records.
 
@@ -55,14 +56,14 @@ wrong cuts lose is unknown.
 - **Direct extra nodes** are those spent inside the added searches and the frames they reopen. The change in
   whole-tree nodes, +1.3% to +3.0% for every variant with a standard error of 0.5 to 2.5, does not separate the variants.
 - **Solves** are from `Scripts/measure_epd_solves.py`, seven runs, range in brackets. They show the mechanism works and
-  are not evidence of Elo (#1139).
+  are not evidence of Elo (#1139). The WAC positions suggested this guard, so ECM is the more independent of the two, and its ranges overlap.
 
 This revises #1187's probe, where searching checks cost +5.7% nodes. That probe searched every quiet check,
 SEE-losing ones included.
 
 ## Review focus
 
-- **Odds:** whether parking is the right call. The rough +2 is the weakest number in it.
+- **D4, the ship rule:** it accepts an unseen loss of about 2 Elo for the tactical fix. Is that stated plainly, and can each gate fail?
 - **D1:** search the checks, rather than skip razoring as #1187 proposed.
 - **D2:** the generator's correctness for discovered checks.
 
@@ -71,7 +72,7 @@ SEE-losing ones included.
 **This change will:**
 
 - add a quiet-check generator and use it in razoring, behind `RazoringChecks` (default off);
-- run one lab SPRT, once the owner approves it.
+- run one lab batch as a check for harm, once the owner approves it.
 
 **This change will not:**
 
@@ -136,17 +137,26 @@ oracle. The probe's version of this generator matched it on the number of safe c
 Depth 1 holds 81% of the cuts and 89% of the corrected errors. Adding depths 2 and 3 costs 0.06 points of direct
 nodes and brings a third of the corrected mates. A depth limit would save almost nothing.
 
-### D4: One flag, measured before the tests and docs are finished
+### D4: One flag, shipped as a tactical fix unless the lab shows harm
 
-`TUNING_FLAG(razoring_checks_enabled, false, …, "RazoringChecks")`, read only once a razor is about to cut.
+`TUNING_FLAG(razoring_checks_enabled, false, …, "RazoringChecks")`, read only once a razor is about to cut. The PR is finished and reviewed with the
+flag off. The default flips to true in that PR when both gates pass, and the flag stays as the runtime switch:
 
-The lab runs from the task branch with `candidate_uci_options=RazoringChecks=true` against the same commit, once Validation 1 to 4 pass. The
-docs, Changelog and PR wait for the verdict, since the code is most likely deleted.
+- **Tactical gate, before the lab.** `Scripts/measure_epd_solves.py` with `--arm RazoringChecks=true`, at 2M nodes. On WAC-300 the arm's
+  worst of seven runs must beat the default's best, and over both sets it must reliably gain more positions than it reliably loses.
+  The probe did: 275 against 272, and 10 gained against 0 lost. This gate shows the fix does its job. It says nothing about Elo (#1139).
+- **Harm gate.** One Full lab run from the PR branch, `candidate_uci_options=RazoringChecks=true` against the same commit. H1 ships. On H0
+  or an undecided run it still ships **unless Elo + err < 0** over the games played, the rule #1138 shipped under. The ledger row then says
+  strength is unresolved, not neutral.
 
-- **Pass:** the default flips to true, and the flag stays as the runtime switch.
-- **H0, or an undecided run with Elo − err ≤ 0:** the option, generator, loop and tests are deleted. Only the ledger row
-  lands, and #1187 closes. No retune and no depth-limited second arm. This will delete a real +2 three times in four, which is accepted: more lab time on it is worth
-  less than on another idea.
+**If either gate fails,** the option, generator, loop and tests are all deleted. Only the ledger row lands, and #1187 closes. No retune and no
+depth-limited second arm.
+
+**Rejected:**
+
+- **The lab's ordinary ship rule,** which needs a proven gain. It would delete the fix at the zero result the owner accepts.
+- **A fixed Normal batch.** It blocks a true −2 equally often and cannot stop early.
+- **Max.** Better at seeing harm, but it holds all 20 CI slots for 5 h. The owner can choose it at dispatch; the rule is the same.
 
 ## Assumptions I cannot verify from the code
 
@@ -178,11 +188,10 @@ Engine tier, full PrePR.
 2. **Node tests** on a frame the razor cuts wrongly: off returns alpha, on returns above it. The same for a frame
    whose check repeats the position. A frame whose only check loses material is still cut. Falsify by removing the check loop, then the SEE test.
 3. **`Compare-SearchEquivalence.ps1 -BaselineRef origin/main`** with the option off: identical.
-4. **Tactical:** the fast `[tactical]` tests and the exe tactical suite, with the option on.
+4. **Tactical:** the fast `[tactical]` tests and the exe tactical suite, with the option on. Then D4's tactical gate, about 140 core-minutes.
 5. **Speed.** `Compare-Bench.ps1` with the option off, about 5 min. Nps cannot compare on against off, because the trees
    differ, so the detector's own cost is the compute-and-discard figure under Assumptions. It needs no second run.
-6. **Lab:** one Full run, SPRT [0, 3], **owner-approved**. Ship rule: H1 passes, H0 does not, and a run undecided
-   after wave 4 passes only if Elo − err > 0 on all 26,568 games.
+6. **Lab:** D4's harm gate, one Full run, **owner-approved**.
 
 ## Cost
 
@@ -200,4 +209,4 @@ Engine tier, full PrePR.
 | D2, what the generator returns | declaration comment in `MoveGenerator.h` |
 | D3 and the option | `SearchTuning.def` comment, `Docs/EngineGuide.md` |
 | No store at the frame's key | `Docs/EngineContracts.md`, the razored-frame entry |
-| Lab verdict, with the wrong-cut table | `Measurements/ci-per-change.md`, headline in `Docs/Changelog.md` |
+| Lab verdict, solve counts and the wrong-cut table | `Measurements/ci-per-change.md`, headline in `Docs/Changelog.md` |
