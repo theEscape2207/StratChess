@@ -59,7 +59,7 @@ Max.
 or ship rule naming Max sets the batch, never the time. On the go, state `Holds 20 of 20 CI slots
 until ~HH:MM` in the owner's timezone; the run summary prints the same.
 
-`batch=custom` takes `games`, `shards` and `sprt` as given, for repairs and calibration. A preset
+`batch=custom` takes `games`, `shards` and `sprt` as given, for repairs, calibration and [the harm gate](#the-harm-gate). A preset
 refuses a raw value that is neither its input default nor the preset's own.
 
 ## The ship rule
@@ -81,6 +81,26 @@ of the fixed Full run's (#963).
   rerun replays the failed wave and every wave after it. Each wave still repairs lost shards itself.
 - **Max, Normal and multi-arm runs stay fixed-size.** `setup` refuses `sprt` with `candidate_arms`
   or at another size.
+
+## The harm gate
+
+A change kept for a reason other than Elo, such as a correctness or tactical fix, ships **unless
+Elo + err < 0**. Declare that before dispatch and play a **fixed 26,568-game run** (18 slots, ~4 h, ±3.02):
+
+```
+pwsh -Command "& '<abs>\Scripts\Start-StrengthLab.ps1' -Ref <branch> -Batch custom -Field 'games=26568','candidate_uci_options=<Name>=<Value>'"
+```
+
+`-Command`, because `-File` passes the two fields as one string. On the owner's go, Max serves too.
+
+Full's SPRT asks whether the change gains, so it stops at H0 just where harm is plausible, and the wider
+error bar of a short run lets more harm through. Chance of blocking a true loss, simulated:
+
+| True Elo | Full (SPRT) | Fixed 26,568 | Max |
+|---|---|---|---|
+| −2 | 20% | 25% | 33% |
+| −4 | 54% | 74% | 86% |
+| −6 | 84% | 97% | 99% |
 
 ## Repairing a lost shard
 

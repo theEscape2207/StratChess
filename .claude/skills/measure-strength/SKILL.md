@@ -46,7 +46,8 @@ when it cannot change that decision, say so and run it conditionally or alongsid
 whole work is one small lab run (a tuning arm, a 0–3 Elo probe) is filed with "(idle-lab candidate)"
 in its title and a Priority line to run it when CI is otherwise unoccupied, preferably as Max.
 **Before dispatch, state the keep/delete rule** in the issue, design doc or PR body: the lab's
-ship rule ([`reference/strength-lab.md`](reference/strength-lab.md#the-ship-rule)), quoted as it stands.
+ship rule ([`reference/strength-lab.md`](reference/strength-lab.md#the-ship-rule)), quoted as it stands. A "ship unless harmful"
+rule takes a fixed-length run, never `batch=full`: [the harm gate](reference/strength-lab.md#the-harm-gate).
 
 **Explaining a result** (how a search change reshaped the tree, which helps read its wall-clock or
 Elo result): `Compare-SearchProfile.ps1 -Before -After` on two
