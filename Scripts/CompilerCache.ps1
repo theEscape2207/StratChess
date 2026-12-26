@@ -25,8 +25,7 @@ Set-StrictMode -Version Latest
 
 $script:SccacheStampName = '.strat-sccache-pin'
 # Not sccache's default 4226: a developer's own sccache (say for Rust) on the default port,
-# with its own directory, would otherwise serve these compiles, mixing depfile modes in one
-# cache (`mozilla/sccache#3156`).
+# with its own directory, would otherwise serve these compiles from its own cache.
 $script:SccacheDefaultPort = '4227'
 # Objects are capped at this, and direct-mode manifests are a second LRU with the same cap,
 # so the directory holds about twice it. Must be a value sccache parses: an
@@ -52,10 +51,7 @@ function Get-SccachePin {
     return $pin
 }
 
-# <repos>\StratChessSupport\Sccache. The cache is new with sccache on purpose: no build with
-# GCC-style depfiles has ever written to it, and `mozilla/sccache#3156` (`/showIncludes`
-# is not hashed) would replay an entry from one depfile mode into the other with no
-# include lines. CMakeLists.txt gives every sccache tree `/showIncludes`.
+# <repos>\StratChessSupport\Sccache: one cache for every worktree.
 function Get-SccacheCacheDir {
     param([Parameter(Mandatory)][string]$RepoRoot)
     return (Join-Path (Split-Path (Get-LlvmToolchainsDir -RepoRoot $RepoRoot) -Parent) 'Sccache')

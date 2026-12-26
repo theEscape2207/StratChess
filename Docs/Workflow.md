@@ -729,12 +729,6 @@ quietly restores the GCC-style path. It runs for bare `ninja` and `cmake --build
 bypass `build.ps1`'s `Assert-ArtifactFresh`. When to remove the override:
 `.claude/plans/retained/ccache-showincludes-dependency-records.md`, with `#3155` as the trigger now.
 
-**One cache must never see both depfile modes.** sccache does not hash `/showIncludes`
-(`mozilla/sccache#3156`), so an entry stored by a GCC-depfile compile would serve a `/showIncludes`
-one with no include lines. Keying the override on the launcher keeps every sccache compile in the
-`/showIncludes` mode, and `Sccache\` is a directory no GCC-depfile build ever wrote to. Don't point
-another build at it.
-
 The rest is non-obvious in these ways:
 
 - **The launcher is recorded at configure time**, and `build.ps1` configures only when
