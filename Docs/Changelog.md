@@ -24,6 +24,16 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: Local builds use sccache 0.23.0
+
+### Changed
+- **The pinned sccache moves from 0.22.0 to 0.23.0**, a security release. Most of its advisories are in
+  `sccache-dist` and none is in a part these builds use. The first build after the bump reconfigures and
+  compiles cold.
+- sccache now hashes `/showIncludes` (`mozilla/sccache#3156`), so entries written by 0.23 are safe across depfile
+  modes and the rule against mixing them in one cache is gone. The `/showIncludes` override stays: a direct-mode
+  hit still writes no depfile (`#3155`).
+
 ## 2026-12-26: A FEN's side to move, castling and en passant are part of its hash (#1171)
 
 ### Fixed

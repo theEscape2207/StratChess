@@ -201,9 +201,9 @@ produce, so a bump needs less proof than an LLVM one: edit `Version`, `Url`, `Sh
 `Exe`, then show that `Test-ReleaseReproducibility.ps1 -Mode Cache` passes and PR #521's
 header edit → revert → edit sequence still rebuilds every includer. `build.ps1` stops a server
 left over from the old version by itself. Read the release notes for changes to
-`mozilla/sccache#3155` and `#3156`, the two bugs the depfile override works around
+`mozilla/sccache#3155`, the bug the depfile override works around
 ([`Workflow.md` → Compiler cache](Workflow.md#compiler-cache)). The pin is temporary: once winget
-ships 0.22 or later, it moves to a winget install that keeps up with upstream (outside #1140).
+ships 0.23 or later, it moves to a winget install that keeps up with upstream (outside #1140).
 
 ## Python packages
 

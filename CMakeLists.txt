@@ -75,12 +75,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 #
 # Scoped to a cache in front of clang-cl: ccache (CI) or sccache (local builds: build.ps1
 # records the pinned sccache.exe by full path). Without a launcher CMake's own depfile path
-# works and is the better-supported one. sccache does not hash /showIncludes
-# (`mozilla/sccache#3156`), so one cache must never see both depfile modes: keying this on
-# the launcher is what keeps every sccache compile in this one. Remove this, and the
-# rule-shape check below, once the compiler cache records dependencies for -clang:-MF
-# command lines -- or if this project ever compiles #embed, whose dependencies only the
-# GCC-style path reports (today /WX rejects it as a C23 extension, so nothing here can use it).
+# works and is the better-supported one. Remove this, and the rule-shape check below, once
+# the compiler cache records dependencies for -clang:-MF command lines -- or if this project
+# ever compiles #embed, whose dependencies only the GCC-style path reports (today /WX rejects
+# it as a C23 extension, so nothing here can use it).
 #
 # Only the CXX variables: this project enables no other language. Set before the dependencies
 # are added so every target in the build agrees on one dependency mechanism.

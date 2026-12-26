@@ -668,8 +668,9 @@ function Get-CMakeCacheLauncher {
 }
 
 # Repairs a mismatched tree in place. Ninja then rebuilds it once, because the launcher
-# is part of every compile command line -- served warm from the cache, not compiled cold.
-# A ccache tree from before sccache migrates here, and so does a tree naming an older pin.
+# is part of every compile command line -- served warm from the cache, unless the pin itself
+# changed what sccache hashes. A ccache tree from before sccache migrates here, and so does
+# a tree naming an older pin.
 #
 # 'foreign' is not repaired at all: something else configured that tree, and unsetting a
 # launcher this script never set would silently disable a developer's own wrapper. It is
