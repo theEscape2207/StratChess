@@ -26,7 +26,7 @@ change reduces them behind a default-off option and lets one lab run decide.
   When true, `pvs()` also applies LMR at PV frames with `ply > 0`, by D1's amount.
 - Turn it off while `UCI_LimitStrength` is on.
 - Keep the `lmrhistory` and `lmrcut` profile counts correct at PV frames (D5).
-- Add the tests and docs named below, and run one lab SPRT.
+- Add the tests and docs named below, and run one strength-lab batch.
 
 **This change will not:**
 
@@ -153,9 +153,9 @@ Engine tier, with `search-reviewer` on the diff.
   default. The probe already ran the extended suite: 1,143 of 1,144 cases pass. The
   one failure is a test artefact: "a nonzero divisor reaches the search" compares divisor 256 with 0
   on a depth-8 tree now too small to show a difference. It needs divisor 64, which does differ there.
-- **The lab:** one Full run (SPRT [0, 3]) from this branch, `LmrPvNodes=true` against the same commit
-  with it off, **on the owner's go**. It passes by the standard ship rule: H1, or Elo − err > 0 at the
-  cap.
+- **The lab:** one Max run (fixed-size, 20 of 20 slots) from this branch, `LmrPvNodes=true` against the same
+  commit with it off. It passes at Elo − err > 0. The owner gave the go on 2026-12-26 and chose Max over
+  the planned Full run because CI is free tonight.
 - **After it:** a pass flips the default in the same PR. Otherwise the option is deleted and only the
   ledger row merges. Either way #1010 closes; without a pass, #1196 closes too.
 
@@ -167,7 +167,7 @@ Engine tier, with `search-reviewer` on the diff.
   `lmr*` lines are not comparable between option on and off), `EngineContracts.md` (the two places that
   list what limiting turns off) and the `StrengthLimit.h` header comment. No gate or skill changes.
 - **Review:** `search-reviewer` on this document and on the diff, plus the code review.
-- **Lab:** one Full run, 1–4 h on 18 of 20 slots.
+- **Lab:** one Max run, ~5 h on 20 of 20 slots.
 - **Optional, not planned:** a `lmrpv` profile line with reduced, re-searched and confirmed counts at PV
   frames. About 40 lines with its parsers. The probe has answered what it would tell us for now.
 
