@@ -1,0 +1,114 @@
+name: Main compiler cache retention
+
+on:
+  workflow_run:
+    workflows: [Build and test, Nightly]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  prune:
+    # A failed run can still publish archives. Never check out the upstream run.
+    if: >-
+      github.repository == 'theEscape2207/StratChess' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      ((github.event.workflow_run.name == 'Build and test' && github.event.workflow_run.event == 'push') ||
+       (github.event.workflow_run.name == 'Nightly' &&
+        (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete superseded main archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+          from collections import defaultdict
+          from datetime import datetime, timedelta, timezone
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          ref = "refs/heads/main"
+          endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/caches"
+          cutoff = datetime.now(timezone.utc) - timedelta(minutes=5)
+          family = re.compile(
+              r"(ccache-(?:linux-gcc15-(?:release|debug|tsan|asan-ubsan-stdlibdebug)"
+              r"|windows-clang-cl-(?:release|debug)))-[0-9]+"
+          )
+
+          def timestamp(value):
+              if isinstance(value, str) and re.fullmatch(
+                  r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z", value
+              ):
+                  try:
+                      return datetime.fromisoformat(value)
+                  except ValueError:
+                      pass
+              return None
+
+          # Access order can change during pagination. A repeated ID is never a successor.
+          query = f"{endpoint}?ref={ref}&per_page=100&sort=created_at&direction=asc"
+          pages = json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", query]))
+          groups = defaultdict(list)
+          seen = set()
+          for page in pages:
+              for entry in page["actions_caches"]:
+                  if not isinstance(entry, dict) or entry.get("ref") != ref:
+                      continue
+                  key = entry.get("key")
+                  match = family.fullmatch(key) if isinstance(key, str) else None
+                  version = entry.get("version")
+                  if not match or not isinstance(version, str) or not version.strip():
+                      continue
+                  cache_id = entry.get("id")
+                  if type(cache_id) is int and cache_id > 0:
+                      if cache_id in seen:
+                          print(f"{ref} repeated ID {cache_id}, deferring sweep (0 deleted, 0 bytes)")
+                          raise SystemExit(0)
+                      seen.add(cache_id)
+                  else:
+                      cache_id = None
+                  groups[match[1], version].append((timestamp(entry.get("created_at")), cache_id, entry))
+
+          deleted = reclaimed = gone = deferred = 0
+          for group in groups.values():
+              if any(created is None or cache_id is None for created, cache_id, _ in group):
+                  print(f"Skipping {group[0][2]['key']} group with uncertain creation order")
+                  deferred += len(group)
+                  continue
+              group.sort()
+              _, newest, seed = group.pop()
+              print(f"Keeping {ref} {seed['key']} id={newest}")
+              for created, cache_id, entry in group:
+                  label = f"{ref} {entry['key']} id={cache_id}"
+                  accessed = timestamp(entry.get("last_accessed_at"))
+                  size = entry.get("size_in_bytes")
+                  if (accessed is None or max(created, accessed) >= cutoff
+                          or type(size) is not int or size < 0):
+                      print(f"Deferring {label}")
+                      deferred += 1
+                      continue
+                  request = Request(f"{os.environ['GITHUB_API_URL']}/{endpoint}/{cache_id}",
+                                    headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}"},
+                                    method="DELETE")
+                  try:
+                      with urlopen(request, timeout=30):
+                          print(f"Deleted {label} bytes={size}")
+                  except HTTPError as error:
+                      if error.code != 404:
+                          raise
+                      print(f"Already gone {label}")
+                      gone += 1
+                      continue
+                  deleted += 1
+                  reclaimed += size
+          print(f"{ref} deleted={deleted} bytes={reclaimed} already_gone={gone} deferred={deferred}")

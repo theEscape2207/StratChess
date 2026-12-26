@@ -22,7 +22,7 @@ writers, restore keys, caps (#1191), lab scheduling and required checks unchange
 
 ### D1 — Sweep after each writer
 
-Use `workflow_run` completed on main. Require the upstream head repository to
+Use `workflow_run` completed on main in `theEscape2207/StratChess`. Require the upstream head repository to
 match this repository and the head branch to be main. Accept only Build and test
 pushes or Nightly schedule and workflow_dispatch events. A success filter would
 miss saves from successful jobs in failed runs. Only the five-minute cleanup job
@@ -31,7 +31,8 @@ checkout, artifacts or interpolation of upstream data into code.
 
 ### D2 — Require evidence of a replacement
 
-Collect all main pages with `gh api --paginate --slurp` before any delete.
+Collect all main pages in creation order with `gh api --paginate --slurp` before
+any delete. Defer the sweep on repeated IDs because pages may have shifted.
 Recheck the exact ref and full-match the six families in #1190 with an ASCII
 decimal run suffix. Group by family and nonempty cache version. Keep the maximum
 UTC creation time then numeric ID, regardless of the run that triggered cleanup.

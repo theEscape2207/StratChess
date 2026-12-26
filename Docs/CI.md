@@ -90,9 +90,9 @@ Each caching job keeps its own entry (`ccache-linux-gcc15-release`, `-debug`,
 `ccache-linux-gcc15-asan-ubsan-stdlibdebug`, `ccache-linux-gcc15-tsan`, `ccache-windows-clang-cl-release`,
 `-debug`) at `CCACHE_MAXSIZE=600M`, except the sanitizer key at 800M, each sized so one build fits. The
 sanitizer key is Nightly's alone; the five PR keys total 3.0 GB per run.
-`actions/cache` entries are immutable, so **every PR run writes five new ones** and the store carries a generation per run until LRU trims it — an order of magnitude more than one generation, against a budget shared with
-the dependency-source cache. That sharing is the risk the caps are sized against: churn evicting a
-deps entry costs a fresh clone, turning ccache net negative while every job still reports green.
+`actions/cache` entries are immutable. Each full Build and test run can save five new
+archives under run-specific keys. Main, open PRs, dependency sources and compiler tools
+share the same storage budget. Evicting a dependency archive costs a fresh clone.
 
 **On Windows, `compiler_check` is the pinned clang-cl's SHA-256, not ccache's default mtime** (#1043).
 The pin is downloaded afresh by every job, so its mtime is always new, and mtime would miss every
@@ -105,8 +105,8 @@ and leaves mtime in place, a miss and never a wrong hit.
 **Nightly reuses two PR keys** (`-release`, `windows-clang-cl-release`) and owns
 `-asan-ubsan-stdlibdebug`, adding up to ~2.0 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
 wrong cached object cannot reach every build. Several Nightly jobs share `-release`, so all but one log "Unable to reserve cache"
-every night — a warning, not a failure. Each saved entry is a superset of what it restored, so a
-Nightly entry restored by the next PR only lacks objects when it itself started cold.
+every night. Only one job can publish each shared key per run. A restore can still
+leave work for the compiler if objects were evicted or inputs changed.
 
 **No CI job sets `base_dir` or `hash_dir`, and `Test-WorkflowCcachePaths.ps1` fails the run if one
 ever does.** Both are local-workflow levers for cross-*worktree* hits (#510, #511); CI has no such
@@ -116,16 +116,23 @@ consuming tree by construction. Setting either to chase a cross-job hit rate wou
 guarantee for a hazard whose failure mode is a stale artifact on a green build — which is why the
 tripwire is an assertion rather than this paragraph.
 
-Cache **scope** makes much of that churn avoidable. A run on a PR writes its six entries to
-`refs/pull/N/merge`, and `actions/cache` reads only from the run's own ref or from the default
-branch — so no other PR, and no run on `main`, can ever restore them. `pr-closed-cleanup.yml`
-deletes them when the PR closes. What accumulates on `refs/heads/main` is the part `restore-keys`
-can still reach.
+**Cache cleanup** runs independently of the required check.
 
-**The gate was read a week after landing and the change kept** (#385). LRU does evict, and it evicts
-the right entries — an object cache is read once by the next run through `restore-keys` and never
-again, while the deps entries are touched by every Build-tier run, which puts them at the top of the
-LRU list rather than the bottom. Both survived. Build-step medians on `main` merge runs fell from
+- Later pushes to the same PR can reuse its archives. `pr-closed-cleanup.yml` deletes
+  caches scoped to `refs/pull/N/merge` when that PR closes, including abandoned PRs.
+- PR closure can precede a merge build's saves. `main-ccache-retention.yml` runs after
+  this repository's Build and test pushes and scheduled or manually dispatched Nightly
+  runs on main. Even a failed run may have saved some jobs' archives. The job reads
+  cache metadata without checking out code and deletes by ID only on `refs/heads/main`.
+  For each of the six compiler families above and each Actions cache version it keeps
+  the newest published entry by creation time (highest ID on ties). A missing save
+  leaves the previous seed in place. Dependency and tool archives are outside the sweep.
+  Older entries created or accessed within five minutes wait for the next sweep.
+  This reduces races with readers, but a restore can start after listing. Multiple
+  generations can coexist and storage can still exceed the shared budget.
+
+**The gate was read a week after landing and the change kept** (#385). Both object and
+dependency caches survived that sample. Build-step medians on `main` merge runs fell from
 235 s to 20 s on `sanitize-linux`, and from 198 s and 167 s to 49 s and 37 s on the `build-and-test`
 Release and Debug legs, against a 20 s revert threshold. Roughly one merge run in six is genuinely
 cold: a wide `.cpp` or header change drops the hit rate under 40% and the build back to its uncached
