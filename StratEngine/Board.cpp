@@ -163,8 +163,6 @@ bool Board::setup_from_fen_impl(const std::string& fen, std::vector<std::string>
 	setup_board(pieces);
 
 	side_to_move_ = state.sideToMove;
-	state_.ep_square = state.epSquare;
-	state_.castling_rights = state.castlingRights;
 	state_.halfmove_clock = static_cast<uint16_t>(state.halfMoveClock);
 	state_.fullmove_count = static_cast<uint16_t>(state.fullMoveCounter);
 	state_.last_move.Clear();
