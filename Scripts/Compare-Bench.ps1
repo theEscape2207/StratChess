@@ -71,8 +71,8 @@
     Add a byte-identical copy of the baseline as a third arm, an A/A noise control.
 
 .PARAMETER Depth
-    Fixed search depth, passed to Run-Bench. Default 14, which clears -MinTimeMs on every
-    built-in position on the dev machine.
+    Fixed search depth, passed to Run-Bench. Default 15, where the shortest built-in position
+    takes about 1.5 times -MinTimeMs on the quiet dev machine; at 14 it can fall just under it.
 
 .PARAMETER Positions
     Optional FEN file, passed to Run-Bench. Defaults to its built-in set.
@@ -120,7 +120,7 @@ param(
     [switch]$Control,
 
     [ValidateRange(1, 30)]
-    [int]$Depth = 14,
+    [int]$Depth = 15,
 
     [string]$Positions = '',
 
