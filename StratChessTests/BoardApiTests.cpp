@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "Board.h"
 #include "MoveFactory.h"
+#include "MoveGenerator.h"
 #include "MoveHelper.h"
 #include "PieceHelper.h"
 #include "defines.h"
@@ -323,4 +324,60 @@ TEST_CASE("Board: a move rejected for leaving the king in check restores the who
 	CHECK(board.ExtractFEN() == fenBefore);
 	CHECK(board.get_zobrist_hash() == hashBefore);
 	CHECK(board.last_move() == lastMoveBefore);
+}
+
+// ── The Zobrist key covers every FEN field that tells positions apart ───────
+
+TEST_CASE("Board: FENs that differ only in side to move, castling or en passant have different keys", "[board_api]")
+{
+	const auto key = [](const char* fen) { return Board(fen).get_zobrist_hash(); };
+
+	CHECK(key("4k3/8/8/8/8/8/3Q4/4K3 w - - 0 1") != key("4k3/8/8/8/8/8/3Q4/4K3 b - - 0 1"));
+	CHECK(key("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1") != key("r3k2r/8/8/8/8/8/8/R3K2R w KQk - 0 1"));
+	CHECK(key("4k3/8/8/8/Pp6/8/8/4K3 b - a3 0 1") != key("4k3/8/8/8/Pp6/8/8/4K3 b - - 0 1"));
+}
+
+namespace {
+	// Every position within `depth` plies has the key of a board set from its own FEN.
+	void require_keys_match_fen(Board& board, int depth)
+	{
+		MoveList moves;
+		MoveGenerator::ComputeLegalMoves(board, moves);
+		for (const Move& move : moves) {
+			if (!board.DoMove(move))
+				continue;
+			const std::string fen = board.ExtractFEN();
+			INFO(fen);
+			REQUIRE(Board(fen).get_zobrist_hash() == board.get_zobrist_hash());
+			if (depth > 1)
+				require_keys_match_fen(board, depth - 1);
+			board.UndoMove(move);
+		}
+	}
+} // namespace
+
+TEST_CASE("Board: a position reached by moves has the key of the same position set from its FEN", "[board_api]")
+{
+	// Kiwipete castles both ways on both sides; the last one starts with a legal en-passant capture.
+	for (const char* fen : {FEN_START, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+	                        "8/8/4k3/8/2pP4/8/8/4K3 b - d3 0 1"}) {
+		Board board;
+		REQUIRE(board.SetupFromFEN(fen));
+		require_keys_match_fen(board, 2);
+	}
+}
+
+TEST_CASE("Board: SetDefaultBoard gives the same board as the start FEN", "[board_api]")
+{
+	Board board;
+	board.SetDefaultBoard();
+	CHECK(board.ExtractFEN() == FEN_START);
+	CHECK(board.get_zobrist_hash() == Board(FEN_START).get_zobrist_hash());
+
+	// The start position is in the repetition history, so a line back to it is a repetition.
+	REQUIRE(board.DoMove(MoveFactory::MakeQuiet(g1, f3)));
+	REQUIRE(board.DoMove(MoveFactory::MakeQuiet(g8, f6)));
+	REQUIRE(board.DoMove(MoveFactory::MakeQuiet(f3, g1)));
+	REQUIRE(board.DoMove(MoveFactory::MakeQuiet(f6, g8)));
+	CHECK(board.is_repetition(4));
 }

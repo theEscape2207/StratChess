@@ -9,6 +9,10 @@
 #include "Utils/FENParser.h"
 #include <random>
 
+namespace {
+	constexpr std::string_view STARTING_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+} // namespace
+
 // Zobrist key tables (defined here, declared in Board.h)
 namespace zobrist {
 	std::array<std::array<uint64_t, NUM_SQUARES>, ALL_PIECETYPES> piece_keys;
@@ -159,8 +163,6 @@ bool Board::setup_from_fen_impl(const std::string& fen, std::vector<std::string>
 	setup_board(pieces);
 
 	side_to_move_ = state.sideToMove;
-	state_.ep_square = state.epSquare;
-	state_.castling_rights = state.castlingRights;
 	state_.halfmove_clock = static_cast<uint16_t>(state.halfMoveClock);
 	state_.fullmove_count = static_cast<uint16_t>(state.fullMoveCounter);
 	state_.last_move.Clear();
@@ -170,6 +172,12 @@ bool Board::setup_from_fen_impl(const std::string& fen, std::vector<std::string>
 
 	state_.ep_square = state.epSquare;
 	state_.castling_rights = state.castlingRights;
+
+	// setup_board hashed only the pieces. The rest joins the key here, from the repaired metadata.
+	if (side_to_move_ == BLACK)
+		update_zobrist_side();
+	zobrist_hash_ ^= zobrist::castling_keys[state_.castling_rights];
+	update_zobrist_ep(NO_SQUARE, state_.ep_square);
 
 	// Seed the repetition history with the position itself. Otherwise only moves add to it, so
 	// without this a board set up from a FEN carries an empty history: a line returning to its own starting position is invisible, and a game-level
@@ -254,35 +262,8 @@ std::string Board::ExtractFEN() const
 
 void Board::SetDefaultBoard()
 {
-	clear_board();
-
-	// Black pieces
-	add_piece_to_board(ePiece::BLACK_ROOK, a8);
-	add_piece_to_board(ePiece::BLACK_KNIGHT, b8);
-	add_piece_to_board(ePiece::BLACK_BISHOP, c8);
-	add_piece_to_board(ePiece::BLACK_QUEEN, d8);
-	add_piece_to_board(ePiece::BLACK_KING, e8);
-	add_piece_to_board(ePiece::BLACK_BISHOP, f8);
-	add_piece_to_board(ePiece::BLACK_KNIGHT, g8);
-	add_piece_to_board(ePiece::BLACK_ROOK, h8);
-
-	for (int i = a7; i <= h7; i++)
-		add_piece_to_board(ePiece::BLACK_PAWN, static_cast<eSquare>(i));
-
-	// White pieces
-	for (int i = a2; i <= h2; i++)
-		add_piece_to_board(ePiece::WHITE_PAWN, static_cast<eSquare>(i));
-
-	add_piece_to_board(ePiece::WHITE_ROOK, a1);
-	add_piece_to_board(ePiece::WHITE_KNIGHT, b1);
-	add_piece_to_board(ePiece::WHITE_BISHOP, c1);
-	add_piece_to_board(ePiece::WHITE_QUEEN, d1);
-	add_piece_to_board(ePiece::WHITE_KING, e1);
-	add_piece_to_board(ePiece::WHITE_BISHOP, f1);
-	add_piece_to_board(ePiece::WHITE_KNIGHT, g1);
-	add_piece_to_board(ePiece::WHITE_ROOK, h1);
-
-	spdlog::default_logger()->debug("Default board set up");
+	[[maybe_unused]] const bool ok = SetupFromFEN(std::string(STARTING_FEN));
+	assert(ok && "STARTING_FEN failed to parse");
 }
 
 std::span<const BITBOARD> Board::GetBitBoards() const noexcept { return std::span(bitboards_); }
@@ -479,8 +460,7 @@ void Board::CommitPosition()
 
 	// The rules tell two positions apart by an en-passant square only if the capture is legal, but
 	// every double push sets one. Left in the history key, it hides this position's first occurrence
-	// from is_repetition(). Only the entry is corrected, to the key the position has when it comes back:
-	// a push has hashed the square, a FEN has not but the next move will, so the XOR suits both.
+	// from is_repetition(). Only the entry is corrected, to the key the position has when it comes back;
 	// zobrist_hash_ stays the TT key. A double push inside the search keeps its entry as pushed, which
 	// saves this test on every such node.
 	if (state_.ep_square != NO_SQUARE && !MoveGenerator::LegalEnPassantPawns(*this))
