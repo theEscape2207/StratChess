@@ -7,12 +7,14 @@ A diagnostic for search ideas, not a gate: Elo-positive pruning lowers these cou
         --arm Razoring=false --arm SingularExtensions=false --out results.jsonl
 
 The EPD sets are not committed. The baselines in #1161 use tests/wacnew.epd and tests/ecmgcp.epd from
-the jdart1/arasan-chess repository. Each line needs `bm` or `am`, and an `id`.
+the jdart1/arasan-chess repository. Each line needs a `bm` and an `id`.
 
-One run per option cannot name a cause: a 2 cp change to an unrelated margin flips up to 11 of the 35
-WAC-300 misses. So the default and every --arm run once as they are and once under each near-neutral
+One run per option cannot name a cause: a 1 cp change to the reverse-futility margin alone recovers 11 of
+the 35 WAC-300 misses. So the default and every --arm run once as they are and once under each near-neutral
 change in CONTROLS, and the report gives the range of the totals. A position counts as reliably
 changed only when at most one run of one side solves it and at most one run of the other misses it.
+
+The largest budget is read from `bestmove`, a smaller one from the last iteration completed inside it.
 
 Cost: about 1.2 s of one core per position and run at 2M nodes, so 483 positions take about 70 core
 minutes per arm, the default included. Node-limited at Threads=1, so results do not depend on machine load.
@@ -21,7 +23,6 @@ import argparse
 import json
 import os
 import sys
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -30,7 +31,7 @@ import chess
 from bisect_uci_option import Engine, EngineError
 
 # Small enough to be neutral, large enough to reshuffle the tree. An arm that sets the same option
-# overrides the control, and the report then warns that the run repeats another.
+# overrides the control, so that run repeats another: the report counts it once and warns.
 CONTROLS = (
     {},
     {'ReverseFutilityMargin': '99'}, {'ReverseFutilityMargin': '101'},
@@ -47,24 +48,19 @@ def load_epd(path):
         if not line.strip():
             continue
         board = chess.Board()
-        ops = board.set_epd(line.strip())
-        if 'id' not in ops or not (ops.get('bm') or ops.get('am')):
-            raise ValueError(f'{path}:{number}: needs an id and a bm or am')
-        best = ops.get('bm') or []
-        kind = None
-        if best:
-            kind = ('check' if board.gives_check(best[0]) else
-                    'capture' if board.is_capture(best[0]) else 'quiet')
+        try:
+            ops = board.set_epd(line.strip())
+        except ValueError as exc:
+            raise ValueError(f'{path}:{number}: {exc}') from exc
+        best = ops.get('bm')
+        if 'id' not in ops or not best:
+            raise ValueError(f'{path}:{number}: needs an id and a bm')
+        kind = 'check' if board.gives_check(best[0]) else 'capture' if board.is_capture(best[0]) else 'quiet'
         positions.append({'set': Path(path).stem, 'id': ops['id'], 'fen': board.fen(), 'kind': kind,
-                          'bm': [move.uci() for move in best],
-                          'am': [move.uci() for move in ops.get('am') or []]})
+                          'bm': [move.uci() for move in best]})
+    if not positions:
+        raise ValueError(f'{path}: no positions')
     return positions
-
-
-def solves(position, move):
-    if position['bm']:
-        return move in position['bm']
-    return move not in position['am']
 
 
 def parse_iteration(line):
@@ -81,6 +77,11 @@ def move_at(iterations, budget):
     """The move of the last iteration completed within `budget` nodes, or None."""
     moves = [move for nodes, move in iterations if nodes <= budget]
     return moves[-1] if moves else None
+
+
+def distinct_runs(runs):
+    """`runs` without repeats. Node counts are part of a row, so only identical searches match."""
+    return list({json.dumps(run): run for run in runs}.values())
 
 
 def reliable_change(base, arm):
@@ -106,19 +107,36 @@ def search(engine, position, budgets):
     engine.send(f"position fen {position['fen']}")
     engine.send(f'go nodes {budgets[-1]}')
     best = engine.wait_for('bestmove', sink).split()[1]
-    solved = [solves(position, move_at(iterations, budget)) if move_at(iterations, budget) else False
-              for budget in budgets[:-1]]
+    moves = [move_at(iterations, budget) for budget in budgets[:-1]] + [best]
     return {'best': best, 'nodes': iterations[-1][0] if iterations else 0,
-            'solved': solved + [solves(position, best)]}
+            'solved': [move in position['bm'] for move in moves]}
 
 
-def run_chunk(exe, hash_mb, options, positions, budgets):
-    engine = Engine([exe, 'uci'])
+def run_chunk(command, hash_mb, options, positions, budgets):
+    engine = Engine(command)
     try:
         engine.send(f'setoption name Hash value {hash_mb}')
         for name, value in options.items():
             engine.set_option(name, value)
         return [search(engine, position, budgets) for position in positions]
+    except (EngineError, OSError) as exc:
+        span = f"{positions[0]['id']}..{positions[-1]['id']}"
+        raise EngineError(f"{options or 'default'}, positions {span}: {exc}") from exc
+    finally:
+        engine.close()
+
+
+def check_arms(command, arms):
+    """Set every arm's options once, so a bad one fails before the searches. Returns the engine's name."""
+    engine = Engine(command)
+    try:
+        for options in arms:
+            for name, value in options.items():
+                engine.set_option(name, value)
+        names = []
+        engine.send('uci')
+        engine.wait_for('uciok', lambda line: names.append(line[8:]) if line.startswith('id name ') else None)
+        return names[0] if names else 'unnamed engine'
     finally:
         engine.close()
 
@@ -132,6 +150,11 @@ def parse_arm(text):
 
 def report(positions, results, budgets, out=sys.stdout):
     """`results` maps an arm's name to its runs, one list of search() rows per control."""
+    for arm, runs in results.items():
+        distinct = distinct_runs(runs)
+        if len(distinct) < len(runs):
+            print(f'WARN: {arm}: only {len(distinct)} of {len(runs)} runs differ; each counts once', file=out)
+    results = {arm: distinct_runs(runs) for arm, runs in results.items()}
     for name in dict.fromkeys(position['set'] for position in positions):
         rows = [i for i, position in enumerate(positions) if position['set'] == name]
         print(f'\n{name}: {len(rows)} positions', file=out)
@@ -155,10 +178,6 @@ def report(positions, results, budgets, out=sys.stdout):
                     changes[change].append(positions[i]['id'])
             for change, ids in changes.items():
                 print(f"  {arm} reliably {change} {len(ids)}: {' '.join(ids)}", file=out)
-    for arm, runs in results.items():
-        repeats = len(runs) - len({json.dumps(run) for run in runs})
-        if repeats:
-            print(f'\nWARN: {arm}: {repeats} run(s) repeat another; its range is too narrow', file=out)
 
 
 def main(argv=None):
@@ -166,44 +185,57 @@ def main(argv=None):
     parser.add_argument('epd', nargs='+')
     parser.add_argument('--engine', required=True)
     parser.add_argument('--arm', action='append', default=[], type=parse_arm, metavar='Option=value[,...]')
-    parser.add_argument('--nodes', type=int, nargs='+', default=[1000000, 2000000], help='budgets, read from one search')
+    parser.add_argument('--nodes', type=int, nargs='+', default=[1000000, 2000000],
+                        help='budgets, read from one search')
     parser.add_argument('--hash', type=int, default=64)
     parser.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 2) - 4))
     parser.add_argument('--out', help='write one JSON object per position and run')
     args = parser.parse_args(argv)
 
     budgets = sorted(args.nodes)
-    positions = [position for path in args.epd for position in load_epd(path)]
+    if len({Path(path).stem for path in args.epd}) < len(args.epd):
+        parser.error('the EPD files need different names')
+    # Resolved, because Windows does not start a relative path with forward slashes.
+    exe = Path(args.engine).resolve()
+    if not exe.is_file():
+        parser.error(f'no engine at {exe}')
+    command = [str(exe), 'uci']
+    try:
+        positions = [position for path in args.epd for position in load_epd(path)]
+        name = check_arms(command, args.arm)
+        handle = open(args.out, 'w', encoding='utf-8', newline='\n') if args.out else None
+    except (EngineError, OSError, ValueError) as exc:
+        parser.error(str(exc))
     arms = {'default': {}, **{','.join(f'{k}={v}' for k, v in arm.items()): arm for arm in args.arm}}
     # Chunked, so one engine process serves many positions and a slow set still spreads over the workers.
-    chunks = [range(start, len(positions), 8) for start in range(min(8, len(positions)))]
+    chunk_count = min(8, len(positions))
+    chunks = [range(start, len(positions), chunk_count) for start in range(chunk_count)]
     results = {arm: [[None] * len(positions) for _ in CONTROLS] for arm in arms}
-    done, guard = [0], threading.Lock()
+    jobs = [(arm, control, chunk) for arm in arms for control in range(len(CONTROLS)) for chunk in chunks]
 
     def task(job):
         arm, control, chunk = job
         options = {**CONTROLS[control], **arms[arm]}
-        rows = run_chunk(args.engine, args.hash, options, [positions[i] for i in chunk], budgets)
+        rows = run_chunk(command, args.hash, options, [positions[i] for i in chunk], budgets)
         for i, row in zip(chunk, rows):
             results[arm][control][i] = row
-        with guard:
-            done[0] += 1
-            print(f'\r{done[0]}/{len(jobs)} chunks', end='', file=sys.stderr)
 
-    jobs = [(arm, control, chunk) for arm in arms for control in range(len(CONTROLS)) for chunk in chunks]
     try:
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            list(pool.map(task, jobs))
-    except (EngineError, OSError) as exc:
+            for done, _ in enumerate(pool.map(task, jobs), 1):
+                print(f'\r{done}/{len(jobs)} chunks', end='', file=sys.stderr)
+    except EngineError as exc:
         print(f'\nFAIL: {exc}', file=sys.stderr)
         return 1
     print(file=sys.stderr)
-    if args.out:
-        with open(args.out, 'w', encoding='utf-8', newline='\n') as handle:
+    print(f'{name}, Hash={args.hash}, Threads=1, {len(CONTROLS)} runs per arm')
+    if handle:
+        with handle:
             for arm, runs in results.items():
                 for control, run in enumerate(runs):
                     for position, row in zip(positions, run):
-                        handle.write(json.dumps({**position, 'arm': arm, 'control': CONTROLS[control], **row}) + '\n')
+                        handle.write(json.dumps({**position, 'engine': name, 'arm': arm, 'control': CONTROLS[control],
+                                                 **row, 'solved': dict(zip(budgets, row['solved']))}) + '\n')
     report(positions, results, budgets)
     return 0
 
