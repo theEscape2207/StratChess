@@ -31,6 +31,8 @@ entry, such as filling its lab result, re-dates it.
   so it also cuts frames where a quiet check wins. With the option on, each quiet check that SEE calls safe is
   searched before the cut, and one that beats alpha sends the frame to its normal search. SEE-losing checks and
   castling checks are not searched.
+  Accepted cost: finding the checks takes about 1% nps while the option is on, so this is a tactical fix and not an
+  expected Elo gain.
 - `MoveGenerator::ComputeQuietChecks()` lists the quiet moves that give check, directly or by discovery.
 
 ## 2026-12-26: Tactical solve counts with noise controls (#1161)

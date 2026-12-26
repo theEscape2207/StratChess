@@ -31,7 +31,8 @@ repeats the aborted-frame tripwire; change both together.
   same masked helpers; a change to one helper's order changes nodes, which
   `[movegen]`'s pinned sequences catch. `ComputeCaptures` followed by `ComputeQuiets` is
   `ComputeLegalMoves` stably partitioned by capture-or-promotion, which staged `pvs()` frames rely on;
-  `[movegen]` walks the perft suite to check it.
+  `[movegen]` walks the perft suite to check it. `ComputeQuietChecks` is outside this: it lists discovered
+  checks first, and razoring searches them in that order.
 - **Every permanent move needs `Board::CommitPosition()` right after it.** Without the call, a
   repetition back to a double pawn push goes uncounted, silently, and a game longer than `MAX_PLY`
   overruns the undo stack. After it, the newest `position_history_` entry can differ from the Zobrist
@@ -115,7 +116,7 @@ repeats the aborted-frame tripwire; change both together.
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
   - **`cont_key[ply + 1]`** is scratch for the child about to be searched, overwritten before any
-    other reader, so null move, ProbCut and quiescence write it above the guard, as the move loop does.
+    other reader, so null move, ProbCut, razoring's check search and quiescence write it above the guard, as the move loop does.
     The rule every reader relies on is that `cont_key[ply]` names the move that led to the node at
     `ply`, in both searches and at any tuning: a search function that recurses without writing it
     hands the child's correction a key from an earlier branch. `corrected_static_eval()` asserts that the

@@ -16,16 +16,22 @@
 #include <vector>
 
 namespace {
-	// "uci:flags" per move, in emission order.
+	// "uci:flags" per move, in list order.
+	std::vector<std::string> Tagged(const MoveList& moves)
+	{
+		std::vector<std::string> out;
+		for (const auto& move : moves)
+			out.push_back(MoveFormatter::ToUCI(move) + ":" + std::to_string(move.flags()));
+		return out;
+	}
+
+	// A generator's moves for a position, in emission order.
 	template <typename Generate> std::vector<std::string> Sequence(const char* fen, Generate generate)
 	{
 		Board board(fen);
 		MoveList moves;
 		generate(board, moves);
-		std::vector<std::string> out;
-		for (const auto& move : moves)
-			out.push_back(MoveFormatter::ToUCI(move) + ":" + std::to_string(move.flags()));
-		return out;
+		return Tagged(moves);
 	}
 
 	// The oracle: ComputeLegalMoves() filtered by DoMove(), in emission order.
@@ -119,11 +125,9 @@ namespace {
 		return out;
 	}
 
-	std::vector<std::string> SortedUci(const MoveList& moves)
+	std::vector<std::string> SortedTagged(const MoveList& moves)
 	{
-		std::vector<std::string> out;
-		for (const auto& move : moves)
-			out.push_back(MoveFormatter::ToUCI(move) + ":" + std::to_string(move.flags()));
+		auto out = Tagged(moves);
 		std::ranges::sort(out);
 		return out;
 	}
@@ -162,7 +166,7 @@ namespace {
 	{
 		MoveList generated;
 		MoveGenerator::ComputeQuietChecks(board, generated);
-		const auto all = SortedUci(generated);
+		const auto all = SortedTagged(generated);
 		if (std::ranges::adjacent_find(all) != all.end())
 			++tally.duplicates;
 		MoveList legal;
@@ -170,7 +174,7 @@ namespace {
 		MoveList expected;
 		QuietChecksByOracle(board, expected);
 		tally.checks += static_cast<int>(expected.size());
-		tally.Record(board, SortedUci(legal) == SortedUci(expected));
+		tally.Record(board, SortedTagged(legal) == SortedTagged(expected));
 	}
 
 	// The legal quiet checks of a hand-built position, checked against the oracle, as sorted UCI strings.
