@@ -22,6 +22,10 @@ class MoveGenerator final {
 	// generation-index tie-break orders them as it orders ComputeLegalMoves(). Precondition:
 	// board.InCheck().
 	static void ComputeEvasions(const Board& board, MoveList& moveList);
+	// Appends, each once, the pseudo-legal quiet moves that give check, directly or by discovery.
+	// Promotions are not quiet moves, and castling is left out because callers filter with See::see_ge(),
+	// which does not accept it. DoMove() still has to reject the moves of a pinned piece.
+	static void ComputeQuietChecks(const Board& board, MoveList& moveList);
 
 	// Returns BITBOARD with all squares attacked by 'Color'
 	static BITBOARD GetAttackBoard(const Board& board, eColor) noexcept;

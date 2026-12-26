@@ -24,6 +24,15 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: Razoring searches safe quiet checks first, off by default (#1187)
+
+### Added
+- **`RazoringChecks` (default false).** Razoring trusts a quiescence search that sees captures and promotions only,
+  so it also cuts frames where a quiet check wins. With the option on, each quiet check that SEE calls safe is
+  searched before the cut, and one that beats alpha sends the frame to its normal search. SEE-losing checks and
+  castling checks are not searched.
+- `MoveGenerator::ComputeQuietChecks()` lists the quiet moves that give check, directly or by discovery.
+
 ## 2026-12-26: Tactical solve counts with noise controls (#1161)
 
 ### Added

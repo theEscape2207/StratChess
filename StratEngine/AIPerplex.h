@@ -371,6 +371,9 @@ class AIPerplex final {
 	// Every razoring guard except the eval margin, flag first, so pvs() reads no eval while it is off.
 	bool razoring_eligible(const Board& board, int depth, int alpha, int beta, bool is_pv_node, bool in_check,
 	                       bool is_exclusion_frame) const;
+	// Whether a safe quiet check beats alpha in quiescence, so that razoring must not cut. False on an
+	// abort, which the caller tests before it reads the answer.
+	bool safe_quiet_check_beats_alpha(ThreadData& td, int alpha, int beta, int ply, TranspositionTable& tt);
 	// Singular multi-cut: the verification failed high, so an alternative also reaches singular_beta,
 	// and singular_beta >= beta makes that two moves at the cutoff. It can only fire where the TT
 	// entry itself could not cut: one that deep would have returned at the probe, so a cut always

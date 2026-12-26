@@ -196,7 +196,9 @@ repeats the aborted-frame tripwire; change both together.
   `pvs()` probes at this depth and quiescence probes at any positive depth on that same evidence.
   `razoring_eligible()` reads no eval while the flag is off, and an eligible frame caches
   `pruning_eval()`, so `Razoring=true` also changes correction learning and TT `static_eval` stores
-  on frames it does not razor.
+  on frames it does not razor. With `RazoringChecks` on, the children of the checks it searches store ordinary
+  QSEARCH entries, but a frame that is still cut stores nothing more at its own key. A frame that a check
+  reopens is an ordinary frame from there on: it may store MAIN, and a cut credits the move that made it.
 - **A quiescence fail-low that delta-pruned a move claims no less than that move's `delta_bound + 1`**
   (`delta_bound` = stand-pat + `DeltaGain` + `DeltaPruningMargin`), in both the returned value and the
   stored UPPER. A pruned move is known only to stay below the alpha it was pruned under, and the floor
