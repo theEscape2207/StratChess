@@ -449,7 +449,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	bool tt_usable_for_singular = false;
 	int tt_value_for_singular = 0;
 
-	// This node's static evaluation, computed at most once and shared by both futility guards, or
+	// This node's static evaluation, computed at most once and shared by every pruner that reads it, or
 	// served by the probe below from an entry of either phase. Only ever call node_eval() while
 	// td.board holds THIS position: after DoMove() it holds a child, whose evaluation is a different
 	// number from the other side's point of view.
@@ -1090,8 +1090,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				const bool is_killer = (move == td.killers[ply][0] || move == td.killers[ply][1]);
 
 				// The board still holds the position after DoMove, so the InCheck() below asks whether
-				// this move GIVES check. It is last in the chain because it builds a whole-side attack
-				// board, and every earlier term disqualifies far more moves than it admits.
+				// this move GIVES check. It is last in the chain because it costs an attacker
+				// lookup, and every earlier term disqualifies far more moves than it admits.
 				const bool apply_lmr = tuning_.lmr_enabled && !is_pv_node && !in_check && !is_capture &&
 				                       !is_promotion && !is_killer && move_number >= tuning_.lmr_min_move_index &&
 				                       depth >= tuning_.lmr_min_depth && !td.board.InCheck();
