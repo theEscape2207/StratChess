@@ -28,6 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: python
         run: |
+          import atexit
           import json
           import os
           import re
@@ -80,9 +81,13 @@ jobs:
                   groups[match[1], version].append((timestamp(entry.get("created_at")), cache_id, entry))
 
           deleted = reclaimed = gone = deferred = 0
-          for group in groups.values():
+          @atexit.register
+          def report():
+              print(f"{ref} deleted={deleted} bytes={reclaimed} already_gone={gone} deferred={deferred}")
+
+          for (name, version), group in groups.items():
               if any(created is None or cache_id is None for created, cache_id, _ in group):
-                  print(f"Skipping {group[0][2]['key']} group with uncertain creation order")
+                  print(f"Skipping {name} version={version!r} with uncertain creation order")
                   deferred += len(group)
                   continue
               group.sort()
@@ -97,6 +102,7 @@ jobs:
                       print(f"Deferring {label}")
                       deferred += 1
                       continue
+                  print(f"Deleting {label}", flush=True)
                   request = Request(f"{os.environ['GITHUB_API_URL']}/{endpoint}/{cache_id}",
                                     headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}"},
                                     method="DELETE")
@@ -111,4 +117,3 @@ jobs:
                       continue
                   deleted += 1
                   reclaimed += size
-          print(f"{ref} deleted={deleted} bytes={reclaimed} already_gone={gone} deferred={deferred}")
