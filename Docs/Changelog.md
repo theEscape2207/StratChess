@@ -35,6 +35,21 @@ entry, such as filling its lab result, re-dates it.
   Lab −2.04 ±3.52 (ci-per-change), SPRT H0; it ships on a rule set beforehand that only a proven loss would stop.
 - `MoveGenerator::ComputeQuietChecks()` lists the quiet moves that give check, directly or by discovery.
 
+## 2026-12-26: `Compare-Bench` defaults to depth 15
+
+### Changed
+- `Compare-Bench.ps1` and `Compare-BenchLinux.ps1` default `-Depth` to 15. On a quiet machine tactical-4 can finish
+  just under the 200 ms floor at depth 14, and one such search rejects the whole series: a 60-round run was lost at
+  round 19. At 15 its shortest search is about 320 ms. A suite pass takes about half as long again, so a default
+  two-arm run is still about 5 min.
+
+## 2026-12-26: Main compiler cache retention (#1190)
+
+### Changed
+- After Build and test or Nightly finishes on main, cleanup frees shared storage by
+  pruning older compiler archives per family and cache version. A five-minute grace
+  period protects recent readers but cannot rule out a restore racing deletion.
+
 ## 2026-12-26: Tactical solve counts with noise controls (#1161)
 
 ### Added
