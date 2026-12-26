@@ -743,6 +743,12 @@ mate-excluded and baseline-mismatch positions plus both bracket ends; `--self-ch
 every corpus FEN is legal and every `expect` legal in it. `Scripts/test_bisect_uci_option.py` runs
 both from a temporary working directory, so neither needs an engine build.
 
+**Tactical solve counts**: `Scripts/measure_epd_solves.py` counts the EPD test positions (WAC-300, ECM) the
+engine solves per node budget, and names those an option reliably changes. It is a source of search ideas, not
+a gate: Elo-positive pruning lowers the counts (#1139). It runs every arm under several near-neutral option
+changes, because a single run credits an option with positions that flip by chance (#1161).
+`Scripts/test_measure_epd_solves.py` covers the EPD parsing, budget and reliability rules without an engine.
+
 **Evaluation dataset**: `Scripts/measure_eval_error.py` samples the lab corpus without a contested
 filter or loss conditioning and writes one JSONL row per position joining the engine's per-term
 `eval` breakdown, the engine's own search score and a depth-20 oracle score (#593). It produces a

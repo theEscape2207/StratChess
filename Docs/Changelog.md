@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: Tactical solve counts with noise controls (#1161)
+
+### Added
+- `Scripts/measure_epd_solves.py` counts the EPD test positions the engine solves per node budget and names those an
+  option reliably gains or loses. Each arm also runs under six near-neutral option changes, because a 1 cp change to
+  the reverse-futility margin alone recovers 11 of the 35 missed WAC-300 positions. A
+  diagnostic, not a gate, and the EPD sets are not committed.
+
 ## 2026-12-26: Local builds use sccache 0.23.0
 
 ### Changed
