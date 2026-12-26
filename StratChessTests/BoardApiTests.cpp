@@ -358,9 +358,9 @@ namespace {
 
 TEST_CASE("Board: a position reached by moves has the key of the same position set from its FEN", "[board_api]")
 {
-	// Kiwipete castles both ways on both sides; the last one starts with an en-passant capture.
+	// Kiwipete castles both ways on both sides; the last one starts with a legal en-passant capture.
 	for (const char* fen : {FEN_START, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
-	                        "8/8/4k3/8/2pP4/8/B7/4K3 b - d3 0 1"}) {
+	                        "8/8/4k3/8/2pP4/8/8/4K3 b - d3 0 1"}) {
 		Board board;
 		REQUIRE(board.SetupFromFEN(fen));
 		require_keys_match_fen(board, 2);

@@ -29,7 +29,8 @@ entry, such as filling its lab result, re-dates it.
 ### Fixed
 - **Moving between FENs in one session could give wrong scores.** A position set from a FEN was hashed by its pieces
   only, so two FENs that differ in side to move, castling rights or en-passant square shared transposition-table
-  entries. Games were not affected: within one game the missing part is constant.
+  entries. Games sent as one start position plus moves were not affected, because there the missing part is
+  constant; a GUI that sends the current FEN on every move could be.
 - In game mode from the standard position, a return to the start position now counts as a repetition of it.
 
 ### Changed
