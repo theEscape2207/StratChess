@@ -471,7 +471,8 @@ state, and API coverage.
 - En passant DoMove/UndoMove: captured pawn restored correctly
 - Castling DoMove/UndoMove: rook and king both moved and restored
 - Promotion DoMove/UndoMove: pawn replaced by promoted piece, restored on undo
-- Zobrist hash: `get_zobrist_hash()` identical before and after a DoMove/UndoMove cycle
+- Zobrist hash: `get_zobrist_hash()` identical before and after a DoMove/UndoMove cycle, and equal to the key of a
+  board set from the position's own FEN (`[board_api]`)
 
 ### `[time_mgr]` — Time management unit tests
 
