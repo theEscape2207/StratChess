@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-26 | c3528304, `RazoringChecks=true`: safe quiet checks searched before a razor cut (#1187; PR #1189, run `51961651420`, 8 of 18 shards favour it) | bec33d55 | 19944 | 10+0.1 | **-2.04 +/- 3.52** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.30 at the third wave); ships as a tactical fix, the predeclared harm veto (Elo + err < 0) not met; default set to true |
 | 2026-12-25 | ba2f00ad, `StabilityTimeFloor=70` at **30+0.3**: stable moves keep more of the soft limit (#948; option-only run on `main`, run `51679452319`, 9 of 18 shards favour it) | ba2f00ad (same commit, floor 50 by option) | 9720 | 30+0.3 | **+0.82 +/- 4.70** | inconclusive (fixed batch, interval spans 0); default stays 50 |
 | 2026-12-22 | f478a9c3, `RazoringMargin=150`: razoring's margin per ply lowered from 200 (#1130; option-only run on `main`, run `51014591041`, 14 of 18 shards favour it) | f478a9c3 (same commit, margin 200 by option) | 26568 | 10+0.1 | **+2.81 +/- 3.02** | inconclusive, does not pass at the cap (SPRT [0, 3] undecided after wave 4, LLR +1.65, interval spans 0); default stays 200 |
 | 2026-12-22 | f478a9c3, `RazoringMargin=200`: razoring's margin per ply lowered from 250 (#1130; option-only run on `main`, run `50931692110`) | f478a9c3 (same commit, margin 250) | 36000 | 10+0.1 | **+5.40 +/- 2.58** | gain; default set to 200 |
@@ -170,6 +171,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-26 -- c3528304, safe quiet checks before a razor cut (#1187) (19944 games)
+
+Ptnml [734, 2414, 3803, 2277, 744], interval [-5.55, +1.48]. Bench -1.05% nps [-1.41%, -0.68%] for finding the checks, on the design's probe build. A tactical fix, shipped on a rule fixed before dispatch: on H0 or a cap fail it ships unless Elo + err < 0 (here +1.48), so strength is unresolved, not shown neutral, and by simulation the rule stops a true -4 only about half the time. What it buys is tactics: at 2M nodes WAC-300 goes from 265 to 276 solved and ECM-183 from 79 to 88 (medians of seven runs), 10 positions reliably gained and none lost. The 6.0% of razor cuts that have a safe quiet check were wrong 2.37% of the time (2.41 / 2.30 / 1.61% at depth 1 / 2 / 3), against 0.45% over all cuts and 0.48% for a random sample of the same size.
 
 ### 2026-12-25 -- ba2f00ad, `StabilityTimeFloor=70` vs 50 at 30+0.3 (#948) (9720 games)
 
