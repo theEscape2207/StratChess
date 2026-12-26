@@ -175,6 +175,8 @@ class AIPerlexTestFixture {
 		ai->tuning_.razoring_enabled = enabled;
 		ai->tuning_.razoring_margin = margin;
 	}
+	void set_razoring_checks(bool enabled) const { ai->tuning_.razoring_checks_enabled = enabled; }
+	int64_t razor_cuts(int depth) const { return ai->td_.telemetry.razor.cuts[static_cast<size_t>(depth - 1)]; }
 	// Every guard except the eval margin, read on the fixture's position.
 	bool razoring_eligible(int depth, int alpha, int beta, bool is_pv_node, bool in_check,
 	                       bool is_exclusion_frame) const

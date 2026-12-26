@@ -311,6 +311,34 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 	return {};
 }
 
+// Out of line to keep the MoveList off pvs()'s frame. The child is in check, so it searches every evasion; its
+// budget is the one quiescence gives a child of its own.
+STRAT_NOINLINE bool AIPerplex::safe_quiet_check_beats_alpha(ThreadData& td, int alpha, int beta, int ply,
+                                                            TranspositionTable& tt)
+{
+	MoveList checks;
+	MoveGenerator::ComputeQuietChecks(td.board, checks);
+	for (const Move move : checks) {
+		if (!See::see_ge(td.board, move, 0))
+			continue;
+		if (!td.board.DoMove(move))
+			continue;
+
+		// A searched edge and a continuation key, like quiescence's own moves.
+		td.qnodes_searched++;
+		td.set_child_continuation_key(ply, move);
+		const int score = -quiescence(td, -beta, -alpha, QSEARCH_BUDGET - 1, ply + 1, tt);
+		td.board.UndoMove(move);
+
+		// Unwind invariant, see pvs()'s move loop.
+		if (control_.IsAborted())
+			return false;
+		if (score > alpha)
+			return true;
+	}
+	return false;
+}
+
 // The tables' answer for a node at or past first_probe_ply_, stored and returned, or empty.
 //
 // WDL tables answer for a halfmove clock of zero. That misses almost nothing: the root has more men than the
@@ -421,7 +449,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	bool tt_usable_for_singular = false;
 	int tt_value_for_singular = 0;
 
-	// This node's static evaluation, computed at most once and shared by both futility guards, or
+	// This node's static evaluation, computed at most once and shared by every pruner that reads it, or
 	// served by the probe below from an entry of either phase. Only ever call node_eval() while
 	// td.board holds THIS position: after DoMove() it holds a child, whose evaluation is a different
 	// number from the other side's point of view.
@@ -603,6 +631,11 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// Fail-hard alpha, and no TT store. The null-window parent sees exactly its beta and cuts on quiescence
 	// evidence, as it does after LMP's depth-2 fail-low; a MAIN UPPER at this depth would answer later probes
 	// that the verification's own QSEARCH entry already answers. Nothing else persistent is written here.
+	//
+	// That quiescence sees no quiet check, so RazoringChecks searches the safe ones before the cut. Here and
+	// not inside quiescence, where entries at one key and budget would then mean two different searches. A
+	// check that beats alpha only reopens the frame: its score is not returned, so razoring still claims
+	// nothing but fail-lows.
 	if (razoring_eligible(td.board, depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame) &&
 	    pruning_eval() + tuning_.razoring_margin * depth < alpha) {
 		if constexpr (kSearchProfileCompiled) {
@@ -612,7 +645,13 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		const int value = quiescence(td, alpha, beta, QSEARCH_BUDGET, ply, tt);
 		if (control_.IsAborted())
 			return best_value;
-		if (value <= alpha) {
+		bool cut = value <= alpha;
+		if (cut && tuning_.razoring_checks_enabled) {
+			cut = !safe_quiet_check_beats_alpha(td, alpha, beta, ply, tt);
+			if (control_.IsAborted())
+				return best_value;
+		}
+		if (cut) {
 			if constexpr (kSearchProfileCompiled)
 				td.telemetry.razor.record_cut(depth);
 			return alpha;
@@ -1051,8 +1090,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				const bool is_killer = (move == td.killers[ply][0] || move == td.killers[ply][1]);
 
 				// The board still holds the position after DoMove, so the InCheck() below asks whether
-				// this move GIVES check. It is last in the chain because it builds a whole-side attack
-				// board, and every earlier term disqualifies far more moves than it admits.
+				// this move GIVES check. It is last in the chain because it costs an attacker
+				// lookup, and every earlier term disqualifies far more moves than it admits.
 				const bool apply_lmr = tuning_.lmr_enabled && !is_pv_node && !in_check && !is_capture &&
 				                       !is_promotion && !is_killer && move_number >= tuning_.lmr_min_move_index &&
 				                       depth >= tuning_.lmr_min_depth && !td.board.InCheck();

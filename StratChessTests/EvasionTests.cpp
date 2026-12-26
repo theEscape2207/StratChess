@@ -1,5 +1,5 @@
 // EvasionTests.cpp — Catch2 tests for MoveGenerator::ComputeEvasions(), the generation order it
-// shares with ComputeLegalMoves() and ComputeCaptures(), and LegalEnPassantPawns().
+// shares with ComputeLegalMoves() and ComputeCaptures(), ComputeQuietChecks() and LegalEnPassantPawns().
 //
 // Search is node-identical only while every generator emits its moves in the same order: the
 // sorter breaks score ties by generation index. The evasion tests compare against the pseudo-legal
@@ -16,16 +16,22 @@
 #include <vector>
 
 namespace {
-	// "uci:flags" per move, in emission order.
+	// "uci:flags" per move, in list order.
+	std::vector<std::string> Tagged(const MoveList& moves)
+	{
+		std::vector<std::string> out;
+		for (const auto& move : moves)
+			out.push_back(MoveFormatter::ToUCI(move) + ":" + std::to_string(move.flags()));
+		return out;
+	}
+
+	// A generator's moves for a position, in emission order.
 	template <typename Generate> std::vector<std::string> Sequence(const char* fen, Generate generate)
 	{
 		Board board(fen);
 		MoveList moves;
 		generate(board, moves);
-		std::vector<std::string> out;
-		for (const auto& move : moves)
-			out.push_back(MoveFormatter::ToUCI(move) + ":" + std::to_string(move.flags()));
-		return out;
+		return Tagged(moves);
 	}
 
 	// The oracle: ComputeLegalMoves() filtered by DoMove(), in emission order.
@@ -116,6 +122,76 @@ namespace {
 		std::vector<std::string> out;
 		for (const auto& move : evasions)
 			out.push_back(MoveFormatter::ToUCI(move));
+		return out;
+	}
+
+	std::vector<std::string> SortedTagged(const MoveList& moves)
+	{
+		auto out = Tagged(moves);
+		std::ranges::sort(out);
+		return out;
+	}
+
+	// The oracle for ComputeQuietChecks(): the legal quiet moves, castling aside, that leave the enemy in check.
+	void QuietChecksByOracle(Board& board, MoveList& out)
+	{
+		MoveList quiets;
+		MoveGenerator::ComputeQuiets(board, quiets);
+		for (const auto& move : quiets) {
+			if (MoveHelper::IsCastle(move) || !board.DoMove(move))
+				continue;
+			const bool gives_check = board.InCheck();
+			board.UndoMove(move);
+			if (gives_check)
+				out.push(move);
+		}
+	}
+
+	void LegalQuietChecks(Board& board, MoveList& out)
+	{
+		MoveList checks;
+		MoveGenerator::ComputeQuietChecks(board, checks);
+		for (const auto& move : checks)
+			if (board.IsLegalMove(move))
+				out.push(move);
+	}
+
+	struct QuietCheckTally : Tally {
+		int checks{0};
+		int duplicates{0};
+	};
+
+	// The legal moves of ComputeQuietChecks() must be the oracle's set, and none listed twice.
+	void CompareQuietChecks(Board& board, QuietCheckTally& tally)
+	{
+		MoveList generated;
+		MoveGenerator::ComputeQuietChecks(board, generated);
+		const auto all = SortedTagged(generated);
+		if (std::ranges::adjacent_find(all) != all.end())
+			++tally.duplicates;
+		MoveList legal;
+		LegalQuietChecks(board, legal);
+		MoveList expected;
+		QuietChecksByOracle(board, expected);
+		tally.checks += static_cast<int>(expected.size());
+		tally.Record(board, SortedTagged(legal) == SortedTagged(expected));
+	}
+
+	// The legal quiet checks of a hand-built position, checked against the oracle, as sorted UCI strings.
+	std::vector<std::string> QuietChecks(const char* fen)
+	{
+		INFO("fen = " << fen);
+		Board board(fen);
+		QuietCheckTally tally;
+		CompareQuietChecks(board, tally);
+		CHECK(tally.mismatches == 0);
+		CHECK(tally.duplicates == 0);
+		MoveList legal;
+		LegalQuietChecks(board, legal);
+		std::vector<std::string> out;
+		for (const auto& move : legal)
+			out.push_back(MoveFormatter::ToUCI(move));
+		std::ranges::sort(out);
 		return out;
 	}
 
@@ -214,6 +290,69 @@ TEST_CASE("Captures then quiets partition the pseudo-legal list", "[movegen]")
 	INFO("positions compared: " << tally.compared);
 	CHECK(tally.mismatches == 0);
 	CHECK(tally.compared > 5'000);
+}
+
+TEST_CASE("Quiet checks equal the legal quiet moves that give check", "[movegen][quietcheck]")
+{
+	QuietCheckTally tally;
+	for (const auto& position : Testing::Perft::get_test_positions(false)) {
+		Board board(position.fen);
+		ForEachPosition(board, 2, [&tally](Board& b) { CompareQuietChecks(b, tally); });
+	}
+	INFO("positions compared: " << tally.compared << ", quiet checks: " << tally.checks);
+	CHECK(tally.mismatches == 0);
+	CHECK(tally.duplicates == 0);
+	CHECK(tally.checks > 500);
+}
+
+TEST_CASE("Quiet checks: discovered by each kind of front piece", "[movegen][quietcheck]")
+{
+	using Moves = std::vector<std::string>;
+	// A pawn off a rank, and off a diagonal with a queen behind it. The queen's own checks are direct.
+	CHECK(QuietChecks("8/8/8/R2P3k/8/8/8/K7 w - - 0 1") == Moves{"d5d6"});
+	CHECK(QuietChecks("4k3/8/2P5/8/Q7/8/8/K7 w - - 0 1") == Moves{"a4a8", "a4e4", "c6c7"});
+	// A knight; d6 and f6 check both ways and are listed once.
+	CHECK(QuietChecks("4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1") ==
+	      Moves{"e4c3", "e4c5", "e4d2", "e4d6", "e4f2", "e4f6", "e4g3", "e4g5"});
+	CHECK(QuietChecks("4k3/8/8/8/4B3/8/8/K3R3 w - - 0 1").size() == 13);
+	CHECK(QuietChecks("7k/8/8/8/3R4/8/1B6/K7 w - - 0 1").size() == 14);
+	// The king off the line only: e3 and e5 stay on it.
+	CHECK(QuietChecks("4k3/8/8/8/4K3/8/8/4R3 w - - 0 1") == Moves{"e4d3", "e4d4", "e4d5", "e4f3", "e4f4", "e4f5"});
+	// Black, a pawn off a rank.
+	CHECK(QuietChecks("k7/8/8/8/K3p2r/8/8/8 b - - 0 1") == Moves{"e4e3"});
+}
+
+TEST_CASE("Quiet checks: a front piece that stays on the line does not check", "[movegen][quietcheck]")
+{
+	CHECK(QuietChecks("4k3/8/8/8/4P3/8/8/K3R3 w - - 0 1").empty());
+}
+
+TEST_CASE("Quiet checks: a double push keeps its move type", "[movegen][quietcheck]")
+{
+	CHECK(QuietChecks("8/8/8/3k4/8/8/4P3/K7 w - - 0 1") == std::vector<std::string>{"e2e4"});
+	CHECK(QuietChecks("k7/4p3/8/8/3K4/8/8/8 b - - 0 1") == std::vector<std::string>{"e7e5"});
+}
+
+TEST_CASE("Quiet checks: a pinned checker is left to DoMove()", "[movegen][quietcheck]")
+{
+	constexpr const char* kPinnedFen = "4r1k1/8/8/8/4N3/8/8/4K3 w - - 0 1";
+	const Board board(kPinnedFen);
+	MoveList generated;
+	MoveGenerator::ComputeQuietChecks(board, generated);
+	REQUIRE(generated.size() == 1);
+	CHECK(MoveFormatter::ToUCI(generated[0]) == "e4f6");
+	CHECK(QuietChecks(kPinnedFen).empty());
+}
+
+TEST_CASE("Quiet checks: castling is left out even when it checks", "[movegen][quietcheck]")
+{
+	constexpr const char* kCastleFen = "5k2/8/8/8/8/8/8/4K2R w K - 0 1";
+	Board board(kCastleFen);
+	const Move castle = MoveFormatter::FromUCI("e1g1", board);
+	REQUIRE(MoveHelper::IsCastle(castle));
+	REQUIRE(board.DoMove(castle));
+	REQUIRE(board.InCheck());
+	CHECK(QuietChecks(kCastleFen) == std::vector<std::string>{"h1f1", "h1h8"});
 }
 
 TEST_CASE("Evasions: double check leaves king moves only", "[movegen][evasion]")

@@ -117,6 +117,10 @@ TUNING_FLAG(reverse_futility_tt_refine_enabled, true, false, true, true, "Revers
 // fails low too. The margin is centipawns per ply.
 TUNING_FLAG(razoring_enabled,   true, false, true, true, "Razoring",       true)
 TUNING_FIELD(int,     razoring_margin, 200,  0,     1000, true, "RazoringMargin", true)
+// Before razoring cuts, quiescence-search the frame's quiet checks that SEE calls safe, and search the frame
+// normally when one beats alpha. At every razoring depth, because depths 2 and 3 find many of the mates for few of
+// the nodes. Off is node-identical to a build without it.
+TUNING_FLAG(razoring_checks_enabled, true, false, true, true, "RazoringChecks", true)
 
 // Frontier futility pruning at depths 1 and 2. The margin is centipawns one quiet move may gain
 // positionally, the room delta_pruning_margin also trusts.

@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: Razoring searches safe quiet checks first (#1187)
+
+### Added
+- **`RazoringChecks` (default true).** Razoring trusts a quiescence search that sees captures and promotions only,
+  so it also cut frames where a quiet check wins. With the option on, each quiet check that SEE calls safe is
+  searched before the cut, and one that beats alpha sends the frame to its normal search. SEE-losing checks and
+  castling checks are not searched.
+  This is a tactical fix, not an Elo gain: finding the checks takes about 1% nps, and a loss of a few Elo is not ruled out.
+  Lab −2.04 ±3.52 (ci-per-change), SPRT H0; it ships on a rule set beforehand that only a proven loss would stop.
+- `MoveGenerator::ComputeQuietChecks()` lists the quiet moves that give check, directly or by discovery.
+
 ## 2026-12-26: `Compare-Bench` defaults to depth 15
 
 ### Changed

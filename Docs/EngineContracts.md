@@ -31,7 +31,8 @@ repeats the aborted-frame tripwire; change both together.
   same masked helpers; a change to one helper's order changes nodes, which
   `[movegen]`'s pinned sequences catch. `ComputeCaptures` followed by `ComputeQuiets` is
   `ComputeLegalMoves` stably partitioned by capture-or-promotion, which staged `pvs()` frames rely on;
-  `[movegen]` walks the perft suite to check it.
+  `[movegen]` walks the perft suite to check it. `ComputeQuietChecks` is outside this: it lists discovered
+  checks first, and razoring searches them in that order.
 - **Every permanent move needs `Board::CommitPosition()` right after it.** Without the call, a
   repetition back to a double pawn push goes uncounted, silently, and a game longer than `MAX_PLY`
   overruns the undo stack. After it, the newest `position_history_` entry can differ from the Zobrist
@@ -115,7 +116,7 @@ repeats the aborted-frame tripwire; change both together.
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
   - **`cont_key[ply + 1]`** is scratch for the child about to be searched, overwritten before any
-    other reader, so null move, ProbCut and quiescence write it above the guard, as the move loop does.
+    other reader, so null move, ProbCut, razoring's check search and quiescence write it above the guard, as the move loop does.
     The rule every reader relies on is that `cont_key[ply]` names the move that led to the node at
     `ply`, in both searches and at any tuning: a search function that recurses without writing it
     hands the child's correction a key from an earlier branch. `corrected_static_eval()` asserts that the
@@ -196,7 +197,9 @@ repeats the aborted-frame tripwire; change both together.
   `pvs()` probes at this depth and quiescence probes at any positive depth on that same evidence.
   `razoring_eligible()` reads no eval while the flag is off, and an eligible frame caches
   `pruning_eval()`, so `Razoring=true` also changes correction learning and TT `static_eval` stores
-  on frames it does not razor.
+  on frames it does not razor. With `RazoringChecks` on, the children of the checks it searches store ordinary
+  QSEARCH entries, but a frame that is still cut stores nothing more at its own key. A frame that a check
+  reopens is an ordinary frame from there on: it may store MAIN, and a cut credits the move that made it.
 - **A quiescence fail-low that delta-pruned a move claims no less than that move's `delta_bound + 1`**
   (`delta_bound` = stand-pat + `DeltaGain` + `DeltaPruningMargin`), in both the returned value and the
   stored UPPER. A pruned move is known only to stay below the alpha it was pruned under, and the floor

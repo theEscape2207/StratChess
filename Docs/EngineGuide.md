@@ -214,6 +214,11 @@ below alpha, one quiescence search verifies; when it also fails low the frame re
 nothing. From depth 2 a frame whose side to move has a pawn on its relative 6th rank is exempt.
 `Razoring=false` searches the same tree as a build without it.
 
+`RazoringChecks` (check, default true) searches the frame's quiet checks before razoring cuts it (#1187),
+because the verification sees captures and promotions only. Each quiet, non-castling check that SEE calls safe
+gets a quiescence search; the first to beat alpha stops the razor, and the frame is searched normally. It
+applies at every razoring depth and does nothing while `Razoring` is off.
+
 ## Use the search service from C++
 
 Inside a target that compiles the engine sources, include `AIPerplex.h` and supply a root position
@@ -413,8 +418,8 @@ info string razor tried D1/D2/D3 cuts D1/D2/D3
   `probes` passed and started a depth − 4 search. `failnodes` counts the nodes of tried frames that did
   not cut, a nested failure once. An aborted frame is in `tried` only.
 - `razor` prints only while razoring tried a frame, so never with `Razoring=false`. By the node's depth:
-  `tried` passed every guard and the margin and ran the quiescence verification, `cuts` of those failed
-  low and returned alpha. An aborted verification is in `tried` only.
+  `tried` passed every guard and the margin and ran the quiescence verification, `cuts` of those returned
+  alpha. An aborted verification is in `tried` only, as is a frame `RazoringChecks` reopened.
 
 The counting code is compiled out of the default build. With the tie-break seed unset or zero,
 profiling preserves the search tree. See [telemetry contracts](EngineContracts.md#telemetry-and-output)

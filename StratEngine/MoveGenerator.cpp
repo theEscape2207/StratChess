@@ -25,6 +25,17 @@ namespace {
 			return BishopAttacks(a, g_bbMask[b]) & BishopAttacks(b, g_bbMask[a]);
 		return 0;
 	}
+
+	// The squares from which a pawn of `color` attacks `square`: GeneratePawnCaptures run backwards. A white
+	// pawn on `p` attacks `p - 7` (when p is not on the H file) and `p - 9` (when p is not on the A file), so
+	// the sources are `square + 7` and `square + 9`, and the file guards move onto `square`: the first exists
+	// only when `square` is off the A file, the second only when it is off the H file. Black mirrors it.
+	BITBOARD PawnAttackSources(eSquare square, eColor color) noexcept
+	{
+		const BITBOARD notLeft = g_bbMask[square] & ~g_bbFileMask[eFileNames::LEFT_FILE];
+		const BITBOARD notRight = g_bbMask[square] & ~g_bbFileMask[eFileNames::RIGHT_FILE];
+		return color == eColor::WHITE ? (notLeft << 7) | (notRight << 9) : (notLeft >> 9) | (notRight >> 7);
+	}
 } // namespace
 
 // Generates every pseudo-legal move for the side to move from precomputed tables and bitwise
@@ -129,6 +140,47 @@ void MoveGenerator::ComputeEvasions(const Board& board, MoveList& moveList)
 	GenerateOfficerMoves(board, bb, moveList, ROOK, color, movers, targets);
 	GenerateOfficerMoves(board, bb, moveList, QUEEN, color, movers, targets);
 	GenerateOfficerMoves(board, bb, moveList, KING, color, kAllSquares, kingTargets);
+}
+
+void MoveGenerator::ComputeQuietChecks(const Board& board, MoveList& moveList)
+{
+	const auto color = board.GetCurrentColor();
+	const auto boards = board.GetBitBoards();
+	const BITBOARD* bb = boards.data();
+
+	const eSquare king = Board::GetFirstPiece(bb[ePiece::BLACK_KING - static_cast<int>(color)]);
+	const BITBOARD occ = bb[ALL_PIECES];
+	const BITBOARD empty = ~occ;
+	const BITBOARD them = bb[ePiece::ALL_BLACK_PIECES - static_cast<int>(color)];
+
+	// Discovered checks: our sliders that see the king through exactly one piece, which is ours because
+	// theirs stop the ray. Every quiet move of that piece off the line checks, and none along it does: a
+	// piece that could check along the line would be giving check already.
+	const BITBOARD queens = bb[QUEEN + static_cast<int>(color)];
+	const BITBOARD rooksQueens = bb[ROOK + static_cast<int>(color)] | queens;
+	const BITBOARD bishopsQueens = bb[BISHOP + static_cast<int>(color)] | queens;
+	BITBOARD discoverers = 0;
+	for (BITBOARD snipers = (RookAttacks(king, them) & rooksQueens) | (BishopAttacks(king, them) & bishopsQueens);
+	     snipers; snipers = Bits::clearLsb(snipers)) {
+		const BITBOARD line = Between(king, Board::GetFirstPiece(snipers));
+		const BITBOARD blockers = line & occ;
+		if (!blockers || Bits::clearLsb(blockers))
+			continue;
+		discoverers |= blockers;
+		GeneratePawnNormalMoves(bb, color, moveList, blockers, ~line);
+		for (const ePieceType piece : {KNIGHT, BISHOP, ROOK, KING})
+			GenerateOfficerMoves(board, bb, moveList, piece, color, blockers, empty & ~line);
+	}
+
+	// Direct checks, by the other pieces only: a discoverer's are among its moves above.
+	const BITBOARD movers = ~discoverers;
+	const BITBOARD rookSquares = RookAttacks(king, occ) & empty;
+	const BITBOARD bishopSquares = BishopAttacks(king, occ) & empty;
+	GeneratePawnNormalMoves(bb, color, moveList, movers, PawnAttackSources(king, color));
+	GenerateOfficerMoves(board, bb, moveList, KNIGHT, color, movers, g_bbKnightMoves[king] & empty);
+	GenerateOfficerMoves(board, bb, moveList, BISHOP, color, movers, bishopSquares);
+	GenerateOfficerMoves(board, bb, moveList, ROOK, color, movers, rookSquares);
+	GenerateOfficerMoves(board, bb, moveList, QUEEN, color, movers, rookSquares | bishopSquares);
 }
 
 void MoveGenerator::GeneratePawnCaptures(const Board& board, const BITBOARD* const bbBitBoards, MoveList& moveList,
@@ -465,22 +517,10 @@ BITBOARD MoveGenerator::GetBishopBitboard(const BITBOARD* bbBitBoards, eSquare f
 // Attackers of one square, against a supplied occupancy — the query SEE needs and the one
 // GetAttackBoard cannot answer: that builds a whole-side attack board and says nothing about
 // which piece attacks what.
-//
-// The pawn terms are GeneratePawnCaptures run backwards. A white pawn on `p` attacks `p - 7`
-// (when p is not on the H file) and `p - 9` (when p is not on the A file), so the pawns attacking
-// `square` sit at `square + 7` and `square + 9`, and the file guards move onto `square`: the
-// first source exists only when `square` is off the A file, the second only when it is off the H
-// file. Black mirrors it.
 BITBOARD MoveGenerator::AttackersTo(const BITBOARD* bbBitBoards, eSquare square, BITBOARD occupancy) noexcept
 {
-	const BITBOARD target = g_bbMask[square];
-
-	const BITBOARD pawnAttackers = ((((target & ~g_bbFileMask[eFileNames::LEFT_FILE]) << 7) |
-	                                 ((target & ~g_bbFileMask[eFileNames::RIGHT_FILE]) << 9)) &
-	                                bbBitBoards[ePiece::WHITE_PAWN]) |
-	                               ((((target & ~g_bbFileMask[eFileNames::LEFT_FILE]) >> 9) |
-	                                 ((target & ~g_bbFileMask[eFileNames::RIGHT_FILE]) >> 7)) &
-	                                bbBitBoards[ePiece::BLACK_PAWN]);
+	const BITBOARD pawnAttackers = (PawnAttackSources(square, eColor::WHITE) & bbBitBoards[ePiece::WHITE_PAWN]) |
+	                               (PawnAttackSources(square, eColor::BLACK) & bbBitBoards[ePiece::BLACK_PAWN]);
 
 	const BITBOARD bishopsAndQueens = bbBitBoards[ePiece::WHITE_BISHOP] | bbBitBoards[ePiece::BLACK_BISHOP] |
 	                                  bbBitBoards[ePiece::WHITE_QUEEN] | bbBitBoards[ePiece::BLACK_QUEEN];

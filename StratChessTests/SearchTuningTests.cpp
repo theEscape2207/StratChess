@@ -80,6 +80,7 @@ namespace {
 		bool reverse_futility_enabled;
 		bool reverse_futility_tt_refine_enabled;
 		bool razoring_enabled;
+		bool razoring_checks_enabled;
 		bool frontier_futility_enabled;
 		bool correction_history_enabled;
 		bool correction_history_qsearch;
@@ -131,6 +132,7 @@ namespace {
 	SAME_MEMBER(reverse_futility_tt_refine_enabled)
 	SAME_MEMBER(razoring_enabled)
 	SAME_MEMBER(razoring_margin)
+	SAME_MEMBER(razoring_checks_enabled)
 	SAME_MEMBER(frontier_futility_enabled)
 	SAME_MEMBER(frontier_futility_margin)
 	SAME_MEMBER(frontier_futility_max_depth)
@@ -216,6 +218,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.reverse_futility_max_depth == 3);
 	CHECK(tuning.reverse_futility_margin == 100);
 	CHECK(tuning.reverse_futility_tt_refine_enabled);
+	CHECK(tuning.razoring_checks_enabled);
 	CHECK(tuning.frontier_futility_enabled);
 	CHECK(tuning.frontier_futility_margin == 200);
 	CHECK(tuning.late_move_pruning_enabled);
@@ -837,6 +840,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name ReverseFutilityTtRefine type check default true",
 	    "option name Razoring type check default true",
 	    "option name RazoringMargin type spin default 200 min 0 max 1000",
+	    "option name RazoringChecks type check default true",
 	    "option name FrontierFutility type check default true",
 	    "option name FrontierFutilityMargin type spin default 200 min 0 max 1000",
 	    "option name FrontierFutilityMaxDepth type spin default 2 min 1 max 2",
