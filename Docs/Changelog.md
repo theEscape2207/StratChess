@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: A FEN's side to move, castling and en passant are part of its hash (#1171)
+
+### Fixed
+- **Moving between FENs in one session could give wrong scores.** A position set from a FEN was hashed by its pieces
+  only, so two FENs that differ in side to move, castling rights or en-passant square shared transposition-table
+  entries. Games were not affected: within one game the missing part is constant.
+- In game mode from the standard position, a return to the start position now counts as a repetition of it.
+
+### Changed
+- `Board::SetDefaultBoard` loads the start FEN instead of placing the pieces itself, and UCI uses it too.
+
 ## 2026-12-26: Skill gate covers measuring scripts
 
 ### Added

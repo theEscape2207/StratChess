@@ -22,7 +22,6 @@
 #endif
 
 namespace {
-	constexpr std::string_view STARTING_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 	constexpr unsigned UCI_DEFAULT_DEPTH = 20;
 
 	// Same bound the 'perft' CLI subcommand enforces, so a mistyped depth cannot
@@ -197,8 +196,7 @@ UciHandler::UciHandler(const AIPerplexConfig& config, std::shared_ptr<UciWriter>
     : ai_(std::make_unique<AIPerplex>(config)), writer_(writer ? std::move(writer) : std::make_shared<UciWriter>()),
       user_tuning_(config.tuning), tables_folder_(std::move(tables_folder))
 {
-	[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
-	assert(ok && "STARTING_FEN failed to parse");
+	board_.SetDefaultBoard();
 }
 
 // Joined here rather than left to ai_'s destructor, so no member is destroyed while a launch runs.
@@ -260,10 +258,7 @@ void UciHandler::cmd_ucinewgame()
 	ai_->StopAndWait();
 	ai_->StartNewGame();
 
-	// STARTING_FEN is a compile-time constant; a false return here would mean the constant itself
-	// is malformed, so it is asserted rather than handled.
-	[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
-	assert(ok && "STARTING_FEN failed to parse");
+	board_.SetDefaultBoard();
 }
 
 namespace {
@@ -392,8 +387,7 @@ void UciHandler::cmd_position(std::string_view line)
 	// Every early return below is a rejection; only reaching the end makes the position searchable.
 	position_valid_ = false;
 	if (line.find("startpos") != std::string_view::npos) {
-		[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
-		assert(ok && "STARTING_FEN failed to parse");
+		board_.SetDefaultBoard();
 	} else {
 		const auto fen_pos = line.find("fen ");
 		if (fen_pos != std::string_view::npos) {
@@ -412,8 +406,7 @@ void UciHandler::cmd_position(std::string_view line)
 			std::vector<std::string> repairs;
 			if (!board_.SetupFromFEN(fen, repairs)) {
 				send("info string position: rejected FEN, board reset to the starting position");
-				[[maybe_unused]] const bool ok = board_.SetupFromFEN(std::string(STARTING_FEN));
-				assert(ok && "STARTING_FEN failed to parse");
+				board_.SetDefaultBoard();
 				return;
 			}
 			// A FEN that parsed can still have had metadata repaired (an en-passant square with
