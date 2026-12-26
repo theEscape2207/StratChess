@@ -17,7 +17,7 @@ The goal is measured positive Elo — speed serves that, it is not the objective
 |---|---|---|---|
 | Did behaviour change at all? | `Compare-SearchEquivalence.ps1` | minutes | exact node/bestmove equality |
 | Slower or faster? | `Compare-Bench.ps1` (paired `Run-Bench` nps) | ~5 min | a speed verdict, not Elo |
-| Does the speed change differ on the lab's GCC? | `Compare-BenchLinux.ps1` (WSL) | ~15 min | a trend, read beside a lab row |
+| Does the speed change differ on the lab's GCC? | `Compare-BenchLinux.ps1` (WSL) | ~20 min | a trend, read beside a lab row |
 
 **Regression check** for a change meant to leave search alone — equivalence plus a paired bench
 series against the merge base, and the baseline build that silently skews it:

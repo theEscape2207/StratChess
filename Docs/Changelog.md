@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-26: `Compare-Bench` defaults to depth 15
+
+### Changed
+- `Compare-Bench.ps1` and `Compare-BenchLinux.ps1` default `-Depth` to 15. On a quiet machine tactical-4 can finish
+  just under the 200 ms floor at depth 14, and one such search rejects the whole series: a 60-round run was lost at
+  round 19. At 15 its shortest search is about 320 ms. A suite pass takes about half as long again, so a default
+  two-arm run is still about 5 min.
+
 ## 2026-12-26: Main compiler cache retention (#1190)
 
 ### Changed
