@@ -127,9 +127,12 @@ tripwire is an assertion rather than this paragraph.
   For each of the six compiler families above and each Actions cache version it keeps
   the newest published entry by creation time (highest ID on ties). A missing save
   leaves the previous seed in place. Dependency and tool archives are outside the sweep.
-  Older entries created or accessed within five minutes wait for the next sweep.
-  This reduces races with readers, but a restore can start after listing. Multiple
-  generations can coexist and storage can still exceed the shared budget.
+  Older entries created or accessed in the last five minutes wait for the next
+  eligible sweep. The triggering build's own restores can refresh all five previous
+  archives, so a fast build can leave an entire extra generation until the next
+  main build or Nightly finishes. Cleanup runs immediately to avoid holding a
+  runner slot idle during the grace period. Grace reduces races with readers, but
+  a restore can start after listing and storage can still exceed the shared budget.
 
 **The gate was read a week after landing and the change kept** (#385). Both object and
 dependency caches survived that sample. Build-step medians on `main` merge runs fell from
@@ -352,8 +355,9 @@ when it is changed deliberately — see `.claude/plans/retained/full-build-test-
 `check-starting-fen.yml` is path-filtered to `StratChessEvolved/game_settings.json` and does not run
 otherwise. `pr-closed-cleanup.yml` fires once per closed PR — deleting same-repository head branches
 and caches scoped to the PR ref whether the PR merged or was cancelled. It is the only deleter of a
-PR's remote branch (`Remove-Worktree.ps1` leaves it), and a branch already gone passes. Both gate
-nothing.
+PR's remote branch (`Remove-Worktree.ps1` leaves it), and a branch already gone passes.
+`main-ccache-retention.yml` separately prunes superseded compiler archives after Build and test
+and Nightly runs on main. None of these three workflows gates a merge.
 
 The Windows Release leg also starts the shipping engine: `Test-StandaloneExe.ps1` (DLL imports and a
 UCI session) and a 4-thread `tactical stability 3`. The test binary links its own engine objects, so a
