@@ -13,7 +13,7 @@ change reduces them behind a default-off option and lets one lab run decide.
 ## Review focus
 
 - **A1, the risk that decides it:** a reduced search can miss the move that should have replaced the
-  PV move. The miss rate is measured (D1), but not what a miss costs in Elo.
+  PV move. The rate of missed PV re-searches is measured (D1), but not what one costs in Elo.
 - **D1, how much to reduce.** The full non-PV reduction saves more nodes and passes the same tactical
   suite, but misses more. Which side of that trade wins is a judgement until a lab run.
 - **D4, off under `UCI_LimitStrength`,** although the two latest LMR changes stay on there.
@@ -43,7 +43,8 @@ Numbers marked *probe* come from a throwaway build of `c13010cc`: the 200 positi
 means with bootstrap 95% intervals. Diff, scripts and raw data:
 `DesignRecords\1195 - lmr-pv-nodes.probe\`. Miss rates come from the domain review's own probe, on the
 same positions and depth: it re-searched every 32nd reduced fail-low at full depth, and a miss is one
-that then beats alpha.
+that then beats alpha in the null window. That is a lost chance of a PV re-search, not a proven change of
+move or score: the full window can still refute it.
 
 ### D1: R at a PV node is the non-PV value minus one, at least 1
 
@@ -53,8 +54,9 @@ that then beats alpha.
 | `lmr_reduction()` unchanged | −56.4% [−59.0, −53.7] | 1.83% | 36 / 36 |
 
 For scale, the non-PV reductions that ship today miss 0.61%. Minus one takes most of the saving
-and stays under twice that rate; the unchanged value is at three times it. A miss costs more at a PV node, because it changes the move or score
-passed up to the root.
+and stays under twice that rate; the unchanged value is at three times it. We expect a miss to cost more at a PV node, because it can
+change the move or score passed up to the root; that is a hypothesis. The lab run decides D1 against
+off, not D1 against the unchanged value.
 
 Rejected: the unchanged value, for its miss rate. It is the natural second arm if this one ships.
 Rejected: also stopping a bad history score from raising R at PV nodes. It changes nodes by +3.4%
@@ -67,7 +69,7 @@ gains at all.
 The test is `ply > 0`. It covers each aspiration retry and each `MultiPV` rank, because every rank is its
 own search from ply 0 (`search_root_set()`). Below the root, PV nodes reduce the same way in every rank.
 
-A missed reply at ply 1 makes the root move above it look too good, and the aspiration retry is no
+A missed reply at ply 1 can make the root move above it look too good, and the aspiration retry is no
 independent check, because it reduces the same way and reads the same table. Misses at ply 1 are not
 elevated: 0.62% (17 of 2,731).
 
@@ -108,8 +110,8 @@ shift, so it does not interact with anything inside the formula.
   case, a PV node where no move has beaten alpha yet, misses no more than the rest: 0.95% against
   1.17%. How much score a miss loses is unknown. The lab run settles it; Elo is unknown until then.
 - **A2: The depth-15, one-thread probe describes lab games. Partly verified.** Lab games reach about
-  depth 13, where the saving is 49.5% [46.2, 52.6]. At `Threads=4` the exe tactical suite passed 10 of 10
-  runs with D1's variant.
+  depth 13, where the saving is 49.5% [46.2, 52.6]. Behaviour at more threads is
+  untested until the pre-lab check below.
 - **A3: Limited levels would lose strength with the option on. Not measured**, and D4 makes it moot.
 
 ## Invariants
@@ -132,16 +134,23 @@ Engine tier, with `search-reviewer` on the diff.
 - **Unit tests** (`SearchLmrTests.cpp`), option on: a PV frame at ply 1 reduces exactly the late quiets
   a non-PV frame does, and none at ply 0; killers, checking moves and evasions stay exempt. A sweep of
   `lmr_pv_reduction()` over depth, move index, score and cap slack: R ≥ 1, and from depth 3 the child
-  depth is at least 1. Option off: a PV frame reduces nothing.
+  depth is at least 1. Exact values: 1 → 1, 2 → 1, 4 → 3. Option off: a PV frame reduces nothing.
+- **The right R reaches the child:** one fixed option-on search whose node count changes if `pvs()` uses the
+  unmodified R or a constant 1. Show both mutations diverging once, and compare the count once with the
+  archived probe's D1 mode.
 - **Profile tests:** `adjusted_less` is 0 where the subtracted ply is the only change; passing the
   reduced R instead counts 21 of 21. `kmonly` is 0 at a PV frame of depth 4 or more whose node-type
   slot is seeded with `Cut`. A frame entered directly leaves that slot unset and passes without the
   fix, so remove the guard once and watch this test fail.
+- **JSON tests** (`SearchTuningTests.cpp`): the member joins the layout checks, and both Boolean values
+  parse into it. An unbound key is silently ignored, so UCI tests alone would not notice.
 - **UCI tests:** the `option name` line, the parse, and that limiting forces the option off and then
   restores the user's value.
 - **Speed:** a bench pass with the option off, to show the extra condition costs nothing measurable.
-- **Before the lab, option on:** the exe tactical suite at 1 and 4 threads, and the extended test suite
-  with the default flipped locally. The probe already ran the latter: 1,143 of 1,144 cases pass. The
+- **Before the lab, option on:** flip the default locally and build both executables, because the tactical
+  runner takes the default tuning and no UCI option reaches it. Run `tactical test`,
+  `tactical stability 10 tactical_test_cases.json 4` and the extended test suite, then restore the
+  default. The probe already ran the extended suite: 1,143 of 1,144 cases pass. The
   one failure is a test artefact: "a nonzero divisor reaches the search" compares divisor 256 with 0
   on a depth-8 tree now too small to show a difference. It needs divisor 64, which does differ there.
 - **The lab:** one Full run (SPRT [0, 3]) from this branch, `LmrPvNodes=true` against the same commit
