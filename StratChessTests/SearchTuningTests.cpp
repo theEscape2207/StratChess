@@ -71,6 +71,7 @@ namespace {
 		int stability_time_floor;
 		bool aspiration_enabled;
 		bool lmr_enabled;
+		bool lmr_pv_nodes_enabled;
 		bool null_move_enabled;
 		bool probcut_enabled;
 		bool probcut_tt_skip_proven_only;
@@ -111,6 +112,7 @@ namespace {
 	SAME_MEMBER(lmr_log_divisor)
 	SAME_MEMBER(lmr_cap_slack)
 	SAME_MEMBER(lmr_cut_node_extra)
+	SAME_MEMBER(lmr_pv_nodes_enabled)
 	SAME_MEMBER(null_move_enabled)
 	SAME_MEMBER(null_move_reduction)
 	SAME_MEMBER(null_move_min_depth)
@@ -203,6 +205,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.lmr_log_divisor == 150);
 	CHECK(tuning.lmr_cap_slack == 1);
 	CHECK(tuning.lmr_cut_node_extra == 1);
+	CHECK_FALSE(tuning.lmr_pv_nodes_enabled);
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
@@ -274,6 +277,20 @@ TEST_CASE("SearchTuning JSON binds the depth-2 LMP store policy", "[tuning]")
 	CHECK(tuning == SearchTuning{});
 	CHECK(rejection("late_move_pruning_depth2_store_upper", 1) == Code::InvalidType);
 	CHECK(rejection("late_move_pruning_depth2_store_upper", "true") == Code::InvalidType);
+}
+
+TEST_CASE("SearchTuning JSON binds LMR at PV nodes", "[tuning]")
+{
+	// Each value parses over its opposite, so the test holds whichever is the default.
+	for (const bool enabled : {true, false}) {
+		SearchTuning tuning;
+		tuning.lmr_pv_nodes_enabled = !enabled;
+		SearchTuning expected = tuning;
+		expected.lmr_pv_nodes_enabled = enabled;
+		REQUIRE_FALSE(SearchTuningSchema::ParseJson(json{{"lmr_pv_nodes_enabled", enabled}}, tuning));
+		CHECK(tuning == expected);
+	}
+	CHECK(rejection("lmr_pv_nodes_enabled", 1) == Code::InvalidType);
 }
 
 TEST_CASE("SearchTuning JSON ignores keys the catalogue does not bind", "[tuning]")
@@ -686,6 +703,16 @@ TEST_CASE("SearchTuning UCI options set their own member", "[tuning][uci]")
 	CHECK(uci_rejection("LmrCutNodeExtra", "2") == Code::OutOfRange);
 	CHECK(uci_rejection("LmrCutNodeExtra", "-1") == Code::InvalidType);
 
+	// Each value parses over its opposite, so the check holds whichever is the default.
+	for (const bool enabled : {true, false}) {
+		tuning = SearchTuning{};
+		tuning.lmr_pv_nodes_enabled = !enabled;
+		expected = SearchTuning{};
+		expected.lmr_pv_nodes_enabled = enabled;
+		REQUIRE_FALSE(SearchTuningSchema::ParseUci("LmrPvNodes", enabled ? "true" : "false", tuning));
+		CHECK(tuning == expected);
+	}
+
 	expected = SearchTuning{};
 	REQUIRE_FALSE(parse_uci("NullMoveDepthDivisor", "6", tuning));
 	expected.null_move_depth_divisor = 6;
@@ -823,6 +850,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
 	    "option name LmrCapSlack type spin default 1 min 0 max 1",
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
+	    "option name LmrPvNodes type check default false",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name ProbCut type check default true",
 	    "option name ProbCutMargin type spin default 75 min 0 max 1000",

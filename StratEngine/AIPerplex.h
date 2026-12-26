@@ -135,6 +135,11 @@ inline int lmr_reduction(int depth, int move_number, int ordering_score, int his
 	return std::clamp(base - ordering_score / history_divisor, 1, cap);
 }
 
+// The LMR reduction at a PV node, from what lmr_reduction() returns: one ply less, at least 1. Taken off
+// last, after the cap and the history shift, so from depth 3 the reduced search keeps a main-tree ply at
+// either cap slack.
+inline int lmr_pv_reduction(int reduction) noexcept { return std::max(1, reduction - 1); }
+
 // The null-move reduction at depth: base plus depth / depth_divisor, the term capped at
 // kNullMoveDepthReductionMax; a divisor of 0 leaves R at base. The child searches depth - 1 - R and
 // pvs() hands any child depth <= 0 to quiescence, so a larger R only moves that hand-off up and needs

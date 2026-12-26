@@ -755,13 +755,14 @@ void UciHandler::set_limit_strength(std::string_view value)
 	apply_strength_tuning();
 }
 
-// The one place the strength limit overrides the user's tuning: razoring and ProbCut are off while
-// limiting.
+// The one place the strength limit overrides the user's tuning: razoring, ProbCut and LMR at PV nodes are
+// off while limiting. At a fixed pick depth they gain no plies and only make the search shallower.
 SearchTuning UciHandler::effective_tuning(SearchTuning tuning) const
 {
 	if (limit_strength_) {
 		tuning.razoring_enabled = false;
 		tuning.probcut_enabled = false;
+		tuning.lmr_pv_nodes_enabled = false;
 	}
 	return tuning;
 }

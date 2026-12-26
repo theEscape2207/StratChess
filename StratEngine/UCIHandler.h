@@ -110,9 +110,9 @@ class UciHandler {
 	bool limit_strength_ = false;
 	int uci_elo_ = StrengthLimit::kMinElo;
 	unsigned user_multipv_ = 1;
-	// The tuning as the user set it. While limiting, razoring and ProbCut are off whatever this says:
-	// the limited search runs at a fixed pick depth, where a prune saves no plies and only keeps its
-	// misses, and the UCI_Elo calibration was measured without either.
+	// The tuning as the user set it. While limiting, razoring, ProbCut and LMR at PV nodes are off whatever
+	// this says: the limited search runs at a fixed pick depth, where a prune or reduction saves no plies
+	// and only keeps its misses, and the UCI_Elo calibration was measured without them.
 	SearchTuning user_tuning_;
 	std::filesystem::path tables_folder_;
 	// True until the first 'uci' or an accepted SyzygyPath, whichever comes first.
