@@ -1096,7 +1096,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				// A PV node reduces only behind its option, and by one ply less: the full reduction misses more
 				// of the moves that beat alpha at full depth, and here a miss can change the score passed up to
 				// the root. The root, in every aspiration retry and MultiPV rank, never reduces: a miss there
-				// is the move played, and reducing it cost tactical solves (#1195).
+				// can change the move played.
 				const bool lmr_node = !is_pv_node || (tuning_.lmr_pv_nodes_enabled && ply > 0);
 				const bool apply_lmr = tuning_.lmr_enabled && lmr_node && !in_check && !is_capture && !is_promotion &&
 				                       !is_killer && move_number >= tuning_.lmr_min_move_index &&
@@ -1133,8 +1133,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 					}
 
 					// Re-search at full depth-1 null window if the reduced result beats alpha. A PV node takes
-					// this step too: it turns away nearly half its reduced fail-highs before they cost a
-					// full-window search, where no TT cutoff is allowed.
+					// this step too: it filters out reduced fail-highs before they cost a full-window search,
+					// where no TT cutoff is allowed.
 					if (value > alpha && !control_.StopRequested()) {
 						if constexpr (kSearchProfileCompiled) {
 							const int64_t research_start = td.nodes_searched + td.qnodes_searched;

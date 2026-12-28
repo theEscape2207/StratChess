@@ -175,7 +175,7 @@ Same order as the table above. A row with nothing to add beyond its verdict has 
 
 ### 2026-12-27 -- 0bad69ce, LMR at PV nodes below the root (#1195) (36000 games)
 
-Ptnml [1093, 3672, 6870, 4654, 1711]. Bench +0.14% nps [-1.18, +1.47] with the option off, unresolved. The run compares one ply less than the non-PV reduction against no reduction; the unchanged non-PV reduction was screened on nodes and missed fail-highs only, never played.
+Ptnml [1093, 3672, 6870, 4654, 1711]. Bench +0.14% nps [-1.18, +1.47] with the option off, unresolved. The run compares one ply less than the non-PV reduction against no reduction; the unchanged non-PV reduction was only screened, never played (#1199).
 
 ### 2026-12-26 -- c3528304, safe quiet checks before a razor cut (#1187) (19944 games)
 

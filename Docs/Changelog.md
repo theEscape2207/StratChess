@@ -32,12 +32,12 @@ entry, such as filling its lab result, re-dates it.
   than at other nodes, at least 1. The exempt moves and the re-searches are unchanged.
   Lab +21.43 ±2.64 (ci-per-change), about 1.2 plies deeper (lab-depth).
 - Accepted risk: a reduced search can miss the move that should have replaced the PV move, and does so more often
-  than at non-PV nodes (1.09% of reduced fail-lows against 0.61%). The root never reduces, because reducing it lost
-  4 of the 36 tactical positions.
+  than at non-PV nodes (1.09% of reduced fail-lows against 0.61%). The root never reduces, because
+  a miss there can change the move played.
 
 ### Changed
-- `UCI_LimitStrength` turns it off, as it does razoring and ProbCut: a limited level searches to a fixed depth,
-  where a reduction gains no plies.
+- `UCI_LimitStrength` turns it off, as it does razoring and ProbCut: most limited levels search to a fixed depth,
+  where a reduction gains no plies. The clock-bound levels (14 and up) give up the gain.
 - The profile's `lmr`, `lmrhistory` and `lmrcut` lines now include PV frames, so they do not compare with builds
   from before this change.
 
