@@ -455,8 +455,8 @@ lands in `qs nodes`. The two columns sum with nothing counted twice — but they
 census of nodes visited, and the gaps are unmeasured; see `MEASUREMENT_CONTRACT` in
 `StratEngine/UCIHandler.cpp` for what neither column sees.
 
-**Use the right instrument for the size of the effect.** From this project's own data — the clang-cl
-migration measured +23.32% nps → +40.28 Elo at 10+0.1 — roughly **1% nps ≈ 1.7 Elo**. That is
+**Use the right instrument for the size of the effect.** From this project's own data — the same build
+with 1.5x the clock gained +83.31 ± 6.12 Elo at 10+0.1 (#1019) — roughly **1% nps ≈ 2 Elo**. That is
 *below* the ±3.5 Elo the 20,088-game strength lab resolves, so:
 
 | Effect size | Instrument |
@@ -510,17 +510,17 @@ toolchain.
 maintainability or clarity — written down in the PR, not assumed. A slowdown with no such statement
 is a regression regardless of how small.
 
-One caveat worth carrying: the +40.28 Elo result implies ~133 Elo per doubling against a textbook
-~60, and the recorded explanation is the time control — speed is amplified at 10+0.1, where the
-engine is often one iteration short. The 1.7 Elo/1% figure is therefore an upper bound tied to how
-strength is measured here, not a universal constant.
+One caveat worth carrying: the #1019 result implies ~142 Elo per doubling against a textbook ~60.
+The likely reason is the time control: speed is amplified at 10+0.1, where the engine is often one
+iteration short. The 2 Elo/1% figure is therefore tied to how strength is measured here, and longer
+controls should gain less.
 
 **Bench understates a change to TT memory latency.** A bench search barely fills the table, so most
 probes hit cache; over a game the table fills and probes go to DRAM. #776's bucket prefetch read
 **+3.2%** on `Compare-Bench` (clang-cl) and +3.2% on GCC, but the lab games searched **+0.13 plies**
 deeper at equal time against +0.02 for an eval change's null run. At that tree's effective branching factor of
-1.8-2.1 that is **+7-10%** effective speed, and the gain grew as games went on. At the 1.7 Elo/1%
-rate above, that predicts +12-17 Elo; the lab measured +16.6 +/- 3.1. So for a TT or memory-latency
+1.8-2.1 that is **+7-10%** effective speed, and the gain grew as games went on. At the 2 Elo/1%
+rate above, that predicts +14-20 Elo; the lab measured +16.6 +/- 3.1. So for a TT or memory-latency
 change, read the bench figure as a lower bound and let the lab size it.
 `Scripts/compare_lab_depth.py <run dir>` reads a lab run's effective speed from its PGNs.
 
