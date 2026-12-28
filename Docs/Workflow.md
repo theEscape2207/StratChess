@@ -456,7 +456,8 @@ census of nodes visited, and the gaps are unmeasured; see `MEASUREMENT_CONTRACT`
 `StratEngine/UCIHandler.cpp` for what neither column sees.
 
 **Use the right instrument for the size of the effect.** From this project's own data — the same build
-with 1.5x the clock gained +83.31 ± 6.12 Elo at 10+0.1 (#1019) — roughly **1% nps ≈ 2 Elo**. That is
+with 1.5x the clock gained +83.31 ± 6.12 Elo at 10+0.1 (#1019), ~142 Elo per doubling read
+log-linearly — a small speed change is worth roughly **1% nps ≈ 2 Elo**. That is
 *below* the ±3.5 Elo the 20,088-game strength lab resolves, so:
 
 | Effect size | Instrument |
@@ -513,7 +514,7 @@ is a regression regardless of how small.
 One caveat worth carrying: the #1019 result implies ~142 Elo per doubling against a textbook ~60.
 The likely reason is the time control: speed is amplified at 10+0.1, where the engine is often one
 iteration short. The 2 Elo/1% figure is therefore tied to how strength is measured here, and longer
-controls should gain less.
+controls should gain less. It holds for a few percent; size a larger change by the doubling.
 
 **Bench understates a change to TT memory latency.** A bench search barely fills the table, so most
 probes hit cache; over a game the table fills and probes go to DRAM. #776's bucket prefetch read
