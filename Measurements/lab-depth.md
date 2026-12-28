@@ -84,6 +84,7 @@ later.
 | 2026-12-10 | 48598298777 | 6b56cc0, ProbCut on, margin 200 (#1013) | 6b56cc0, flag false | 26568 | 12.96 | 12.91 | +0.047 [+0.044, +0.050] |
 | 2026-12-10 | 48667408134 | 5425e8a, `ProbCutMargin=150` (#1088) | 5425e8a, margin 200 | 36000 | 12.90 | 12.87 | +0.023 [+0.020, +0.026] |
 | 2026-12-11 | 48765608157 | 7a1e2d4, `ProbCutMargin=100` (#1088) | 7a1e2d4, margin 150 | 19944 | 13.11 | 13.07 | +0.040 [+0.036, +0.044] |
+| 2026-12-27 | 52014219446 | 0bad69c, LMR at PV nodes below the root (#1195) | 0bad69c, `LmrPvNodes=false` | 36000 | 14.69 | 13.62 | +1.185 [+1.181, +1.189] |
 
 ## Row detail
 
@@ -157,3 +158,8 @@ depth. Forced eval off (47444816099, +0.009 at −0.67) is the expected null.
 **48015486827 is `Threads=4`,** not on the single-thread scale: history pruning reads +0.09 there
 against +0.16 at `Threads=1`, for the same Elo (+21.94 against +23.65). **47351340066 and
 48015486827** stopped at 13284 and 6660 games, so their intervals are wider.
+
+**52014219446 is the largest Δ in the table, and mostly not speed.** At PV nodes the reduced moves are
+searched shallower at the same nominal depth, so the script's +111% speed conversion does not apply; the
+run measured +21.43 Elo. The gain in depth shrinks through the game, from +1.35 at own moves 0-9 to
++0.78 at 40+.

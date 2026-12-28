@@ -30,6 +30,23 @@ entry, such as filling its lab result, re-dates it.
 - The `cache-cleanup` environment holds the cleanup job for five minutes so a fast
   build's own restores can age out of the reader grace period without tying up a runner.
 
+## 2026-12-28: LMR at PV nodes below the root (#1195)
+
+### Added
+- **`LmrPvNodes` (default true).** Late move reduction skipped every PV node, although the null-window searches of
+  late quiets there held 72% of all nodes and 98% of them failed low. Those quiets are now reduced by one ply less
+  than at other nodes, at least 1. The exempt moves and the re-searches are unchanged.
+  Lab +21.43 ±2.64 (ci-per-change), about 1.2 plies deeper (lab-depth).
+- Accepted risk: a reduced search can miss the move that should have replaced the PV move, and does so more often
+  than at non-PV nodes (1.09% of reduced fail-lows against 0.61%). The root never reduces, because
+  a miss there can change the move played.
+
+### Changed
+- `UCI_LimitStrength` turns it off, as it does razoring and ProbCut: most limited levels search to a fixed depth,
+  where a reduction gains no plies. The clock-bound levels (14 and up) give up the gain.
+- The profile's `lmr`, `lmrhistory` and `lmrcut` lines now include PV frames, so they do not compare with builds
+  from before this change.
+
 ## 2026-12-26: Razoring searches safe quiet checks first (#1187)
 
 ### Added

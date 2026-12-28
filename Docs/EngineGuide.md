@@ -133,9 +133,9 @@ at least four moves (`MultiPV` raised to 4, the user's N still deciding what pri
 pick depth `1 + int(level)`, and plays a move drawn from that set with Stockfish's weakened pick, so
 low levels answer almost instantly. `go infinite` is analysis and is not capped at the pick depth; it
 picks from whatever set it ends on, which a `stop` or a mate can leave shallower than the pick depth.
-A mate the search proved is always played, never traded for a slower one. Razoring and ProbCut are
-off while limiting, whatever `Razoring` and `ProbCut` say; the user's values apply again once limiting
-stops.
+A mate the search proved is always played, never traded for a slower one. Razoring, ProbCut and
+LMR at PV nodes are off while limiting, whatever `Razoring`, `ProbCut` and `LmrPvNodes` say; the user's
+values apply again once limiting stops.
 
 The Elo scale is measured against Stockfish 19 at its own `UCI_LimitStrength`, both engines at
 60+0.6, `Threads=1`, the default `MultiPV`, 300 games a level on the dev machine; levels 10-19
@@ -191,6 +191,10 @@ late quiet whose reduction sits at the cap is searched in quiescence; 0 restores
 node, before the history shift and under the cap. Cut nodes alternate: a null-window child is the
 opposite of its parent, while the root, PV frames and null-move and singular-verification children are
 not cut. 0 adds no ply.
+
+`LmrPvNodes` (check, default true) also reduces late quiets at PV nodes below the root, by one ply less
+than `lmr_reduction()` gives and at least 1 (#1195). The exempt moves and the re-searches are the same as
+at other nodes. `false` leaves every PV node unreduced, and `UCI_LimitStrength` turns it off.
 
 `HistoryPruningMaxDepth` (spin, default 2, 0..3) and `HistoryPruningThreshold` (spin, default 0,
 0..49152) gate history pruning. At a non-PV frame of depth 1..max with two non-pawn pieces and a window
@@ -378,6 +382,10 @@ info string razor tried D1/D2/D3 cuts D1/D2/D3
   `LmrLogDivisor` selects, the `LmrCutNodeExtra` ply included.
   `less` and `more` count ordinary quiet scores that moved R through `LmrHistoryDivisor`. `killer` counts a displaced killer's killer-tier score moving R.
   `Compare-SearchProfile.ps1` reports a side without the line as n/a, not 0.
+- With `LmrPvNodes=true`, the default, the `lmr`, `lmrhistory` and `lmrcut` lines mix PV and non-PV frames, and an
+  outermost PV reduction absorbs the ones nested in it. Do not compare these lines between the option on and
+  off. `lmrhistory` reads R before a PV frame's ply comes off, so `capped` includes PV frames whose actual R
+  is one below the cap.
 - `lmrcut` prints whenever `lmr` does, and its counts are over `reduced`. `raised` counts
   reductions at alternation-cut frames that the `LmrCutNodeExtra` ply would raise (R with the ply
   above R without, whatever the option is set to). `altonly` counts those whose frame is not cut
