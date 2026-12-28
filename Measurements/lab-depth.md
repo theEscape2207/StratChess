@@ -88,6 +88,15 @@ later.
 | 2026-12-10 | 48598298777 | 6b56cc0, ProbCut on, margin 200 (#1013) | 6b56cc0, flag false | 26568 | 12.96 | 12.91 | +0.047 [+0.044, +0.050] |
 | 2026-12-10 | 48667408134 | 5425e8a, `ProbCutMargin=150` (#1088) | 5425e8a, margin 200 | 36000 | 12.90 | 12.87 | +0.023 [+0.020, +0.026] |
 | 2026-12-11 | 48765608157 | 7a1e2d4, `ProbCutMargin=100` (#1088) | 7a1e2d4, margin 150 | 19944 | 13.11 | 13.07 | +0.040 [+0.036, +0.044] |
+| 2026-12-12 | 48895575352 | 9705d97, `ProbCutMargin=75` (#1088) | 9705d97, margin 100 | 36000 | 13.09 | 13.06 | +0.029 [+0.026, +0.032] |
+| 2026-12-12 | 48971527929 | ad2dcd4, ProbCut's TT skip needs a proven bound (#1087) | ad2dcd4, flag false | 6660 | 13.27 | 13.00 | +0.239 [+0.232, +0.246] |
+| 2026-12-13 | 49043420396 | 888fd45, continuation correction table, weight 128 (#1080) | 9788de1, no such table | 6660 | 13.43 | 13.43 | −0.003 [−0.010, +0.004] |
+| 2026-12-13 | 49116253883 | ef74576, minor-piece correction table, weight 128 (#1080) | 6b725ed, no such table | 19944 | 13.19 | 13.23 | −0.044 [−0.048, −0.040] |
+| 2026-12-13 | 49142234036 | 2855eda, `AspirationInitialDelta=25` (#409) | 2855eda, delta 50 | 19944 | 13.37 | 13.30 | +0.098 [+0.094, +0.102] |
+| 2026-12-16 | 49683687245 | 12c378f, razoring at depth 1-3, margin 250 (#1014) | ec64b6d, flag false | 6660 | 13.67 | 13.43 | +0.271 [+0.263, +0.278] |
+| 2026-12-20 | 50622618062 | 68f12b0, quiescence fail-low floored at the delta-pruning bound (#1138) | 2362061 | 26568 | 13.51 | 13.51 | +0.004 [−0.000, +0.007] |
+| 2026-12-22 | 50931692110 | f478a9c, `RazoringMargin=200` (#1130) | f478a9c, margin 250 | 36000 | 13.56 | 13.50 | +0.067 [+0.064, +0.070] |
+| 2026-12-26 | 51961651420 | c352830, safe quiet checks searched before a razor cut (#1187) | bec33d5 | 19944 | 13.50 | 13.56 | −0.067 [−0.071, −0.062] |
 | 2026-12-27 | 52014219446 | 0bad69c, LMR at PV nodes below the root (#1195) | 0bad69c, `LmrPvNodes=false` | 36000 | 14.69 | 13.62 | +1.185 [+1.181, +1.189] |
 
 ## Row detail
@@ -162,6 +171,19 @@ depth. Forced eval off (47444816099, +0.009 at −0.67) is the expected null.
 **48015486827 is `Threads=4`,** not on the single-thread scale: history pruning reads +0.09 there
 against +0.16 at `Threads=1`, for the same Elo (+21.94 against +23.65). **47351340066 and
 48015486827** stopped at 13284 and 6660 games, so their intervals are wider.
+
+**Trend, 2026-12-11 to 2026-12-27.** Reference mean depth rose from 13.06 to 13.62, and LMR at PV nodes
+(#1195) then took the candidate to 14.69. That is about 3 plies above the 11.6-11.7 of 2026-08-28 to
+2026-09-01. Before #1195, pruning carried the rise: razoring (#1014) +0.27 / +14.7 and its lower margin
+(#1130) +0.07 / +5.4, ProbCut's stricter TT skip (#1087) +0.24 / +19.1 and margin 75 (#1088) +0.03 /
++3.3. The narrower aspiration window (#409) added +0.10 / +7.3, all of it before own move 40.
+
+**Correction history again gains without depth.** The continuation table (#1080) read −0.00 at +14.5
+Elo and the minor-piece table −0.04 at +5.9, as #1011 and the non-pawn steps did.
+
+**The two tactical and correctness fixes cost little.** Safe checks before a razor cut (#1187) read
+−0.07 at −2.0 Elo, since those checks are searched where the cut used to be free. The quiescence floor
+(#1138) read +0.00 at −0.7. Both Elo intervals span zero.
 
 **52014219446 is the largest Δ in the table, and mostly not speed.** At PV nodes the reduced moves are
 searched shallower at the same nominal depth, so the script's speed conversion does not apply; the
