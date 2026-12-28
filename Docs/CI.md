@@ -164,7 +164,7 @@ engine and the Debug tests, in two detached worktrees at different path lengths 
 lib of the test target, which compiles every engine source too (Catch2's included) and the Release engine exe. It is what a compiler cache shared
 across worktrees rests on: such a cache hands one tree's object to another, so an absolute path baked
 into it is a wrong hit on a green build, and nothing else detects one. Not compared: the Release test
-target (accepted gap: a path that enters it only under Release flags; Debug compiles the same sources with
+target (accepted gap: a path that enters it only under Release flags or `NDEBUG`; Debug compiles the same sources with
 the same path flags, and building it was most of the Release leg's time), the engine's
 ThinLTO bitcode objects (their absolute `source_filename` never reaches the exe), Debug exes and PDBs
 (`/pdbsourcepath` names the linking tree by design) and CMake's configure probes

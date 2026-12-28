@@ -52,8 +52,8 @@
                    every Debug object and lib (the dependencies' included) and the
                    Release engine exe. Each configuration builds one target: Debug the
                    tests, which compile every engine source too, Release the engine. Not
-                   compared: the Release test target, whose sources and path flags
-                   Debug's covers, the engine's ThinLTO
+                   compared: the Release test target (accepted gap: a path that enters
+                   it only under Release flags or NDEBUG), the engine's ThinLTO
                    bitcode objects (their absolute source_filename never reaches the
                    exe), Debug exes and PDBs (/pdbsourcepath names the linking tree by
                    design), and CMake's configure probes. Both trees share
@@ -306,7 +306,7 @@ function Select-CrossPathArtifact {
       .SYNOPSIS
         The subset of build-relative paths -Mode CrossPath compares for one configuration.
       .DESCRIPTION
-        Release: the engine exe only. The test target is covered by Debug's objects, and the
+        Release: the engine exe only; the test target is not built, and the
         engine's ThinLTO bitcode keeps an absolute source_filename that never reaches the
         exe. Debug: every object and lib, the dependencies' included, except CMake's
         configure probes (any CMakeFiles/ subdirectory that is not a <target>.dir, and
@@ -589,7 +589,8 @@ function Invoke-CrossPathBuild {
     # Debug builds the test target alone: it compiles every engine source as well as its
     # own and Catch2's, so the engine target would only compile them a second time. Its
     # one source of its own, StratChessEvolved.cpp, is covered by the Release exe. Release
-    # builds the engine alone: its test target adds no source or path flag Debug lacks.
+    # builds the engine alone: its test target has the same files and path flags as Debug's,
+    # so only a path under NDEBUG or a Release-only flag would go unseen.
     $verb = if ($Configuration -eq 'Debug') { 'tests' } else { 'main' }
     Write-Host "`n==> $Configuration ($verb) in $TreeRoot" -ForegroundColor Cyan
     & (Join-Path $TreeRoot 'build.ps1') $verb -Config $Configuration | Out-Host
