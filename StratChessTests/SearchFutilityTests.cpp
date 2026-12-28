@@ -31,7 +31,7 @@ namespace {
 	// return a score for a node that is really a draw -- see the test at the bottom of this file.
 	constexpr const char* kStalemateFen = "k7/8/8/8/5p1p/1p2pPpP/1P2P1P1/B4nNK w - - 0 1";
 
-	// The refinement tests plant values at exactly the margin, so they follow the shipped default.
+	// Cutoff and refinement cases compare against the margin the engine ships with.
 	const int kShippedMargin = SearchTuning{}.reverse_futility_margin;
 
 	// The baseline call: shallow, non-PV, not in check, no exclusion, beta nowhere near a mate
@@ -154,7 +154,7 @@ TEST_CASE("Reverse futility: a firing cutoff returns beta and searches nothing",
 	fix.arm_clock();
 
 	constexpr int kBeta = 1;
-	REQUIRE(fix.static_eval() - 100 >= kBeta); // margin * depth at depth 1
+	REQUIRE(fix.static_eval() - kShippedMargin >= kBeta); // margin * depth at depth 1
 
 	const int64_t before = fix.mainnodes();
 	const int score = fix.search_node(/*depth=*/1, /*ply=*/1, /*alpha=*/0, kBeta, /*is_pv_node=*/false);
@@ -194,13 +194,13 @@ TEST_CASE("Reverse futility: a stalemate node returns beta, not a draw score", "
 	// pruning heuristic does here; closing it would mean generating moves before the cutoff, which
 	// is the entire cost the cutoff exists to avoid.
 	//
-	// Widening reverse_futility_max_depth or lowering the material floor enlarges this hole. This
+	// Widening reverse_futility_max_depth, or lowering the margin or the material floor, enlarges this hole. This
 	// test is here so whoever does that has to read about it first.
 	REQUIRE(fix.count_legal_moves() == 0);
 
 	// A window far below the evaluation, so the cutoff fires whatever this construction evaluates to.
 	constexpr int kBeta = -999;
-	REQUIRE(fix.static_eval() - 100 >= kBeta);
+	REQUIRE(fix.static_eval() - kShippedMargin >= kBeta);
 
 	CHECK(fix.search_node(/*depth=*/1, /*ply=*/1, /*alpha=*/-1000, kBeta, /*is_pv_node=*/false) == kBeta);
 }
@@ -225,7 +225,7 @@ TEST_CASE("Reverse futility: a cut null-move child cannot fail high", "[search][
 	constexpr int kParentBeta = 1;
 	constexpr int kChildAlpha = -kParentBeta;
 	constexpr int kChildBeta = -kParentBeta + 1;
-	REQUIRE(fix.static_eval() - 100 >= kChildBeta); // the cutoff does fire here
+	REQUIRE(fix.static_eval() - kShippedMargin >= kChildBeta); // the cutoff does fire here
 
 	const int child = fix.search_node(/*depth=*/1, /*ply=*/2, kChildAlpha, kChildBeta, /*is_pv_node=*/false);
 	const int null_score = -child;

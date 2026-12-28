@@ -30,8 +30,9 @@ entry, such as filling its lab result, re-dates it.
 - **`ReverseFutilityMargin` defaults to 75, from 100**: a shallow node is cut once its eval stands 75 cp per
   remaining ply above beta, so reverse futility fires more often.
   Lab +4.84 ±3.53 at the stop (ci-per-change), SPRT H1; a run stopped early reads high.
-- `UCI_LimitStrength` keeps the new margin. Its `UCI_Elo` calibration used 100, and the drift is accepted: at
-  fixed depths 2-10, WAC-300 solves move by −7 to +2.
+- `UCI_LimitStrength` fixes the margin at 100, the value its `UCI_Elo` calibration played with: most limited levels
+  search to a fixed depth, where a smaller margin gains no plies. The clock-bound levels (14 and up) give up the gain.
+- Accepted risk: the known stalemate hole, where a shallow stalemate node is cut as a fail-high, gets slightly wider.
 - `measure_epd_solves.py` centres its margin controls on 75, so its counts do not compare with earlier runs.
 
 ## 2026-12-28: Cross-path gate compares only the engine in Release (#1153)

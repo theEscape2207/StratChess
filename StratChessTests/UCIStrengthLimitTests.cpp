@@ -75,10 +75,12 @@ namespace {
 	{
 		UciHandlerTestFixture fix;
 		fix.setoption("setoption name MultiPV value 4");
-		// A limited search runs with razoring, ProbCut and LMR at PV nodes off.
+		// A limited search runs with razoring, ProbCut and LMR at PV nodes off, and its own reverse futility margin.
 		fix.setoption("setoption name Razoring value false");
 		fix.setoption("setoption name ProbCut value false");
 		fix.setoption("setoption name LmrPvNodes value false");
+		fix.setoption("setoption name ReverseFutilityMargin value " +
+		              std::to_string(StrengthLimit::kReverseFutilityMargin));
 		fix.position(position);
 		const auto blocks = blocks_by_depth(go(fix, "go depth " + std::to_string(kPickDepth)));
 		REQUIRE(blocks.size() >= 2);
@@ -280,6 +282,26 @@ TEST_CASE("Strength options: limiting turns LMR at PV nodes off and restores the
 	fix.setoption("setoption name LmrPvNodes value false");
 	fix.setoption("setoption name UCI_LimitStrength value false");
 	CHECK_FALSE(fix.ai_tuning().lmr_pv_nodes_enabled);
+}
+
+TEST_CASE("Strength options: limiting fixes the reverse futility margin and restores the user's value",
+          "[uci][strength]")
+{
+	UciHandlerTestFixture fix;
+	const int shipped = SearchTuning{}.reverse_futility_margin;
+	REQUIRE(shipped != StrengthLimit::kReverseFutilityMargin);
+
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	CHECK(fix.ai_tuning().reverse_futility_margin == StrengthLimit::kReverseFutilityMargin);
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().reverse_futility_margin == shipped);
+
+	// Set while limiting, it applies once limiting stops.
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	fix.setoption("setoption name ReverseFutilityMargin value 150");
+	CHECK(fix.ai_tuning().reverse_futility_margin == StrengthLimit::kReverseFutilityMargin);
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().reverse_futility_margin == 150);
 }
 
 TEST_CASE("Strength output: the user's N decides the visible ranks", "[uci][strength]")

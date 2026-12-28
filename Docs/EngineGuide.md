@@ -214,9 +214,10 @@ An UPPER or EXACT main-search TT entry at least that deep and valued below the b
 
 `ReverseFutility` (check, default true), `ReverseFutilityMargin` (spin, default 75, 0..1000) and
 `ReverseFutilityMaxDepth` (spin, default 3, 1..256) gate reverse futility pruning. A non-PV frame of depth
-1..max, not in check, with two non-pawn pieces and `beta` outside the mate range, whose corrected eval minus
-margin × depth is at least `beta` returns `beta` unsearched and stores nothing. `ReverseFutilityTtRefine`
+1..max, not in check nor a singular verification, with two non-pawn pieces and `beta` outside the mate range,
+whose corrected eval minus margin × depth is at least `beta` returns `beta` unsearched and stores nothing. `ReverseFutilityTtRefine`
 (check, default true) lets a higher LOWER or EXACT main-search TT value stand in for the eval.
+`UCI_LimitStrength` fixes the margin at 100, the value its calibration played with.
 
 `Razoring` (check, default true) and `RazoringMargin` (spin, default 200, 0..1000) gate razoring
 (#1014). At a non-PV null-window frame at depth 1–3, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is

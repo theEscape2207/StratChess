@@ -9,8 +9,8 @@ A diagnostic for search ideas, not a gate: Elo-positive pruning lowers these cou
 The EPD sets are not committed. The baselines in #1161 use tests/wacnew.epd and tests/ecmgcp.epd from
 the jdart1/arasan-chess repository. Each line needs a `bm` and an `id`.
 
-One run per option cannot name a cause: a 1 cp change to the reverse-futility margin alone recovers 11 of
-the 35 WAC-300 misses. So the default and every --arm run once as they are and once under each near-neutral
+One run per option cannot name a cause: a 1 cp change to the reverse-futility margin alone recovered 11 of
+the 35 WAC-300 misses when its default was 100. So the default and every --arm run once as they are and once under each near-neutral
 change in CONTROLS, and the report gives the range of the totals. A position counts as reliably
 changed only when at most one run of one side solves it and at most one run of the other misses it.
 

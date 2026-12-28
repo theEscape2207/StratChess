@@ -320,10 +320,10 @@ Usage, working-directory requirements and JSON examples live in
   thread's on the final one. Tests: `SyzygyTests.cpp`.
 - **While `UCI_LimitStrength` is on, the tablebases are not probed**: the `UCI_Elo` calibration predates
   them.
-- **While `UCI_LimitStrength` is on, razoring, ProbCut and LMR at PV nodes are off**
-  (`UciHandler::effective_tuning()`). A limited search runs to a fixed pick depth, where a prune or
-  reduction that trades shallow accuracy for plies only loses, and the `UCI_Elo` calibration predates all three. The
-  handler keeps the user's whole `SearchTuning` and derives the search's from it, so the user's
+- **While `UCI_LimitStrength` is on, razoring, ProbCut and LMR at PV nodes are off and
+  `ReverseFutilityMargin` is 100** (`UciHandler::effective_tuning()`). A limited search runs to a fixed
+  pick depth, where a prune or reduction that trades shallow accuracy for plies only loses, and the
+  `UCI_Elo` calibration predates all three and the smaller margin. The handler keeps the user's whole `SearchTuning` and derives the search's from it, so the user's
   values apply again once limiting stops. A later feature of that kind joins the same override.
 - **UCI stdout is the protocol channel.** General console logging stays disabled in UCI mode;
   command tracing uses the dedicated file-only logger, not the default spdlog logger. See
