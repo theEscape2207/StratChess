@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-27 | 0bad69ce, `ReverseFutilityMaxDepth=5`: reverse futility allowed two plies further from the leaves than 3 (#1198 arm 1; option-only run on the #1195 branch, run `52109856632`, 9 of 18 shards favour it) | 0bad69ce (same commit, max depth 3) | 26568 | 10+0.1 | **-1.11 +/- 3.07** | no gain (SPRT H0 [0, 3], LLR -3.19 at the fourth wave); default stays 3 |
 | 2026-12-27 | 0bad69ce, `LmrPvNodes=true`: late quiets at PV nodes below the root reduced too, by one ply less than elsewhere (#1195; option-only run on the PR's branch, run `52014219446`) | 0bad69ce (same commit, option false, node-identical to main c13010cc) | 36000 | 10+0.1 | **+21.43 +/- 2.64** | gain; default set to true |
 | 2026-12-26 | c3528304, `RazoringChecks=true`: safe quiet checks searched before a razor cut (#1187; PR #1189, run `51961651420`, 8 of 18 shards favour it) | bec33d55 | 19944 | 10+0.1 | **-2.04 +/- 3.52** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.30 at the third wave); ships as a tactical fix, the predeclared harm veto (Elo + err < 0) not met; default set to true |
 | 2026-12-25 | ba2f00ad, `StabilityTimeFloor=70` at **30+0.3**: stable moves keep more of the soft limit (#948; option-only run on `main`, run `51679452319`, 9 of 18 shards favour it) | ba2f00ad (same commit, floor 50 by option) | 9720 | 30+0.3 | **+0.82 +/- 4.70** | inconclusive (fixed batch, interval spans 0); default stays 50 |
@@ -172,6 +173,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-27 -- 0bad69ce, `ReverseFutilityMaxDepth=5` (#1198) (26568 games)
+
+Ptnml [1056, 3063, 5072, 3096, 997]. Both sides played with `LmrPvNodes=true`, not that commit's default: #1195 had passed its run (`52014219446`) but was not merged at dispatch. PR #1202 has since made it the default, with no other functional search change after 0bad69ce. Openings start at offset 73260. The deeper band bought no depth: +0.005 plies ([`lab-depth.md`](lab-depth.md) method).
 
 ### 2026-12-27 -- 0bad69ce, LMR at PV nodes below the root (#1195) (36000 games)
 
