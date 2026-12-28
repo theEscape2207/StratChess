@@ -24,6 +24,16 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-28: ReverseFutilityMargin 75 (#1198)
+
+### Changed
+- **`ReverseFutilityMargin` defaults to 75, from 100**: a shallow node is cut once its eval stands 75 cp per
+  remaining ply above beta, so reverse futility fires more often.
+  Lab +4.84 ±3.53 at the stop (ci-per-change), SPRT H1; a run stopped early reads high.
+- `UCI_LimitStrength` keeps the new margin. Its `UCI_Elo` calibration used 100, and the drift is accepted: at
+  fixed depths 2-10, WAC-300 solves move by −7 to +2.
+- `measure_epd_solves.py` centres its margin controls on 75, so its counts do not compare with earlier runs.
+
 ## 2026-12-28: Cross-path gate compares only the engine in Release (#1153)
 
 ### Changed

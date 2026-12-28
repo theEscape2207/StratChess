@@ -1068,8 +1068,8 @@ TEST_CASE("cmd_setoption: a changed tuning value is applied, reported and clears
 	fix.ucinewgame();
 	fix.store_tt_marker();
 
-	const std::string same = fix.capture([&] { fix.setoption("setoption name ReverseFutilityMargin value 100"); });
-	REQUIRE(same == "info string ReverseFutilityMargin 100\n");
+	const std::string same = fix.capture([&] { fix.setoption("setoption name ReverseFutilityMargin value 75"); });
+	REQUIRE(same == "info string ReverseFutilityMargin 75\n");
 	REQUIRE(fix.has_tt_marker());
 
 	const std::string changed = fix.capture([&] { fix.setoption("setoption name ReverseFutilityMargin value 150"); });

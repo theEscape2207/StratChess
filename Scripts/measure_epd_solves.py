@@ -34,7 +34,7 @@ from bisect_uci_option import Engine, EngineError
 # overrides the control, so that run repeats another: the report counts it once and warns.
 CONTROLS = (
     {},
-    {'ReverseFutilityMargin': '99'}, {'ReverseFutilityMargin': '101'},
+    {'ReverseFutilityMargin': '74'}, {'ReverseFutilityMargin': '76'},
     {'FrontierFutilityMargin': '198'}, {'FrontierFutilityMargin': '202'},
     {'LmrLogDivisor': '149'}, {'LmrLogDivisor': '151'},
 )

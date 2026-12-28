@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-28 | a72b0b24, `ReverseFutilityMargin=75`: reverse futility's margin per ply lowered from 100 (#1198 arm 2; option-only run on `main`, run `52329003824`, 15 of 18 shards favour it) | a72b0b24 (same commit, margin 100) | 19944 | 10+0.1 | **+4.84 +/- 3.53** (at stop) | gain (SPRT H1 [0, 3], LLR +3.09 at the third wave); default set to 75 |
 | 2026-12-28 | fc625664, late quiets at PV nodes below the root reduced by the unchanged `lmr_reduction()` instead of one ply less (#1199; branch never merged, run `52291046408`, 5 of 18 shards favour it) | fa7fc608 | 19944 | 10+0.1 | **-4.34 +/- 3.55** (at stop) | no gain (SPRT H0 [0, 3], LLR -5.33 at the third wave); one ply less stays |
 | 2026-12-27 | 0bad69ce, `ReverseFutilityMaxDepth=5`: reverse futility allowed two plies further from the leaves than 3 (#1198 arm 1; option-only run on the #1195 branch, run `52109856632`, 9 of 18 shards favour it) | 0bad69ce (same commit, max depth 3) | 26568 | 10+0.1 | **-1.11 +/- 3.07** | no gain (SPRT H0 [0, 3], LLR -3.19 at the fourth wave); default stays 3 |
 | 2026-12-27 | 0bad69ce, `LmrPvNodes=true`: late quiets at PV nodes below the root reduced too, by one ply less than elsewhere (#1195; option-only run on the PR's branch, run `52014219446`) | 0bad69ce (same commit, option false, node-identical to main c13010cc) | 36000 | 10+0.1 | **+21.43 +/- 2.64** | gain; default set to true |
@@ -174,6 +175,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-28 -- a72b0b24, `ReverseFutilityMargin=75` (#1198) (19944 games)
+
+Ptnml [714, 2280, 3787, 2396, 795]. Openings start at offset 86544, after arm 1's.
 
 ### 2026-12-28 -- fc625664, unchanged LMR reduction at PV nodes (#1199) (19944 games)
 

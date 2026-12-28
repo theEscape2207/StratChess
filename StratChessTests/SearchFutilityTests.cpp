@@ -31,6 +31,9 @@ namespace {
 	// return a score for a node that is really a draw -- see the test at the bottom of this file.
 	constexpr const char* kStalemateFen = "k7/8/8/8/5p1p/1p2pPpP/1P2P1P1/B4nNK w - - 0 1";
 
+	// The refinement tests plant values at exactly the margin, so they follow the shipped default.
+	const int kShippedMargin = SearchTuning{}.reverse_futility_margin;
+
 	// The baseline call: shallow, non-PV, not in check, no exclusion, beta nowhere near a mate
 	// score. Every case below changes exactly one of these.
 	bool eligible(const AIPerlexTestFixture& fix, int depth = 1, int beta = 0, bool is_pv_node = false,
@@ -357,7 +360,7 @@ TEST_CASE("Reverse futility: a shallower LOWER or EXACT value clearing the margi
 	for (const BoundType bound : {BoundType::LOWER, BoundType::EXACT}) {
 		for (const auto& [node_depth, entry_depth] : {std::pair{2, 1}, std::pair{3, 1}, std::pair{3, 2}}) {
 			CAPTURE(static_cast<int>(bound), node_depth, entry_depth);
-			const int margin = 100 * node_depth;
+			const int margin = kShippedMargin * node_depth;
 
 			const auto on = search_with_planted_entry(true, node_depth, {entry_depth, bound, margin});
 			CHECK_FALSE(on.searched);
@@ -388,7 +391,7 @@ TEST_CASE("Reverse futility: after IIR, a same-label entry without a move refine
 {
 	// IIR fires only without a hash move, and turns this depth-4 node into a depth-3 one inside the
 	// band. A depth-3 entry missed the depth-4 cutoff, so only the refinement can cut on it.
-	constexpr int kMargin = 300;
+	const int kMargin = 3 * kShippedMargin;
 	CHECK_FALSE(search_with_planted_entry(true, 4, {3, BoundType::LOWER, kMargin}).searched);
 	CHECK(search_with_planted_entry(false, 4, {3, BoundType::LOWER, kMargin}).searched);
 
@@ -407,7 +410,7 @@ TEST_CASE("Reverse futility: a TT value at or below static evaluation does not s
 		fix.arm_clock();
 
 		constexpr int kBeta = 1;
-		constexpr int kMarginAtDepth2 = 2 * 100;
+		const int kMarginAtDepth2 = 2 * kShippedMargin;
 		const int eval = fix.static_eval();
 		REQUIRE(eval - kMarginAtDepth2 >= kBeta);
 		fix.store_main_entry(static_cast<int16_t>(equal ? eval : 100), /*depth=*/1, /*ply=*/1, BoundType::LOWER);

@@ -55,7 +55,7 @@ class CorrectionHistory {
 	// clang-format on
 	// The grain is SearchTuning's correction_history_grain: correction = entry sum / grain, truncated and
 	// clamped to kLimit / grain cp. At grain 16 (64 cp) a correction stays below the smallest margin it
-	// shifts (reverse futility's 100 cp at depth 1); at 8 (128 cp) it can prune a node by itself, and at
+	// shifts (reverse futility's 75 cp at depth 1); at 8 (128 cp) it can prune a node by itself, and at
 	// the default 4 (256 cp) it also exceeds quiescence's 200 cp delta margin. At the minimum, 2 (512 cp),
 	// it exceeds every margin that reads the corrected eval.
 	// entry * |bonus| <= 1024 * 256 and kLimit * (the sum of every weight at its maximum) fit int32_t.
