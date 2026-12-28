@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-28 | fc625664, late quiets at PV nodes below the root reduced by the unchanged `lmr_reduction()` instead of one ply less (#1199; branch never merged, run `52291046408`, 5 of 18 shards favour it) | fa7fc608 | 19944 | 10+0.1 | **-4.34 +/- 3.55** (at stop) | no gain (SPRT H0 [0, 3], LLR -5.33 at the third wave); one ply less stays |
 | 2026-12-27 | 0bad69ce, `ReverseFutilityMaxDepth=5`: reverse futility allowed two plies further from the leaves than 3 (#1198 arm 1; option-only run on the #1195 branch, run `52109856632`, 9 of 18 shards favour it) | 0bad69ce (same commit, max depth 3) | 26568 | 10+0.1 | **-1.11 +/- 3.07** | no gain (SPRT H0 [0, 3], LLR -3.19 at the fourth wave); default stays 3 |
 | 2026-12-27 | 0bad69ce, `LmrPvNodes=true`: late quiets at PV nodes below the root reduced too, by one ply less than elsewhere (#1195; option-only run on the PR's branch, run `52014219446`) | 0bad69ce (same commit, option false, node-identical to main c13010cc) | 36000 | 10+0.1 | **+21.43 +/- 2.64** | gain; default set to true |
 | 2026-12-26 | c3528304, `RazoringChecks=true`: safe quiet checks searched before a razor cut (#1187; PR #1189, run `51961651420`, 8 of 18 shards favour it) | bec33d55 | 19944 | 10+0.1 | **-2.04 +/- 3.52** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.30 at the third wave); ships as a tactical fix, the predeclared harm veto (Elo + err < 0) not met; default set to true |
@@ -174,13 +175,17 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
 
+### 2026-12-28 -- fc625664, unchanged LMR reduction at PV nodes (#1199) (19944 games)
+
+Ptnml [814, 2353, 3823, 2232, 750], interval [-7.89, -0.78]. It searched deeper and still did not gain: +0.194 plies [+0.189, +0.198] ([`lab-depth.md`](lab-depth.md) method), because the reduced moves are searched shallower at the same nominal depth. The screen had shown the same trade: 56.4% fewer nodes than no PV reduction against 48.6%, but 1.83% of reduced fail-lows beating alpha at full depth against 1.09%.
+
 ### 2026-12-27 -- 0bad69ce, `ReverseFutilityMaxDepth=5` (#1198) (26568 games)
 
 Ptnml [1056, 3063, 5072, 3096, 997]. Both sides played with `LmrPvNodes=true`, not that commit's default: #1195 had passed its run (`52014219446`) but was not merged at dispatch. PR #1202 has since made it the default, with no other functional search change after 0bad69ce. Openings start at offset 73260. The deeper band bought no depth: +0.005 plies ([`lab-depth.md`](lab-depth.md) method).
 
 ### 2026-12-27 -- 0bad69ce, LMR at PV nodes below the root (#1195) (36000 games)
 
-Ptnml [1093, 3672, 6870, 4654, 1711]. Bench +0.14% nps [-1.18, +1.47] with the option off, unresolved. The run compares one ply less than the non-PV reduction against no reduction; the unchanged non-PV reduction was only screened, never played (#1199).
+Ptnml [1093, 3672, 6870, 4654, 1711]. Bench +0.14% nps [-1.18, +1.47] with the option off, unresolved. The run compares one ply less than the non-PV reduction against no reduction; the unchanged non-PV reduction was played later and did not pass (#1199, the 2026-12-28 row).
 
 ### 2026-12-26 -- c3528304, safe quiet checks before a razor cut (#1187) (19944 games)
 
