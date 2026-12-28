@@ -1205,7 +1205,9 @@ TEST_CASE("cmd_setoption: the next search reads the tuning on every thread", "[u
 	fix.setoption("setoption name Razoring value false");
 	fix.ucinewgame();
 
-	const SearchResult pruned = fix.run_search_directly(6);
+	// Deep enough that both prunings fire whatever the helper's timing: at depth 6 two threads can finish
+	// without one frontier skip.
+	const SearchResult pruned = fix.run_search_directly(8);
 	REQUIRE(pruned.telemetry.lmp.skips > 0);
 	REQUIRE(pruned.telemetry.frontier.skips > 0);
 
