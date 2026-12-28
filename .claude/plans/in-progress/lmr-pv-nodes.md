@@ -159,6 +159,13 @@ Engine tier, with `search-reviewer` on the diff.
 - **After it:** a pass flips the default in the same PR. Otherwise the option is deleted and only the
   ledger row merges. Either way #1010 closes; without a pass, #1196 closes too.
 
+## Outcome (2026-12-28)
+
+The lab passed: +21.43 ± 2.64 Elo, 36,000 games, run 52014219446, candidate and reference both `0bad69ce`.
+`LmrPvNodes` defaults to true. **A1 is settled** for one ply less than the non-PV reduction against none;
+D1's unchanged value is #1199, still unmeasured. **A2** held in direction: lab games reached 1.18 plies deeper.
+More than one thread had only the tactical stability run, no Elo.
+
 ## Cost
 
 - **Size:** 50–200 lines, mostly tests. Engine code is under 50: `AIPerplex.cpp`, `SearchTuning.def`,
@@ -178,5 +185,5 @@ Engine tier, with `search-reviewer` on the diff.
 | D1 why one ply less, D2 why the root is exempt | source comment at `apply_lmr` in `pvs()` |
 | D3 the null-window step filters reduced fail-highs | source comment at the re-search |
 | D4 off while limiting | `EngineContracts.md`, the `effective_tuning()` comment |
-| D1's unchanged-R arm, if this ships | a follow-up issue |
+| D1's unchanged-R arm | #1199 |
 | The lab verdict | `Measurements/ci-per-change.md`, `Measurements/lab-depth.md`, a Changelog headline |
