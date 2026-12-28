@@ -588,7 +588,8 @@ function Invoke-CrossPathBuild {
 
     # Debug builds the test target alone: it compiles every engine source as well as its
     # own and Catch2's, so the engine target would only compile them a second time. Its
-    # one source of its own, StratChessEvolved.cpp, is covered by the Release exe. Release
+    # two own sources, StratChessEvolved.cpp and StartupCpuCheck.cpp, are covered by the
+    # Release exe. Release
     # builds the engine alone: its test target has the same files and path flags as Debug's,
     # so only a path under NDEBUG or a Release-only flag would go unseen.
     $verb = if ($Configuration -eq 'Debug') { 'tests' } else { 'main' }
