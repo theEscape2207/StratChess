@@ -133,9 +133,10 @@ tripwire is an assertion rather than this paragraph.
   restores time to fall outside the grace period. The timer lives outside the workflow.
   If it is removed, a fast build can leave an entire extra generation until the next sweep.
 
-  Once the job starts, it still defers older archives created or accessed in the last
-  five minutes. This protects readers that started during the wait. A restore can
-  still race deletion after listing, and storage can exceed the shared budget.
+  The cleanup script measures its five-minute grace period from the time it starts,
+  after any runner queueing. It defers older archives created or accessed in that
+  window to reduce races with recent readers. A restore can still race deletion
+  after listing, and storage can exceed the shared budget.
 
 **The gate was read a week after landing and the change kept** (#385). Both object and
 dependency caches survived that sample. Build-step medians on `main` merge runs fell from
