@@ -127,12 +127,16 @@ tripwire is an assertion rather than this paragraph.
   For each of the six compiler families above and each Actions cache version it keeps
   the newest published entry by creation time (highest ID on ties). A missing save
   leaves the previous seed in place. Dependency and tool archives are outside the sweep.
-  Older entries created or accessed in the last five minutes wait for the next
-  eligible sweep. The triggering build's own restores can refresh all five previous
-  archives, so a fast build can leave an entire extra generation until the next
-  main build or Nightly finishes. Cleanup runs immediately to avoid holding a
-  runner slot idle during the grace period. Grace reduces races with readers, but
-  a restore can start after listing and storage can still exceed the shared budget.
+
+  Keep the **wait timer** at five minutes in **Settings → Environments → cache-cleanup**.
+  GitHub enforces it before assigning a runner, giving the triggering build's own
+  restores time to fall outside the grace period. The timer lives outside the workflow.
+  If it is removed, a fast build can leave an entire extra generation until the next sweep.
+
+  The cleanup script measures its five-minute grace period from the time it starts,
+  after any runner queueing. It defers older archives created or accessed in that
+  window to reduce races with recent readers. A restore can still race deletion
+  after listing, and storage can exceed the shared budget.
 
 **The gate was read a week after landing and the change kept** (#385). Both object and
 dependency caches survived that sample. Build-step medians on `main` merge runs fell from
