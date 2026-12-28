@@ -192,9 +192,9 @@ node, before the history shift and under the cap. Cut nodes alternate: a null-wi
 opposite of its parent, while the root, PV frames and null-move and singular-verification children are
 not cut. 0 adds no ply.
 
-`LmrPvNodes` (check, default false) also reduces late quiets at PV nodes below the root, by one ply less
+`LmrPvNodes` (check, default true) also reduces late quiets at PV nodes below the root, by one ply less
 than `lmr_reduction()` gives and at least 1 (#1195). The exempt moves and the re-searches are the same as
-at other nodes. `false` searches the same tree as a build without it, and `UCI_LimitStrength` turns it off.
+at other nodes. `false` leaves every PV node unreduced, and `UCI_LimitStrength` turns it off.
 
 `HistoryPruningMaxDepth` (spin, default 2, 0..3) and `HistoryPruningThreshold` (spin, default 0,
 0..49152) gate history pruning. At a non-PV frame of depth 1..max with two non-pawn pieces and a window
@@ -382,7 +382,7 @@ info string razor tried D1/D2/D3 cuts D1/D2/D3
   `LmrLogDivisor` selects, the `LmrCutNodeExtra` ply included.
   `less` and `more` count ordinary quiet scores that moved R through `LmrHistoryDivisor`. `killer` counts a displaced killer's killer-tier score moving R.
   `Compare-SearchProfile.ps1` reports a side without the line as n/a, not 0.
-- With `LmrPvNodes=true` the `lmr`, `lmrhistory` and `lmrcut` lines mix PV and non-PV frames, and an
+- With `LmrPvNodes=true`, the default, the `lmr`, `lmrhistory` and `lmrcut` lines mix PV and non-PV frames, and an
   outermost PV reduction absorbs the ones nested in it. Do not compare these lines between the option on and
   off. `lmrhistory` reads R before a PV frame's ply comes off, so `capped` includes PV frames whose actual R
   is one below the cap.

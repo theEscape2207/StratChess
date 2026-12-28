@@ -205,7 +205,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.lmr_log_divisor == 150);
 	CHECK(tuning.lmr_cap_slack == 1);
 	CHECK(tuning.lmr_cut_node_extra == 1);
-	CHECK_FALSE(tuning.lmr_pv_nodes_enabled);
+	CHECK(tuning.lmr_pv_nodes_enabled);
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
@@ -850,7 +850,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrLogDivisor type spin default 150 min 0 max 10000",
 	    "option name LmrCapSlack type spin default 1 min 0 max 1",
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
-	    "option name LmrPvNodes type check default false",
+	    "option name LmrPvNodes type check default true",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name ProbCut type check default true",
 	    "option name ProbCutMargin type spin default 75 min 0 max 1000",
