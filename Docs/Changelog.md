@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-28: Lab-depth speed conversion re-measured (#1201)
+
+### Changed
+- `compare_lab_depth.py` converts a depth delta to effective speed with a branching factor of 1.57, was 1.88. The
+  old value overstated gains on current runs: +0.10 plies now reads as about +4.6%, not +6.5%.
+- `--measure-ebf` samples depths 13-17, was 11-16, because lab games now search deeper.
+- Accepted: the default fits current runs only. For an older run pass `--ebf`; #776's tree measured 1.88.
+
 ## 2026-12-28: Delay main cache cleanup before runner assignment (#1190)
 
 ### Changed

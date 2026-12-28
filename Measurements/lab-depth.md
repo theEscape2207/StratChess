@@ -15,6 +15,10 @@ Elo of each run is in [`ci-per-change.md`](ci-per-change.md).
 10+0.1 and `Threads=1` unless the row says otherwise. Runs before 2026-10-06 built with GCC 13 on
 `ubuntu-24.04`, later ones with GCC 15 on `ubuntu-26.04` (#476).
 
+**Effective branching factor, for the script's speed conversion:** 1.88 on #776's tree (depths 11-16),
+1.57 on f91eb7e1, after #1195 (depths 13-17, 200 openings from each of runs 52014219446 and
+52109856632: 1.58 and 1.56; the old 11-16 window reads 1.61).
+
 **A row is for a change that reached `main`.** Take the gating run of a merged change whose diff
 alters `StratEngine/` search or evaluation (head SHA an ancestor of `origin/main`:
 `git merge-base --is-ancestor <sha> origin/main`). Screens, docs, test and script commits (Δ ≈ 0)
@@ -160,6 +164,6 @@ against +0.16 at `Threads=1`, for the same Elo (+21.94 against +23.65). **473513
 48015486827** stopped at 13284 and 6660 games, so their intervals are wider.
 
 **52014219446 is the largest Δ in the table, and mostly not speed.** At PV nodes the reduced moves are
-searched shallower at the same nominal depth, so the script's +111% speed conversion does not apply; the
+searched shallower at the same nominal depth, so the script's speed conversion does not apply; the
 run measured +21.43 Elo. The gain in depth shrinks through the game, from +1.35 at own moves 0-9 to
 +0.78 at 40+.
