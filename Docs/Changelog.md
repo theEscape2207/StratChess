@@ -24,6 +24,15 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-28: Speed-to-Elo figure raised to 2 Elo per 1% (#1019)
+
+### Changed
+- `Docs/Workflow.md` and `compare_lab_depth.py` convert speed at 142 Elo per doubling, about 2 Elo per 1% for
+  small changes; it was a flat 1.7 per 1%, called an upper bound. The basis is now #1019's same-build run at 1.5x
+  the clock (ci-calibration) instead of the August clang-cl migration. The two agree per doubling (142 and 133):
+  1.7 was the average over a 23% gain, which understates small changes and overstates large ones.
+- Ledger rows written with 1.7 keep it.
+
 ## 2026-12-28: Lab-depth speed conversion re-measured (#1201)
 
 ### Changed

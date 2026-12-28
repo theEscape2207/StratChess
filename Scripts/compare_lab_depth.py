@@ -53,7 +53,7 @@ END = re.compile(r", (?:White |Black )?([^{},]+)\}\s*(?:1-0|0-1|1/2-1/2)\s*$")
 HEADER = re.compile(r'\[(\w+) "([^"]*)"\]')
 BUCKET_MOVES = 10
 LAST_BUCKET = 4
-ELO_PER_PERCENT = 1.7  # Docs/Workflow.md -> Speed and nps: an upper bound at 10+0.1
+ELO_PER_DOUBLING = 142  # Docs/Workflow.md -> Speed and nps: measured at 10+0.1
 MATE_SCORE = 99.0
 DECIDED = 2.0  # |score| at which a decisive game counts as won
 LEVEL = 1.0  # |score| below which a position counts as balanced
@@ -340,7 +340,8 @@ def main() -> int:
     print(f"depth delta (candidate - reference): {mean:+.4f} [{mean - half:+.4f}, {mean + half:+.4f}]")
     for label, delta in (("point", mean), ("low", mean - half), ("high", mean + half)):
         speed = (ebf**delta - 1) * 100
-        print(f"  EBF {ebf:.2f}, {label:>5}: effective speed {speed:+.2f}%  ~ {speed * ELO_PER_PERCENT:+.1f} Elo")
+        elo = ELO_PER_DOUBLING * delta * math.log2(ebf)
+        print(f"  EBF {ebf:.2f}, {label:>5}: effective speed {speed:+.2f}%  ~ {elo:+.1f} Elo")
     return 0
 
 
