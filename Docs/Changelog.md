@@ -24,6 +24,12 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-28: Delay main cache cleanup before runner assignment (#1190)
+
+### Changed
+- The `cache-cleanup` environment holds the cleanup job for five minutes so a fast
+  build's own restores can age out of the reader grace period without tying up a runner.
+
 ## 2026-12-28: LMR at PV nodes below the root (#1195)
 
 ### Added

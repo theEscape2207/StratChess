@@ -18,6 +18,8 @@ jobs:
       ((github.event.workflow_run.name == 'Build and test' && github.event.workflow_run.event == 'push') ||
        (github.event.workflow_run.name == 'Nightly' &&
         (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')))
+    # The environment's five-minute wait timer lets the writer's restores age out before runner assignment.
+    environment: cache-cleanup
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
