@@ -45,12 +45,20 @@ namespace {
 	}
 
 	// Alpha is far above anything these positions reach, so no move cuts and every one is visited.
-	int64_t reduced_moves(const AIPerlexTestFixture& fix)
+	constexpr int kHighAlpha = 5000;
+
+	int64_t reduced_moves(const AIPerlexTestFixture& fix, bool is_pv_node = false, int ply = 1)
 	{
-		constexpr int kHighAlpha = 5000;
-		REQUIRE(fix.search_node(/*depth=*/3, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/false) <=
-		        kHighAlpha);
+		REQUIRE(fix.search_node(/*depth=*/3, ply, kHighAlpha, kHighAlpha + 1, is_pv_node) <= kHighAlpha);
 		return fix.lmr_profile().reduced;
+	}
+
+	// unpruned_fixture() with LMR at PV nodes on, whatever the default is.
+	AIPerlexTestFixture pv_lmr_fixture(const char* fen)
+	{
+		AIPerlexTestFixture fix = unpruned_fixture(fen);
+		fix.set_lmr_pv_nodes(true);
+		return fix;
 	}
 
 	// The fixture's independent count of the late moves LMR may reduce.
@@ -242,7 +250,7 @@ TEST_CASE("LMR: a nonzero divisor reaches the search", "[search][lmr][nodes]")
 	off.get_move_at_threads(1, 8);
 
 	AIPerlexTestFixture on(fen);
-	on.set_lmr_history_divisor(256);
+	on.set_lmr_history_divisor(64);
 	on.get_move_at_threads(1, 8);
 
 	CHECK(on.mainnodes() != off.mainnodes());
@@ -329,4 +337,108 @@ TEST_CASE("LMR: no evasion is reduced while in check", "[search][lmr]")
 	REQUIRE(late_moves(fix).candidates > 0);
 
 	CHECK(reduced_moves(fix) == 0);
+}
+
+TEST_CASE("LMR: a PV node's reduction is one ply less, at least 1", "[search][lmr]")
+{
+	CHECK(lmr_pv_reduction(1) == 1);
+	CHECK(lmr_pv_reduction(2) == 1);
+	CHECK(lmr_pv_reduction(4) == 3);
+}
+
+TEST_CASE("LMR: from depth 3 a PV node's reduced child keeps a main-tree ply", "[search][lmr]")
+{
+	for (const int log_divisor : {0, 150})
+		for (const int slack : {0, 1})
+			for (int depth = 3; depth < MAX_PLY; ++depth)
+				for (int move = 1; move <= static_cast<int>(MoveList::MAX_MOVES); ++move)
+					for (const int score : {-kOrdinaryMax, 0, kOrdinaryMax, kKillerScore}) {
+						const int r =
+						    lmr_pv_reduction(lmr_reduction(depth, move, score, 64, 100, log_divisor, slack, 0));
+						REQUIRE(r >= 1);
+						REQUIRE(depth - 1 - r >= 1);
+					}
+}
+
+TEST_CASE("LMR: a PV node below the root reduces the late quiets a non-PV node does", "[search][lmr]")
+{
+	const auto fix = pv_lmr_fixture(kMixedFen);
+	const auto tally = late_moves(fix);
+	REQUIRE(tally.candidates > 0);
+	REQUIRE(tally.late_checks > 0);
+	REQUIRE(tally.late_draws == 0);
+
+	CHECK(reduced_moves(fix, /*is_pv_node=*/true) == tally.candidates);
+	CHECK(reduced_moves(pv_lmr_fixture(kMixedFen), /*is_pv_node=*/false) == tally.candidates);
+}
+
+TEST_CASE("LMR: the root reduces nothing", "[search][lmr]")
+{
+	const auto fix = pv_lmr_fixture(kMixedFen);
+	REQUIRE(fix.tally_late_moves(/*ply=*/0, SearchTuning{}.lmr_min_move_index).candidates > 0);
+
+	CHECK(reduced_moves(fix, /*is_pv_node=*/true, /*ply=*/0) == 0);
+}
+
+TEST_CASE("LMR: with the option off a PV node reduces nothing", "[search][lmr]")
+{
+	const auto fix = unpruned_fixture(kMixedFen);
+	fix.set_lmr_pv_nodes(false);
+
+	CHECK(reduced_moves(fix, /*is_pv_node=*/true) == 0);
+}
+
+TEST_CASE("LMR: a PV node exempts late killers and evasions too", "[search][lmr]")
+{
+	const auto killers = pv_lmr_fixture(kMixedFen);
+	killers.store_killer_uci(1, "c3a2");
+	killers.store_killer_uci(1, "e1f2");
+	const auto tally = late_moves(killers);
+	REQUIRE(tally.late_killers == 2);
+	CHECK(reduced_moves(killers, /*is_pv_node=*/true) == tally.candidates);
+
+	const auto evasions = pv_lmr_fixture(kInCheckFen);
+	REQUIRE(late_moves(evasions).candidates > 0);
+	CHECK(reduced_moves(evasions, /*is_pv_node=*/true) == 0);
+}
+
+TEST_CASE("LMR: a PV node searches a late quiet one ply deeper than a non-PV node", "[search][lmr]")
+{
+	// A flat formula R of 3 at depth 7: log base 3, a slope too small to add a ply, and no history shift.
+	// The entry a reduced child stores then names the R that reached it.
+	const auto child_depth = [](bool is_pv_node) {
+		// No forced mate, so no move cuts before the late quiet is reached.
+		const auto fix = pv_lmr_fixture("r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4");
+		fix.set_lmr_log(300, 10'000);
+		fix.set_lmr_history_divisor(0);
+		fix.set_iir(false);
+		REQUIRE(fix.search_node(/*depth=*/7, /*ply=*/1, kHighAlpha, kHighAlpha + 1, is_pv_node) <= kHighAlpha);
+		const auto entry = fix.probe_tt(fix.board_after({"h2h4"}).get_zobrist_hash(), /*ply=*/2);
+		REQUIRE(entry.has_value());
+		REQUIRE(entry->phase == SearchPhase::MAIN);
+		return static_cast<int>(entry->depth);
+	};
+	CHECK(child_depth(/*is_pv_node=*/true) == 7 - 1 - 2);
+	CHECK(child_depth(/*is_pv_node=*/false) == 7 - 1 - 3);
+}
+
+TEST_CASE("LMR: a PV node's subtracted ply is not counted as a history adjustment", "[search][lmr]")
+{
+	const auto fix = pv_lmr_fixture(kMixedFen);
+	fix.set_lmr_history_divisor(0);
+	REQUIRE(reduced_moves(fix, /*is_pv_node=*/true) > 0);
+
+	CHECK(fix.lmr_profile().adjusted_less == 0);
+}
+
+TEST_CASE("LMR: a PV node counts no cut-node reach, whatever its parent expected", "[search][lmr]")
+{
+	const auto fix = pv_lmr_fixture(kMixedFen);
+	// What a PV parent leaves for its later children. At depth 3 the base sits on the cap, where the
+	// cut-node ply has no room and the count would be 0 anyway.
+	fix.thread_data().telemetry.nodetypes.expected[1] = NodeTypeStats::Cut;
+	REQUIRE(fix.search_node(/*depth=*/4, /*ply=*/1, kHighAlpha, kHighAlpha + 1, /*is_pv_node=*/true) <= kHighAlpha);
+	REQUIRE(fix.lmr_profile().reduced > 0);
+
+	CHECK(fix.lmr_profile().cut_knuth_moore_only == 0);
 }

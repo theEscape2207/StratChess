@@ -187,13 +187,13 @@ namespace {
 
 	// Profiles LmrCutNodeExtra's reach: whether the cut-node ply would move this reduction (R with the
 	// ply against R without, same inputs, whatever the option is set to), under pvs()'s alternation label
-	// and under the profile's Knuth-Moore one, so the counts say what switching rules would change.
-	void record_lmr_cut_reach(ThreadData& td, int ply, bool alternation_cut, int depth, int move_number,
-	                          int ordering_score, const SearchTuning& tuning) noexcept
+	// and under the profile's Knuth-Moore one, so the counts say what switching rules would change. A PV
+	// frame is cut under neither.
+	void record_lmr_cut_reach(ThreadData& td, int ply, bool is_pv_node, bool alternation_cut, int depth,
+	                          int move_number, int ordering_score, const SearchTuning& tuning) noexcept
 	{
 		if constexpr (kSearchProfileCompiled) {
-			// LMR runs only at non-PV frames.
-			const bool knuth_moore_cut = td.telemetry.nodetypes.type_of(ply, false) == NodeTypeStats::Cut;
+			const bool knuth_moore_cut = td.telemetry.nodetypes.type_of(ply, is_pv_node) == NodeTypeStats::Cut;
 			if (!alternation_cut && !knuth_moore_cut)
 				return;
 			const auto r = [&](int cut_extra) {
@@ -1092,20 +1092,30 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 				// The board still holds the position after DoMove, so the InCheck() below asks whether
 				// this move GIVES check. It is last in the chain because it costs an attacker
 				// lookup, and every earlier term disqualifies far more moves than it admits.
-				const bool apply_lmr = tuning_.lmr_enabled && !is_pv_node && !in_check && !is_capture &&
-				                       !is_promotion && !is_killer && move_number >= tuning_.lmr_min_move_index &&
+				//
+				// A PV node reduces only behind its option, and by one ply less: the full reduction misses more
+				// of the moves that beat alpha at full depth, and here a miss can change the score passed up to
+				// the root. The root, in every aspiration retry and MultiPV rank, never reduces: a miss there
+				// can change the move played.
+				const bool lmr_node = !is_pv_node || (tuning_.lmr_pv_nodes_enabled && ply > 0);
+				const bool apply_lmr = tuning_.lmr_enabled && lmr_node && !in_check && !is_capture && !is_promotion &&
+				                       !is_killer && move_number >= tuning_.lmr_min_move_index &&
 				                       depth >= tuning_.lmr_min_depth && !td.board.InCheck();
 
 				if (apply_lmr) {
 					// scored_idx still holds the score ScoreMovesBestFirst gave this move before the loop.
 					const int cut_extra = cut_node ? tuning_.lmr_cut_node_extra : 0;
-					const int R =
+					const int formula_R =
 					    lmr_reduction(depth, move_number, scored_idx[si].first, tuning_.lmr_history_divisor,
 					                  tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack, cut_extra);
+					const int R = is_pv_node ? lmr_pv_reduction(formula_R) : formula_R;
 					assert(depth - 1 - R >= 1 - tuning_.lmr_cap_slack || tuning_.lmr_min_depth < 3);
-					record_lmr_reach(td.telemetry.lmr, depth, move_number, scored_idx[si].first, R,
+					assert(!is_pv_node || depth - 1 - R >= 1 || tuning_.lmr_min_depth < 3);
+					// The formula's R, so a PV node's subtracted ply does not count as a history adjustment.
+					record_lmr_reach(td.telemetry.lmr, depth, move_number, scored_idx[si].first, formula_R,
 					                 tuning_.lmr_log_base, tuning_.lmr_log_divisor, tuning_.lmr_cap_slack, cut_extra);
-					record_lmr_cut_reach(td, ply, cut_node, depth, move_number, scored_idx[si].first, tuning_);
+					record_lmr_cut_reach(td, ply, is_pv_node, cut_node, depth, move_number, scored_idx[si].first,
+					                     tuning_);
 
 					// Search profile: node totals count the outermost search of each kind only. Each
 					// nesting depth drops straight after its call, before any abort return.
@@ -1122,7 +1132,9 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 						value = -pvs(td, depth - 1 - R, -alpha - 1, -alpha, ply + 1, false, !cut_node, tt);
 					}
 
-					// Re-search at full depth-1 null window if the reduced result beats alpha
+					// Re-search at full depth-1 null window if the reduced result beats alpha. A PV node takes
+					// this step too: it filters out reduced fail-highs before they cost a full-window search,
+					// where no TT cutoff is allowed.
 					if (value > alpha && !control_.StopRequested()) {
 						if constexpr (kSearchProfileCompiled) {
 							const int64_t research_start = td.nodes_searched + td.qnodes_searched;

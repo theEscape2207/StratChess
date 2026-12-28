@@ -769,6 +769,7 @@ class AIPerlexTestFixture {
 	void set_lmr_history_divisor(int divisor) const { ai->tuning_.lmr_history_divisor = divisor; }
 	void set_lmr_cap_slack(int slack) const { ai->tuning_.lmr_cap_slack = slack; }
 	void set_lmr_cut_node_extra(int extra) const { ai->tuning_.lmr_cut_node_extra = extra; }
+	void set_lmr_pv_nodes(bool enabled) const { ai->tuning_.lmr_pv_nodes_enabled = enabled; }
 	void set_lmr_log(int base, int divisor) const
 	{
 		ai->tuning_.lmr_log_base = base;
