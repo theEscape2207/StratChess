@@ -756,14 +756,15 @@ void UciHandler::set_limit_strength(std::string_view value)
 }
 
 // The one place the strength limit overrides the user's tuning: razoring, ProbCut and LMR at PV nodes are
-// off while limiting. At a fixed pick depth they gain no plies and only keep their misses, and the UCI_Elo
-// calibration was measured without them.
+// off while limiting, and reverse futility keeps its calibrated margin. At a fixed pick depth the features, or a
+// smaller margin, gain no plies and only keep their misses, and the UCI_Elo calibration was measured without them.
 SearchTuning UciHandler::effective_tuning(SearchTuning tuning) const
 {
 	if (limit_strength_) {
 		tuning.razoring_enabled = false;
 		tuning.probcut_enabled = false;
 		tuning.lmr_pv_nodes_enabled = false;
+		tuning.reverse_futility_margin = StrengthLimit::kReverseFutilityMargin;
 	}
 	return tuning;
 }

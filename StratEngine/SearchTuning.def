@@ -107,10 +107,10 @@ TUNING_FLAG(singular_multicut_enabled, true, false, true, true, "SingularMultiCu
 // Reverse futility pruning. Depth band shallow by default because that is where the surface is:
 // nearly all eligible frames sit at depths 1-3, so a wider band adds almost nothing while trusting
 // a static evaluation further from the leaves. The margin is centipawns of slack per
-// remaining ply, on g_iPieceValues' scale -- one pawn per ply.
+// remaining ply, on g_iPieceValues' scale -- three quarters of a pawn per ply.
 TUNING_FLAG(reverse_futility_enabled,   true, false, true,    true, "ReverseFutility",         true)
 TUNING_FIELD(int,     reverse_futility_max_depth, 3,    1,     MAX_PLY, true, "ReverseFutilityMaxDepth", true)
-TUNING_FIELD(int,     reverse_futility_margin,    100,  0,     1000,    true, "ReverseFutilityMargin",   true)
+TUNING_FIELD(int,     reverse_futility_margin,    75,   0,     1000,    true, "ReverseFutilityMargin",   true)
 // Reverse futility compares the larger of the static evaluation and a searched TT value this node's
 // probe found but could not cut on, trusting an entry of any stored depth.
 TUNING_FLAG(reverse_futility_tt_refine_enabled, true, false, true, true, "ReverseFutilityTtRefine", true)

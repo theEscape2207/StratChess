@@ -219,7 +219,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.singular_multicut_enabled);
 	CHECK(tuning.reverse_futility_enabled);
 	CHECK(tuning.reverse_futility_max_depth == 3);
-	CHECK(tuning.reverse_futility_margin == 100);
+	CHECK(tuning.reverse_futility_margin == 75);
 	CHECK(tuning.reverse_futility_tt_refine_enabled);
 	CHECK(tuning.razoring_checks_enabled);
 	CHECK(tuning.frontier_futility_enabled);
@@ -864,7 +864,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name SingularMultiCut type check default true",
 	    "option name ReverseFutility type check default true",
 	    "option name ReverseFutilityMaxDepth type spin default 3 min 1 max 256",
-	    "option name ReverseFutilityMargin type spin default 100 min 0 max 1000",
+	    "option name ReverseFutilityMargin type spin default 75 min 0 max 1000",
 	    "option name ReverseFutilityTtRefine type check default true",
 	    "option name Razoring type check default true",
 	    "option name RazoringMargin type spin default 200 min 0 max 1000",
