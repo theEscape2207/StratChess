@@ -50,8 +50,10 @@
                    byte-for-byte the object the other would build, so a cross-tree hit
                    cannot hand over a path baked in by the tree that stored it. Compares
                    every Debug object and lib (the dependencies' included) and the
-                   Release engine and test exes. Debug builds only the test target, which
-                   compiles every engine source too. Not compared: the engine's ThinLTO
+                   Release engine exe. Each configuration builds one target: Debug the
+                   tests, which compile every engine source too, Release the engine. Not
+                   compared: the Release test target (accepted gap: a path that enters
+                   it only under Release flags or NDEBUG), the engine's ThinLTO
                    bitcode objects (their absolute source_filename never reaches the
                    exe), Debug exes and PDBs (/pdbsourcepath names the linking tree by
                    design), and CMake's configure probes. Both trees share
@@ -124,6 +126,8 @@ $script:ScopedFile = @(
     'StratChessEvolved.exe'
     'StratChessTests.exe'
 )
+# The one Release artifact -Mode CrossPath builds and compares.
+$script:CrossPathReleaseExe = 'StratChessEvolved.exe'
 
 function Select-ScopedArtifact {
     <#
@@ -302,7 +306,7 @@ function Select-CrossPathArtifact {
       .SYNOPSIS
         The subset of build-relative paths -Mode CrossPath compares for one configuration.
       .DESCRIPTION
-        Release: the two exes only. Its non-engine objects are covered by Debug's, and the
+        Release: the engine exe only; the test target is not built, and the
         engine's ThinLTO bitcode keeps an absolute source_filename that never reaches the
         exe. Debug: every object and lib, the dependencies' included, except CMake's
         configure probes (any CMakeFiles/ subdirectory that is not a <target>.dir, and
@@ -320,7 +324,7 @@ function Select-CrossPathArtifact {
         $normalised = $candidate -replace '\\', '/'
 
         if ($Configuration -eq 'Release') {
-            if ($script:ScopedFile -contains $normalised) { $kept.Add($normalised) }
+            if ($normalised -eq $script:CrossPathReleaseExe) { $kept.Add($normalised) }
             continue
         }
         if ($normalised -notmatch '\.(obj|lib)$') { continue }
@@ -503,8 +507,8 @@ function Invoke-SelfTest {
         -Expected '0' -Actual "$(@($debugKept | Where-Object { $_ -match '\.(exe|pdb)$' }).Count)"
 
     $releaseKept = @(Select-CrossPathArtifact -Path $debugCandidates -Configuration Release)
-    Assert-Equal -Name 'CrossPath Release keeps the two exes and no ThinLTO object' `
-        -Expected 'StratChessEvolved.exe,StratChessTests.exe' -Actual "$($releaseKept -join ',')"
+    Assert-Equal -Name 'CrossPath Release keeps the engine exe alone' `
+        -Expected 'StratChessEvolved.exe' -Actual "$($releaseKept -join ',')"
 
     # --- cross-path trigger ----------------------------------------------------
     $triggerCases = @(
@@ -575,7 +579,7 @@ $privateSccachePort = '4228'
 function Invoke-CrossPathBuild {
     <#
       .SYNOPSIS
-        Build all of one tree's configuration uncached, and hash what CrossPath compares.
+        Build one tree's CrossPath target for a configuration uncached, and hash what is compared.
     #>
     param(
         [Parameter(Mandatory)][string]$TreeRoot,
@@ -584,8 +588,11 @@ function Invoke-CrossPathBuild {
 
     # Debug builds the test target alone: it compiles every engine source as well as its
     # own and Catch2's, so the engine target would only compile them a second time. Its
-    # one source of its own, StratChessEvolved.cpp, is covered by the Release exe.
-    $verb = if ($Configuration -eq 'Debug') { 'tests' } else { 'all' }
+    # two own sources, StratChessEvolved.cpp and StartupCpuCheck.cpp, are covered by the
+    # Release exe. Release
+    # builds the engine alone: its test target has the same files and path flags as Debug's,
+    # so only a path under NDEBUG or a Release-only flag would go unseen.
+    $verb = if ($Configuration -eq 'Debug') { 'tests' } else { 'main' }
     Write-Host "`n==> $Configuration ($verb) in $TreeRoot" -ForegroundColor Cyan
     & (Join-Path $TreeRoot 'build.ps1') $verb -Config $Configuration | Out-Host
     if ($LASTEXITCODE -ne 0) {
@@ -680,7 +687,7 @@ function Invoke-CrossPathGate {
     $debugCount = @($first.Keys | Where-Object { $_ -like 'Debug/*' }).Count
 
     Write-Host "`n--- Cross-path summary ---" -ForegroundColor Cyan
-    Write-Host ("  {0,-22} {1}" -f 'Release exes', $releaseCount) -ForegroundColor DarkGray
+    Write-Host ("  {0,-22} {1}" -f 'Release engine exe', $releaseCount) -ForegroundColor DarkGray
     Write-Host ("  {0,-22} {1}" -f 'Debug objects and libs', $debugCount) -ForegroundColor DarkGray
     Write-Host ("  {0,-22} {1}" -f 'Differing', $verdict.Differing.Count) -ForegroundColor DarkGray
     Write-Host ("  {0,-22} {1}" -f 'Present in one tree', $verdict.Missing.Count) -ForegroundColor DarkGray
@@ -694,11 +701,11 @@ function Invoke-CrossPathGate {
         Write-Host 'would name the configuration, not the toolchain.' -ForegroundColor Yellow
         return 1
     }
-    # Both builds would have to lose an exe for the comparison alone to miss it.
-    $expectedRelease = if ($Configurations -contains 'Release') { $script:ScopedFile.Count } else { 0 }
+    # Both builds would have to lose the exe for the comparison alone to miss it.
+    $expectedRelease = if ($Configurations -contains 'Release') { 1 } else { 0 }
     $debugMissing = ($Configurations -contains 'Debug') -and $debugCount -eq 0
     if ($releaseCount -ne $expectedRelease -or $debugMissing) {
-        Write-Host "`nFAIL: expected $expectedRelease Release exes, and Debug objects if Debug was built;" -ForegroundColor Red
+        Write-Host "`nFAIL: expected $expectedRelease Release engine exe(s), and Debug objects if Debug was built;" -ForegroundColor Red
         Write-Host 'the scope filter or a target name moved.' -ForegroundColor Yellow
         return 1
     }

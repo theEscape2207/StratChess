@@ -24,6 +24,14 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-28: Cross-path gate compares only the engine in Release (#1153)
+
+### Changed
+- `Test-ReleaseReproducibility.ps1 -Mode CrossPath` builds the engine alone in Release, was both targets. The
+  Release leg was the slowest job in all 10 gated PR runs measured, and the test target was most of its build.
+- Accepted: the Release `StratChessTests.exe` is no longer compared across trees, so a path that enters the test
+  target only under Release flags or `NDEBUG` goes unseen. Debug still compares every object of that target.
+
 ## 2026-12-28: Speed-to-Elo figure raised to 2 Elo per 1% (#1019)
 
 ### Changed
