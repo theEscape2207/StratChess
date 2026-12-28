@@ -18,10 +18,10 @@ The run directory is laid out as `gh run download` writes it (`*/match.pgn`). En
 apart by the `candidate` prefix fastchess gives the candidate's name.
 
 Depth delta becomes effective speed as EBF ** delta. EBF is the effective branching factor at lab
-depths: nodes(d) / nodes(d-1) per iteration, 1.54-1.61 on lab openings at depths 13-17 (mean 1.57,
-after #1195). `--measure-ebf` re-measures it on the run's own openings at the engine's default Hash,
-as the lab plays; do so after a change that reshapes the tree. The default fits current runs only:
-#776's tree measured 1.88 at depths 11-16.
+depths: nodes(d) / nodes(d-1) per iteration, 1.54-1.61 on lab openings at depths 13-17 (mean
+1.57). `--measure-ebf` re-measures it on the run's own openings at the engine's default Hash,
+as the lab plays; do so after a change that reshapes the tree. The default fits current runs only;
+pass an older run its own `--ebf` (Measurements/lab-depth.md).
 
 Read the delta against a null: an eval change with no speed effect read +0.02 plies (run
 36495197163), because a different evaluation searches a different tree. Only a delta well
@@ -291,7 +291,7 @@ def main() -> int:
     parser.add_argument("--history", action="store_true", help="one summary row per run under RUN")
     parser.add_argument("--runs", nargs="+", metavar="PREFIX", help="--history: only run folders with these prefixes")
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--ebf", type=float, default=1.57, help="effective branching factor (default 1.57)")
+    source.add_argument("--ebf", type=float, default=1.57, help="effective branching factor (default %(default)s)")
     source.add_argument("--measure-ebf", type=Path, metavar="EXE", help="measure EBF with this engine instead")
     parser.add_argument("--ebf-positions", type=int, default=40, help="openings searched by --measure-ebf")
     parser.add_argument("--ebf-depth", type=int, default=17, help="depth searched by --measure-ebf")

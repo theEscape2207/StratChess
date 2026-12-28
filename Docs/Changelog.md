@@ -28,7 +28,7 @@ entry, such as filling its lab result, re-dates it.
 
 ### Changed
 - `compare_lab_depth.py` converts a depth delta to effective speed with a branching factor of 1.57, was 1.88. The
-  old value overstated speed gains: +0.13 plies now reads as about +6%, not +8.5%.
+  old value overstated gains on current runs: +0.10 plies now reads as about +4.6%, not +6.5%.
 - `--measure-ebf` samples depths 13-17, was 11-16, because lab games now search deeper.
 - Accepted: the default fits current runs only. For an older run pass `--ebf`; #776's tree measured 1.88.
 
