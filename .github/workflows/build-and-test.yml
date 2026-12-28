@@ -497,7 +497,7 @@ jobs:
           exit $LASTEXITCODE
 
   # One commit built uncached in two worktrees at different path lengths must produce
-  # byte-identical Debug objects and libs and Release exes. A compiler cache shared across
+  # byte-identical Debug objects and libs and Release engine exe. A compiler cache shared across
   # worktrees hands one tree's object to another, so an absolute path baked into it would
   # be a wrong hit on a green build; this is the only thing that detects one (#1140).
   # Runs on build-configuration diffs, where such a path comes from; Nightly runs it on
