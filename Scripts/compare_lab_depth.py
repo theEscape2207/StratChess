@@ -11,16 +11,17 @@ depth is compared with the reference's at the same k while playing the same colo
 start position, so positions match early and drift apart later. The 95% interval clusters by
 opening pair, the independent unit.
 
-    python compare_lab_depth.py <run dir> [--ebf 1.88 | --measure-ebf <engine exe>]
+    python compare_lab_depth.py <run dir> [--ebf 1.57 | --measure-ebf <engine exe>]
     python compare_lab_depth.py <StrengthLabPgn dir> --history [--runs 2026-08-28 2026-10-09 ...]
 
 The run directory is laid out as `gh run download` writes it (`*/match.pgn`). Engines are told
 apart by the `candidate` prefix fastchess gives the candidate's name.
 
 Depth delta becomes effective speed as EBF ** delta. EBF is the effective branching factor at lab
-depths: nodes(d+1) / nodes(d) per iteration, 1.8-2.1 on lab openings at depths 11-16 (#776; mean
-1.88). `--measure-ebf` re-measures it on the run's own openings at the engine's default Hash, as
-the lab plays; do so after a change that reshapes the tree.
+depths: nodes(d) / nodes(d-1) per iteration, 1.54-1.61 on lab openings at depths 13-17 (mean 1.57,
+after #1195). `--measure-ebf` re-measures it on the run's own openings at the engine's default Hash,
+as the lab plays; do so after a change that reshapes the tree. The default fits current runs only:
+#776's tree measured 1.88 at depths 11-16.
 
 Read the delta against a null: an eval change with no speed effect read +0.02 plies (run
 36495197163), because a different evaluation searches a different tree. Only a delta well
@@ -56,7 +57,7 @@ ELO_PER_PERCENT = 1.7  # Docs/Workflow.md -> Speed and nps: an upper bound at 10
 MATE_SCORE = 99.0
 DECIDED = 2.0  # |score| at which a decisive game counts as won
 LEVEL = 1.0  # |score| below which a position counts as balanced
-EBF_FROM_DEPTH = 11  # the lab's depths at 10+0.1
+EBF_FROM_DEPTH = 13  # the lab's p10 depth at 10+0.1; --ebf-depth defaults to its p90
 
 
 class Game(NamedTuple):
@@ -290,10 +291,10 @@ def main() -> int:
     parser.add_argument("--history", action="store_true", help="one summary row per run under RUN")
     parser.add_argument("--runs", nargs="+", metavar="PREFIX", help="--history: only run folders with these prefixes")
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--ebf", type=float, default=1.88, help="effective branching factor (default 1.88)")
+    source.add_argument("--ebf", type=float, default=1.57, help="effective branching factor (default 1.57)")
     source.add_argument("--measure-ebf", type=Path, metavar="EXE", help="measure EBF with this engine instead")
     parser.add_argument("--ebf-positions", type=int, default=40, help="openings searched by --measure-ebf")
-    parser.add_argument("--ebf-depth", type=int, default=16, help="depth searched by --measure-ebf")
+    parser.add_argument("--ebf-depth", type=int, default=17, help="depth searched by --measure-ebf")
     args = parser.parse_args()
     if args.runs and not args.history:
         parser.error("--runs needs --history")

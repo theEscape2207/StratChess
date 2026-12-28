@@ -160,6 +160,6 @@ against +0.16 at `Threads=1`, for the same Elo (+21.94 against +23.65). **473513
 48015486827** stopped at 13284 and 6660 games, so their intervals are wider.
 
 **52014219446 is the largest Δ in the table, and mostly not speed.** At PV nodes the reduced moves are
-searched shallower at the same nominal depth, so the script's +111% speed conversion does not apply; the
+searched shallower at the same nominal depth, so the script's speed conversion does not apply; the
 run measured +21.43 Elo. The gain in depth shrinks through the game, from +1.35 at own moves 0-9 to
 +0.78 at 40+.

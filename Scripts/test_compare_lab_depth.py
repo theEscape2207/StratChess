@@ -88,9 +88,9 @@ class CompareLabDepthTest(unittest.TestCase):
 
 class EbfTest(unittest.TestCase):
     def test_ratio_per_iteration_from_the_first_lab_depth(self) -> None:
-        ratios = cld.ebf_from_nodes([{10: 100, 11: 200, 12: 400}, {11: 50, 13: 150}])
-        self.assertEqual(sorted(ratios), [11, 12])
-        self.assertTrue(all(math.isclose(r, math.log(2)) for r in ratios[11] + ratios[12]))
+        ratios = cld.ebf_from_nodes([{12: 100, 13: 200, 14: 400}, {13: 50, 15: 150}])
+        self.assertEqual(sorted(ratios), [13, 14])
+        self.assertTrue(all(math.isclose(r, math.log(2)) for r in ratios[13] + ratios[14]))
 
 
 if __name__ == "__main__":
