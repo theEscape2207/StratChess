@@ -544,12 +544,12 @@ class TranspositionTable {
 		if (depth != stored.depth)
 			return depth > stored.depth;
 
-		// An exact score returns from probe() outright where a bound only narrows the window,
-		// so exactness is not traded for freshness. In the main search an exact score means a
-		// PV node, since a null window cannot produce one, so the scores meet here only when
-		// one generation of age has cancelled the PV bonus: the trade is that the previous
-		// search's exact value outlives a same-depth bound for one more search, after which
-		// the ranking retires it on age; within a search the PV bonus decides before this step.
+		// An exact score resolves a node under any window, where a bound cuts off only when it
+		// falls outside it, so exactness is not traded for freshness. In the main search an
+		// exact score means a PV node, since a null window cannot produce one, so the scores
+		// meet here only when one generation of age has cancelled the PV bonus: the trade is
+		// that the previous search's exact value outlives a same-depth bound for one more search,
+		// after which the ranking retires it on age; within a search the PV bonus decides before this step.
 		// In quiescence the two meet within a generation, where the exact score is a stand-pat
 		// and the bound searched a capture that failed low.
 		if ((bound == BoundType::EXACT) != (stored.bound == BoundType::EXACT))
