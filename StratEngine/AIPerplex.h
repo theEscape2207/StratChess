@@ -298,9 +298,9 @@ class AIPerplex final {
 	bool is_dead_draw_eval(const ThreadData& td, int eval) const noexcept;
 	// The tuned weight of each correction table beside the pawn one.
 	CorrectionWeights correction_weights() const noexcept;
-	// raw_eval plus td's correction history at td.board, the node at ply: the eval reverse and frontier futility (and with
-	// correction_history_qsearch quiescence's stand-pat) read while correction_history_enabled. Never
-	// stored as the TT's static_eval: that stays raw.
+	// raw_eval plus td's correction history at td.board, the node at ply: the eval razoring, ProbCut, reverse
+	// futility and frontier futility (and with correction_history_qsearch quiescence's stand-pat) read while
+	// correction_history_enabled. Never stored as the TT's static_eval: that stays raw.
 	int corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept;
 	// The stand-pat quiescence reads at td.board, the node at ply: corrected only with correction_history_qsearch.
 	int quiescence_stand_pat(const ThreadData& td, int raw_eval, int ply) const noexcept;
