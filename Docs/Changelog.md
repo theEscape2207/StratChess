@@ -32,8 +32,9 @@ entry, such as filling its lab result, re-dates it.
   hid `hxg6#`: with 4 threads at depth 5, about 0.3 to 0.7% of searches missed the mate in 2. `RazoringChecks` now also
   searches each delta-pruned capture that gives check and that SEE calls safe. SEE-losing checking captures stay
   unsearched, and quiescence itself is unchanged.
-  This is a bugfix, not an Elo gain: it ships unless the lab proves a loss. Accepted residue: a stored bound from a
+  This is a bugfix, not an Elo gain: it ships on a rule set beforehand that only a proven loss would stop. Accepted residue: a stored bound from a
   visit with a lower corrected stand-pat can still hide such a capture.
+  Lab −1.50 ±3.06 (ci-per-change): no loss proven, but a small one is not ruled out.
 - Tactical suite: WAC-004 is back at depth 5, from 7.
 
 ## 2026-12-28: ReverseFutilityMargin 75 (#1198)
