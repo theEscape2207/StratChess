@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-29 | 98af9997, `LmrLogDivisor=175`: smaller log LMR reductions, now that PV nodes are reduced too (#1196; option-only run on `main`, run `52382923262`) | 98af9997 (same commit, divisor 150) | 26568 | 10+0.1 | **+1.45 +/- 3.07** | inconclusive @ 26568 (SPRT [0, 3], LLR -0.06); fails Elo − err > 0, default stays 150 |
 | 2026-12-28 | a72b0b24, `ReverseFutilityMargin=75`: reverse futility's margin per ply lowered from 100 (#1198 arm 2; option-only run on `main`, run `52329003824`) | a72b0b24 (same commit, margin 100) | 19944 | 10+0.1 | **+4.84 +/- 3.53** (at stop) | gain (SPRT H1 [0, 3], LLR +3.09 at the third wave); default set to 75 |
 | 2026-12-28 | fc625664, late quiets at PV nodes below the root reduced by the unchanged `lmr_reduction()` instead of one ply less (#1199; branch never merged, run `52291046408`, 5 of 18 shards favour it) | fa7fc608 | 19944 | 10+0.1 | **-4.34 +/- 3.55** (at stop) | no gain (SPRT H0 [0, 3], LLR -5.33 at the third wave); one ply less stays |
 | 2026-12-27 | 0bad69ce, `ReverseFutilityMaxDepth=5`: reverse futility allowed two plies further from the leaves than 3 (#1198 arm 1; option-only run on the #1195 branch, run `52109856632`, 9 of 18 shards favour it) | 0bad69ce (same commit, max depth 3) | 26568 | 10+0.1 | **-1.11 +/- 3.07** | no gain (SPRT H0 [0, 3], LLR -3.19 at the fourth wave); default stays 3 |
@@ -175,6 +176,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-29 -- 98af9997, `LmrLogDivisor=175` (#1196) (26568 games)
+
+Ptnml [989, 3085, 5102, 3042, 1066]. Openings start at offset 99828, after #1198 arm 2's. The LLR stayed near zero after every wave (+0.10, +0.49, -0.27, -0.06), so more games would most likely be undecided too. The smaller reductions cost depth, -0.216 plies [-0.220, -0.212] ([`lab-depth.md`](lab-depth.md) method), without a resolved Elo change.
 
 ### 2026-12-28 -- a72b0b24, `ReverseFutilityMargin=75` (#1198) (19944 games)
 
