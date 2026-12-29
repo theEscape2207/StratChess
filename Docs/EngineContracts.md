@@ -200,6 +200,10 @@ repeats the aborted-frame tripwire; change both together.
   on frames it does not razor. With `RazoringChecks` on, the children of the checks it searches store ordinary
   QSEARCH entries, but a frame that is still cut stores nothing more at its own key. A frame that a check
   reopens is an ordinary frame from there on: it may store MAIN, and a cut credits the move that made it.
+  Of the captures it searches only those delta-pruned at this frame's stand-pat, trusting the verification with
+  the rest. That holds at equal stand-pat only: if the verification cut on an UPPER stored by a visit whose
+  corrected stand-pat was lower, a check that visit pruned can reach alpha here, count as searched and stay
+  hidden. Accepted (#1212); if a missed mate is ever traced to it, drop the delta filter.
 - **A quiescence fail-low that delta-pruned a move claims no less than that move's `delta_bound + 1`**
   (`delta_bound` = stand-pat + `DeltaGain` + `DeltaPruningMargin`), in both the returned value and the
   stored UPPER. A pruned move is known only to stay below the alpha it was pruned under, and the floor

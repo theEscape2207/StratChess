@@ -225,8 +225,9 @@ below alpha, one quiescence search verifies; when it also fails low the frame re
 nothing. From depth 2 a frame whose side to move has a pawn on its relative 6th rank is exempt.
 `Razoring=false` searches the same tree as a build without it.
 
-`RazoringChecks` (check, default true) searches the frame's quiet checks before razoring cuts it (#1187),
-because the verification sees captures and promotions only. Each quiet, non-castling check that SEE calls safe
+`RazoringChecks` (check, default true) searches the checks the verification skipped before razoring cuts the
+frame: quiet, non-castling checks (#1187), because the verification sees captures and promotions only, and
+captures that delta pruning drops on their material gain (#1212). Each one that SEE calls safe
 gets a quiescence search; the first to beat alpha stops the razor, and the frame is searched normally. It
 applies at every razoring depth and does nothing while `Razoring` is off.
 
