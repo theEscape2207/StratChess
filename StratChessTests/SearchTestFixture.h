@@ -55,6 +55,10 @@ inline Move AnyLegalMove()
 	return ml[0];
 }
 
+// WAC-004 after Qxh7+ Kxh7. White is far behind and mates with hxg6; its only other capture is Bxg6+, and
+// both of its other checks lose material.
+inline constexpr const char* kWac004AfterKxh7 = "r1bq2r1/pp3pbk/2p1p1p1/7P/3P4/2PB1N2/PP3PPR/2KR4 w - - 0 2";
+
 // ============================================================================
 // AIPerplex test fixture
 // ============================================================================
@@ -1058,6 +1062,11 @@ class AIPerlexTestFixture {
 	// test can place alpha exactly at the pruning threshold without pinning a
 	// tuning value it does not care about.
 	int delta_pruning_margin() const { return ai->tuning_.delta_pruning_margin; }
+	// The bound delta pruning compares with alpha for a non-promoting capture of this piece at a stand-pat.
+	int capture_delta_bound(int stand_pat, ePiece captured) const
+	{
+		return stand_pat + PieceHelper::Value(captured) + delta_pruning_margin();
+	}
 	// Raising the margin far enough makes the bound unreachable, which is the only
 	// way to switch delta pruning off -- it has no enable flag the way SEE does.
 	// Lets a test show the pruner is live by the edges it stops the search visiting.

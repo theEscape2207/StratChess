@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-29 | 35773b34, delta-pruned checking captures also searched before a razor cut (#1212; PR #1214, run `52557089983`, 8 of 18 shards favour it) | 89f9b586 | 26568 | 10+0.1 | **-1.50 +/- 3.06** | inconclusive (fixed batch, interval spans 0); strength unresolved, not neutral; ships as a tactical fix, the predeclared harm veto (Elo + err < 0) not met |
 | 2026-12-29 | 98af9997, `LmrLogDivisor=175`: smaller log LMR reductions, now that PV nodes are reduced too (#1196; option-only run on `main`, run `52382923262`) | 98af9997 (same commit, divisor 150) | 26568 | 10+0.1 | **+1.45 +/- 3.07** | inconclusive @ 26568 (SPRT [0, 3], LLR -0.06); fails Elo − err > 0, default stays 150 |
 | 2026-12-28 | a72b0b24, `ReverseFutilityMargin=75`: reverse futility's margin per ply lowered from 100 (#1198 arm 2; option-only run on `main`, run `52329003824`) | a72b0b24 (same commit, margin 100) | 19944 | 10+0.1 | **+4.84 +/- 3.53** (at stop) | gain (SPRT H1 [0, 3], LLR +3.09 at the third wave); default set to 75 |
 | 2026-12-28 | fc625664, late quiets at PV nodes below the root reduced by the unchanged `lmr_reduction()` instead of one ply less (#1199; branch never merged, run `52291046408`, 5 of 18 shards favour it) | fa7fc608 | 19944 | 10+0.1 | **-4.34 +/- 3.55** (at stop) | no gain (SPRT H0 [0, 3], LLR -5.33 at the third wave); one ply less stays |
@@ -176,6 +177,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-29 -- 35773b34, delta-pruned checking captures before a razor cut (#1212) (26568 games)
+
+Ptnml [1023, 3096, 5146, 3011, 1008], interval [-4.56, +1.55]. The rule, fixed before dispatch, stops a true -2 only 25% of the time and a true -4 74% (simulated), so a small loss is not ruled out. What it buys is one known miss: WAC-004 at 4 threads and depth 5 went from 37 misses in 5000 searches to 0.
 
 ### 2026-12-29 -- 98af9997, `LmrLogDivisor=175` (#1196) (26568 games)
 

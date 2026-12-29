@@ -53,12 +53,21 @@ namespace {
 	constexpr int MATERIAL_PRUNING_MIN_PIECES = 4;
 
 	// Whether both sides keep MATERIAL_PRUNING_MIN_PIECES men, the floor below which a SEE-pruned move may
-	// be an endgame-scale change SEE cannot see. Shared by quiescence's pruners and capture SEE pruning.
+	// be an endgame-scale change SEE cannot see. Shared by quiescence's pruners, razoring's check search and
+	// capture SEE pruning.
 	bool enough_men_for_see_pruning(const Board& board) noexcept
 	{
 		const auto boards = board.GetBitBoards();
 		return std::min(std::popcount(boards[ePiece::ALL_WHITE_PIECES]),
 		                std::popcount(boards[ePiece::ALL_BLACK_PIECES])) >= MATERIAL_PRUNING_MIN_PIECES;
+	}
+
+	// The highest score delta pruning credits a capture with; quiescence skips one whose bound is below alpha.
+	// Shared with razoring's check search, which looks for exactly the skipped ones.
+	int delta_pruning_bound(const Board& board, const Move& move, int stand_pat, int margin) noexcept
+	{
+		return stand_pat + MoveHelper::DeltaGain(move, board.GetEffectiveMovPiece(move), board.GetCapturedPiece(move)) +
+		       margin;
 	}
 
 	// The node-level terms of the pruners with no eval margin or late index behind them -- quiet SEE,
@@ -311,19 +320,13 @@ STRAT_NOINLINE AIPerplex::ProbCutResult AIPerplex::probcut(ThreadData& td, int d
 	return {};
 }
 
-// Out of line to keep the MoveList off pvs()'s frame. The child is in check, so it searches every evasion; its
+// Out of line to keep the MoveLists off pvs()'s frame. The child is in check, so it searches every evasion; its
 // budget is the one quiescence gives a child of its own.
-STRAT_NOINLINE bool AIPerplex::safe_quiet_check_beats_alpha(ThreadData& td, int alpha, int beta, int ply,
-                                                            TranspositionTable& tt)
+STRAT_NOINLINE bool AIPerplex::safe_check_beats_alpha(ThreadData& td, int alpha, int beta, int ply, int stand_pat,
+                                                      TranspositionTable& tt)
 {
-	MoveList checks;
-	MoveGenerator::ComputeQuietChecks(td.board, checks);
-	for (const Move move : checks) {
-		if (!See::see_ge(td.board, move, 0))
-			continue;
-		if (!td.board.DoMove(move))
-			continue;
-
+	// Searches a check already on the board and takes it back.
+	const auto made_check_beats_alpha = [&](const Move& move) {
 		// A searched edge and a continuation key, like quiescence's own moves.
 		td.qnodes_searched++;
 		td.set_child_continuation_key(ply, move);
@@ -331,10 +334,39 @@ STRAT_NOINLINE bool AIPerplex::safe_quiet_check_beats_alpha(ThreadData& td, int 
 		td.board.UndoMove(move);
 
 		// Unwind invariant, see pvs()'s move loop.
+		return !control_.IsAborted() && score > alpha;
+	};
+
+	MoveList quiet_checks;
+	MoveGenerator::ComputeQuietChecks(td.board, quiet_checks);
+	for (const Move move : quiet_checks) {
+		if (!See::see_ge(td.board, move, 0) || !td.board.DoMove(move))
+			continue;
+		if (made_check_beats_alpha(move))
+			return true;
 		if (control_.IsAborted())
 			return false;
-		if (score > alpha)
+	}
+
+	// Below this count quiescence delta-prunes nothing, so its verification searched every capture.
+	if (!enough_men_for_see_pruning(td.board))
+		return false;
+
+	MoveList captures;
+	MoveGenerator::ComputeCaptures(td.board, captures);
+	for (const Move move : captures) {
+		if (MoveHelper::IsPromote(move) ||
+		    delta_pruning_bound(td.board, move, stand_pat, tuning_.delta_pruning_margin) >= alpha ||
+		    !See::see_ge(td.board, move, 0) || !td.board.DoMove(move))
+			continue;
+		if (!td.board.InCheck()) {
+			td.board.UndoMove(move);
+			continue;
+		}
+		if (made_check_beats_alpha(move))
 			return true;
+		if (control_.IsAborted())
+			return false;
 	}
 	return false;
 }
@@ -554,8 +586,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 		return static_eval;
 	};
 
-	// The eval reverse and frontier futility read: node_eval() plus this thread's correction history
-	// while correction_history_enabled, else node_eval() itself. Computed once and cached for the frame,
+	// The eval razoring, ProbCut, reverse futility and frontier futility read: node_eval() plus this thread's
+	// correction history while correction_history_enabled, else node_eval() itself. Computed once and cached for the frame,
 	// and the cache is load-bearing: descendants that share a key with this frame write the same
 	// slot during the move loop, so a recomputed value could differ between frontier's skip test and its
 	// fail-low floor, and the floor could then exceed the alpha it skipped under. static_eval stays raw
@@ -632,10 +664,11 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// evidence, as it does after LMP's depth-2 fail-low; a MAIN UPPER at this depth would answer later probes
 	// that the verification's own QSEARCH entry already answers. Nothing else persistent is written here.
 	//
-	// That quiescence sees no quiet check, so RazoringChecks searches the safe ones before the cut. Here and
-	// not inside quiescence, where entries at one key and budget would then mean two different searches. A
-	// check that beats alpha only reopens the frame: its score is not returned, so razoring still claims
-	// nothing but fail-lows.
+	// That quiescence sees no quiet check, and delta-prunes a capture on its material gain even when it mates,
+	// so RazoringChecks searches the safe checks of both kinds before the cut. Here and not inside quiescence,
+	// where entries at one key and budget would then mean two different searches, and every node would pay a
+	// gives-check test. A check that beats alpha only reopens the frame: its score is not returned, so razoring
+	// still claims nothing but fail-lows.
 	if (razoring_eligible(td.board, depth, alpha, beta, is_pv_node, in_check, is_exclusion_frame) &&
 	    pruning_eval() + tuning_.razoring_margin * depth < alpha) {
 		if constexpr (kSearchProfileCompiled) {
@@ -647,7 +680,9 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 			return best_value;
 		bool cut = value <= alpha;
 		if (cut && tuning_.razoring_checks_enabled) {
-			cut = !safe_quiet_check_beats_alpha(td, alpha, beta, ply, tt);
+			// The stand-pat quiescence reads here, not pruning_eval(): they differ while CorrectionHistoryQsearch
+			// is off.
+			cut = !safe_check_beats_alpha(td, alpha, beta, ply, quiescence_stand_pat(td, node_eval(), ply), tt);
 			if (control_.IsAborted())
 				return best_value;
 		}
@@ -1438,6 +1473,13 @@ int AIPerplex::corrected_static_eval(const ThreadData& td, int raw_eval, int ply
 	return std::clamp(raw_eval + correction, -(GameValues::Proven_Threshold - 1), GameValues::Proven_Threshold - 1);
 }
 
+int AIPerplex::quiescence_stand_pat(const ThreadData& td, int raw_eval, int ply) const noexcept
+{
+	return tuning_.correction_history_enabled && tuning_.correction_history_qsearch
+	           ? corrected_static_eval(td, raw_eval, ply)
+	           : raw_eval;
+}
+
 int AIPerplex::adjust_score_for_game_state(ThreadData& td, bool move_found, int ply, int score)
 {
 	// No legal move: checkmate or stalemate.
@@ -1679,13 +1721,11 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 			if constexpr (kTTStatsCompiled)
 				++td.telemetry.tt.eval_computed;
 		}
-		stand_pat = raw_eval;
-		if (tuning_.correction_history_enabled && tuning_.correction_history_qsearch) {
-			stand_pat = corrected_static_eval(td, raw_eval, ply);
-			if constexpr (kSearchProfileCompiled)
+		stand_pat = quiescence_stand_pat(td, raw_eval, ply);
+		if constexpr (kSearchProfileCompiled)
+			if (tuning_.correction_history_enabled && tuning_.correction_history_qsearch)
 				record_correction_read_stats(td, CorrectionStats::QuiescenceStandPat,
 				                             QSEARCH_BUDGET - qsearch_budget + 1, raw_eval, stand_pat, ply);
-		}
 		if (stand_pat >= beta) {
 			// Store and cutoff
 			record_tt_store(td,
@@ -1728,10 +1768,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	for (const auto& move : move_list) {
 		// Promotions stay: their tactical value is not bounded by immediate material gain.
 		if (material_bounds_hold && !MoveHelper::IsPromote(move)) {
-			const int delta_bound =
-			    stand_pat +
-			    MoveHelper::DeltaGain(move, td.board.GetEffectiveMovPiece(move), td.board.GetCapturedPiece(move)) +
-			    tuning_.delta_pruning_margin;
+			const int delta_bound = delta_pruning_bound(td.board, move, stand_pat, tuning_.delta_pruning_margin);
 			if (delta_bound < alpha) {
 				// A pruned move is known only to stay below the alpha it was pruned under, so a
 				// fail-low may claim no less than delta_bound + 1. The + 1 makes a later UPPER cutoff

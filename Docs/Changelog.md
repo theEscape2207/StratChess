@@ -24,6 +24,19 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-29: Razoring searches delta-pruned checking captures (#1212)
+
+### Fixed
+- **Razoring could cut a frame whose mate was a capture.** Its quiescence check delta-prunes a capture that cannot
+  reach alpha on material, even one that mates, and `RazoringChecks` searched quiet checks only. In WAC-004 this
+  hid `hxg6#`: with 4 threads at depth 5, about 0.3 to 0.7% of searches missed the mate in 2. `RazoringChecks` now also
+  searches each delta-pruned capture that gives check and that SEE calls safe. SEE-losing checking captures stay
+  unsearched, and quiescence itself is unchanged.
+  This is a bugfix, not an Elo gain: it ships on a rule set beforehand that only a proven loss would stop. Accepted residue: a stored bound from a
+  visit with a lower corrected stand-pat can still hide such a capture.
+  Lab −1.50 ±3.06 (ci-per-change): no loss proven, but a small one is not ruled out.
+- Tactical suite: WAC-004 is back at depth 5, from 7.
+
 ## 2026-12-28: ReverseFutilityMargin 75 (#1198)
 
 ### Changed

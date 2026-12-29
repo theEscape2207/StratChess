@@ -298,10 +298,12 @@ class AIPerplex final {
 	bool is_dead_draw_eval(const ThreadData& td, int eval) const noexcept;
 	// The tuned weight of each correction table beside the pawn one.
 	CorrectionWeights correction_weights() const noexcept;
-	// raw_eval plus td's correction history at td.board, the node at ply: the eval reverse and frontier futility (and with
-	// correction_history_qsearch quiescence's stand-pat) read while correction_history_enabled. Never
-	// stored as the TT's static_eval: that stays raw.
+	// raw_eval plus td's correction history at td.board, the node at ply: the eval razoring, ProbCut, reverse
+	// futility and frontier futility (and with correction_history_qsearch quiescence's stand-pat) read while
+	// correction_history_enabled. Never stored as the TT's static_eval: that stays raw.
 	int corrected_static_eval(const ThreadData& td, int raw_eval, int ply) const noexcept;
+	// The stand-pat quiescence reads at td.board, the node at ply: corrected only with correction_history_qsearch.
+	int quiescence_stand_pat(const ThreadData& td, int raw_eval, int ply) const noexcept;
 	// Search-profile builds only: one consumer's read at ply, plus the non-pawn and continuation
 	// tables' shares.
 	void record_correction_read_stats(ThreadData& td, CorrectionStats::Consumer consumer, int bin, int raw_eval,
@@ -376,9 +378,10 @@ class AIPerplex final {
 	// Every razoring guard except the eval margin, flag first, so pvs() reads no eval while it is off.
 	bool razoring_eligible(const Board& board, int depth, int alpha, int beta, bool is_pv_node, bool in_check,
 	                       bool is_exclusion_frame) const;
-	// Whether a safe quiet check beats alpha in quiescence, so that razoring must not cut. False on an
-	// abort, which the caller tests before it reads the answer.
-	bool safe_quiet_check_beats_alpha(ThreadData& td, int alpha, int beta, int ply, TranspositionTable& tt);
+	// Whether a safe check the frame's verification left unsearched beats alpha in quiescence, so that razoring
+	// must not cut: a quiet check, or a capture quiescence delta-prunes at stand_pat. False on an abort, which
+	// the caller tests before it reads the answer.
+	bool safe_check_beats_alpha(ThreadData& td, int alpha, int beta, int ply, int stand_pat, TranspositionTable& tt);
 	// Singular multi-cut: the verification failed high, so an alternative also reaches singular_beta,
 	// and singular_beta >= beta makes that two moves at the cutoff. It can only fire where the TT
 	// entry itself could not cut: one that deep would have returned at the probe, so a cut always
