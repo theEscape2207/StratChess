@@ -126,7 +126,7 @@ TEST_CASE("Search - a full search stores its mated child node correctly", "[sear
 {
 	// Ra8 is mate in one. Depth 2 is the shallowest search that reaches the mated
 	// position through pvs(): at depth 1 the child node is entered with depth 0 and
-	// handed to quiescence, which never generates moves or detects mate.
+	// handed to quiescence, which stores the mate as a QUIESCENCE entry instead.
 	const std::string fen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1";
 	AIPerlexTestFixture fix(fen);
 
@@ -146,11 +146,11 @@ TEST_CASE("Search - a full search stores its mated child node correctly", "[sear
 	CHECK(entry->best_move.is_null());
 }
 
-// A MAIN entry is strictly more search than a quiescence node at the same position, so
-// quiescence() may cut off on one. What it must not do is use one to narrow its window:
-// the classification at the bottom of quiescence() measures against the alpha captured
-// before the probe, so a narrowing that is invisible there lets the node return, and store
-// as EXACT, a value produced under a window the caller never asked for.
+// A MAIN entry holds a bound pvs() itself would cut off on, so quiescence() may cut off on
+// one. What it must not do is use one to narrow its window: the classification at the bottom
+// of quiescence() measures against the alpha captured before the probe, so a narrowing that is
+// invisible there lets the node return, and store as EXACT, a value produced under a window the
+// caller never asked for.
 TEST_CASE("Qsearch - a MAIN bound inside the window does not change the value", "[search][tt][qsearch]")
 {
 	// Enough hanging material that quiescence has real captures to resolve, so a changed
@@ -175,7 +175,7 @@ TEST_CASE("Qsearch - a MAIN bound inside the window does not change the value", 
 }
 
 // The other half of the same contract: an entry that DOES resolve the node against the
-// caller's window is still used, so the fix above did not simply disable the cache.
+// caller's window is still used, so refusing to narrow does not disable the cache.
 TEST_CASE("Qsearch - a MAIN bound at or beyond beta cuts off", "[search][tt][qsearch]")
 {
 	AIPerlexTestFixture fix("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
@@ -184,6 +184,41 @@ TEST_CASE("Qsearch - a MAIN bound at or beyond beta cuts off", "[search][tt][qse
 	fix.store_main_entry(stored, /*depth=*/1, /*ply=*/0, BoundType::LOWER);
 
 	CHECK(fix.quiesce_node(/*alpha=*/-50, /*beta=*/stored - 100, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0) ==
+	      stored);
+}
+
+// The UPPER half of the pair above: narrowing beta, or returning a bound that sits inside the
+// window, would report a value below the one the captures reach.
+TEST_CASE("Qsearch - a MAIN upper bound inside the window does not change the value", "[search][tt][qsearch]")
+{
+	const std::string fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+
+	constexpr int alpha = -5000;
+	constexpr int beta = 5000;
+
+	AIPerlexTestFixture clean(fen);
+	const int without_entry = clean.quiesce_node(alpha, beta, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
+
+	// Strictly inside (alpha, beta), so it can never license a cutoff — only a narrowing.
+	const int stored = without_entry - 200;
+	REQUIRE(stored > alpha);
+	REQUIRE(without_entry < beta);
+
+	AIPerlexTestFixture seeded(fen);
+	seeded.store_main_entry(static_cast<int16_t>(stored), /*depth=*/1, /*ply=*/0, BoundType::UPPER);
+	const int with_entry = seeded.quiesce_node(alpha, beta, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
+
+	CHECK(with_entry == without_entry);
+}
+
+TEST_CASE("Qsearch - a MAIN bound at or below alpha cuts off", "[search][tt][qsearch]")
+{
+	AIPerlexTestFixture fix("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
+
+	constexpr int16_t stored = -4000;
+	fix.store_main_entry(stored, /*depth=*/1, /*ply=*/0, BoundType::UPPER);
+
+	CHECK(fix.quiesce_node(/*alpha=*/stored + 100, /*beta=*/5000, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0) ==
 	      stored);
 }
 

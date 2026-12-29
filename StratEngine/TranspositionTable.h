@@ -544,12 +544,14 @@ class TranspositionTable {
 		if (depth != stored.depth)
 			return depth > stored.depth;
 
-		// An exact score returns from probe() outright where a bound only narrows the window,
-		// so exactness is not traded for freshness. In the main search an exact score means a
-		// PV node, since a null window cannot produce one, so the scores meet here only when
-		// one generation of age has cancelled the PV bonus: the trade is that the previous
-		// search's exact value outlives a same-depth bound for one more search, after which
-		// the ranking retires it on age; within a search the PV bonus decides before this step.
+		// An exact score resolves a node under any window, where a bound cuts off only when it
+		// falls outside it, so exactness is not traded for freshness. In the main search an
+		// exact score from searched moves means a PV node, since a null window cannot produce
+		// one, so it meets a bound here only when one generation of age has cancelled the PV
+		// bonus: the trade is that the previous search's exact value outlives a same-depth bound
+		// for one more search, after which the ranking retires it on age; within a search the PV
+		// bonus decides before this step. Terminal and tablebase scores are exact without being
+		// PV nodes, and can meet one at any age.
 		// In quiescence the two meet within a generation, where the exact score is a stand-pat
 		// and the bound searched a capture that failed low.
 		if ((bound == BoundType::EXACT) != (stored.bound == BoundType::EXACT))
@@ -588,7 +590,7 @@ class TranspositionTable {
 		const int adjusted_depth = (phase == SearchPhase::MAIN) ? depth : quiescenceEquivalentDepth(depth);
 
 		// A quiescence entry resolves captures from a single node; a main-search entry of the
-		// same nominal depth resolves a full-width subtree, and pvs() mines main entries for a
+		// same nominal depth stands for a main-search subtree, and pvs() mines main entries for a
 		// hash move even when they are too shallow to cut off. The penalty puts the entire
 		// quiescence band below main-search depth 0, so quiescence content displaces main
 		// content only by being newer, never by claiming more depth. It has to clear the

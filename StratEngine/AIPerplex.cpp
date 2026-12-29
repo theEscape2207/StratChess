@@ -1640,10 +1640,11 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	// search left as this node has — the same invariant the main search relies on.
 	//
 	// A MAIN entry is usable at any depth it can actually carry. pvs() hands depth <= 0 to
-	// quiescence before it computes a key, so every main store covers a full-width ply plus the
-	// quiescence below it: strictly more search than this node performs, never less, and its bound
-	// is therefore a valid bound here. The depth >= 1 test asserts that invariant locally rather
-	// than importing it from pvs().
+	// quiescence before it computes a key, so every main store has depth >= 1 and is a bound pvs()
+	// itself cuts off on at that depth. It is not always more search than this node performs: a
+	// null-move or ProbCut cutoff, or a fail-low that skipped moves, is a selective claim, and
+	// quiescence accepts it on the same terms as pvs(). The depth >= 1 test asserts the depth
+	// floor locally rather than importing it from pvs().
 	//
 	// best_move is deliberately not mined from either phase: store() may inherit a quiet move
 	// from a MAIN entry, which is absent from quiescence's out-of-check capture/promotion list.

@@ -404,8 +404,8 @@ TEST_CASE("TT - a shallower same-key quiescence store does not displace a deeper
 TEST_CASE("TT - a same-key bound does not overwrite an exact score of the same depth", "[tt]")
 {
 	// The ranking does not look at the bound at all, so nothing but this stops a bound from
-	// taking an exact entry's slot on freshness. probe() returns an exact score outright where
-	// a bound only narrows the window, so the trade is never worth making.
+	// taking an exact entry's slot on freshness. An exact score resolves a node under any window,
+	// where a bound cuts off only when it falls outside it, so the trade is never worth making.
 	TranspositionTable tt(0);
 	tt.newSearch();
 
