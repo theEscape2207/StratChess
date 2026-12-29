@@ -126,7 +126,7 @@ TEST_CASE("Search - a full search stores its mated child node correctly", "[sear
 {
 	// Ra8 is mate in one. Depth 2 is the shallowest search that reaches the mated
 	// position through pvs(): at depth 1 the child node is entered with depth 0 and
-	// handed to quiescence, which never generates moves or detects mate.
+	// handed to quiescence, which stores the mate as a QUIESCENCE entry instead.
 	const std::string fen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1";
 	AIPerlexTestFixture fix(fen);
 
@@ -175,7 +175,7 @@ TEST_CASE("Qsearch - a MAIN bound inside the window does not change the value", 
 }
 
 // The other half of the same contract: an entry that DOES resolve the node against the
-// caller's window is still used, so the fix above did not simply disable the cache.
+// caller's window is still used, so refusing to narrow does not disable the cache.
 TEST_CASE("Qsearch - a MAIN bound at or beyond beta cuts off", "[search][tt][qsearch]")
 {
 	AIPerlexTestFixture fix("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
