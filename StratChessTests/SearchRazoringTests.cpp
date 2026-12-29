@@ -226,18 +226,10 @@ TEST_CASE("RazoringChecks: a check that repeats the position reopens the frame a
 }
 
 namespace {
-	// WAC-004 after Qxh7+ Kxh7. White is far behind and mates with hxg6; its other checks lose material.
-	constexpr const char* kCaptureMateFen = "r1bq2r1/pp3pbk/2p1p1p1/7P/3P4/2PB1N2/PP3PPR/2KR4 w - - 0 2";
 	// White's only check, Bxh7+, gives a bishop for a pawn.
 	constexpr const char* kLosingCaptureFen = "q5k1/5ppp/8/8/8/3B4/5PPP/6K1 w - - 0 1";
 	// White's only check, Rxe8+, trades rooks and leaves White as far behind as before.
 	constexpr const char* kRookTradeFen = "3qr1k1/5ppp/8/8/8/8/PP3PPP/4R1K1 w - - 0 1";
-
-	// Quiescence's delta bound for a capture of this piece type at a stand-pat.
-	int capture_bound(const CheckFixture& fix, int stand_pat, ePiece captured)
-	{
-		return stand_pat + PieceHelper::Value(captured) + fix.delta_pruning_margin();
-	}
 } // namespace
 
 TEST_CASE("RazoringChecks: a delta-pruned capture that mates reopens the frame", "[search][razoring]")
@@ -245,12 +237,12 @@ TEST_CASE("RazoringChecks: a delta-pruned capture that mates reopens the frame",
 	const int depth = GENERATE(1, 2, 3);
 	CAPTURE(depth);
 
-	const CheckFixture off(kCaptureMateFen, false);
-	REQUIRE(capture_bound(off, off.evaluate(), ePiece::BLACK_PAWN) < kCheckAlpha);
+	const CheckFixture off(kWac004AfterKxh7, false);
+	REQUIRE(off.capture_delta_bound(off.evaluate(), ePiece::BLACK_PAWN) < kCheckAlpha);
 	CHECK(off.search(depth) == kCheckAlpha);
 	CHECK(off.razor_cuts(depth) == 1);
 
-	const CheckFixture on(kCaptureMateFen, true);
+	const CheckFixture on(kWac004AfterKxh7, true);
 	CHECK(on.search(depth) > kCheckAlpha);
 	CHECK(on.razor_cuts(depth) == 0);
 	CHECK(on.search_board_restored());
@@ -259,7 +251,7 @@ TEST_CASE("RazoringChecks: a delta-pruned capture that mates reopens the frame",
 TEST_CASE("RazoringChecks: the mating capture is found when the verification cuts on a stored bound",
           "[search][razoring][tt]")
 {
-	const CheckFixture fix(kCaptureMateFen, false);
+	const CheckFixture fix(kWac004AfterKxh7, false);
 	REQUIRE(fix.search(1) == kCheckAlpha);
 	const auto entry = fix.probe_tt(/*ply=*/1);
 	REQUIRE(entry);
@@ -274,7 +266,7 @@ TEST_CASE("RazoringChecks: the mating capture is found when the verification cut
 TEST_CASE("RazoringChecks: a delta-pruned checking capture that loses material is not searched", "[search][razoring]")
 {
 	const CheckFixture off(kLosingCaptureFen, false);
-	REQUIRE(capture_bound(off, off.evaluate(), ePiece::BLACK_PAWN) < kCheckAlpha);
+	REQUIRE(off.capture_delta_bound(off.evaluate(), ePiece::BLACK_PAWN) < kCheckAlpha);
 	REQUIRE(off.search(1) == kCheckAlpha);
 
 	const CheckFixture on(kLosingCaptureFen, true);
@@ -286,7 +278,7 @@ TEST_CASE("RazoringChecks: a delta-pruned checking capture that loses material i
 TEST_CASE("RazoringChecks: a checking capture the verification searched is not searched again", "[search][razoring]")
 {
 	const CheckFixture off(kRookTradeFen, false);
-	REQUIRE(capture_bound(off, off.evaluate(), ePiece::BLACK_ROOK) >= kCheckAlpha);
+	REQUIRE(off.capture_delta_bound(off.evaluate(), ePiece::BLACK_ROOK) >= kCheckAlpha);
 	REQUIRE(off.search(1) == kCheckAlpha);
 	REQUIRE(off.razor_cuts(1) == 1);
 
@@ -303,8 +295,8 @@ TEST_CASE("RazoringChecks: the delta test reads quiescence's stand-pat, not the 
 		fix.set_correction_history_qsearch(false);
 		fix.saturate_correction(-1);
 		// The verification searches Rxe8+ at the raw eval; at the corrected one it would have been pruned.
-		REQUIRE(capture_bound(fix, fix.evaluate(), ePiece::BLACK_ROOK) >= kCheckAlpha);
-		REQUIRE(capture_bound(fix, fix.evaluate() + fix.correction(), ePiece::BLACK_ROOK) < kCheckAlpha);
+		REQUIRE(fix.capture_delta_bound(fix.evaluate(), ePiece::BLACK_ROOK) >= kCheckAlpha);
+		REQUIRE(fix.capture_delta_bound(fix.evaluate() + fix.correction(), ePiece::BLACK_ROOK) < kCheckAlpha);
 		REQUIRE(fix.search(1) == kCheckAlpha);
 		REQUIRE(fix.razor_cuts(1) == 1);
 		return fix.qnodes();
@@ -312,22 +304,12 @@ TEST_CASE("RazoringChecks: the delta test reads quiescence's stand-pat, not the 
 	CHECK(qnodes(true) == qnodes(false));
 }
 
-TEST_CASE("RazoringChecks: an abort inside the capture's search keeps nothing", "[search][razoring]")
-{
-	const CheckFixture fix(kCaptureMateFen, true);
-	// The frame and its verification are the first two polls; the third, in hxg6's child, stops.
-	fix.arm_abort_after_polls(3);
-
-	CHECK(fix.search(1) == -GameValues::Search_Init);
-	CHECK(fix.search_board_restored());
-	CHECK(fix.razor_cuts(1) == 0);
-	const auto entry = fix.probe_tt(/*ply=*/1);
-	CHECK((!entry || entry->phase != SearchPhase::MAIN));
-}
-
 TEST_CASE("RazoringChecks: an abort inside the check search keeps nothing", "[search][razoring]")
 {
-	const CheckFixture fix(kMateFen, true);
+	// The check is a quiet move in the first position, a delta-pruned capture in the second.
+	const char* fen = GENERATE(kMateFen, kWac004AfterKxh7);
+	CAPTURE(fen);
+	const CheckFixture fix(fen, true);
 	// The frame and its verification are the first two polls; the third, in the check's child, stops.
 	fix.arm_abort_after_polls(3);
 

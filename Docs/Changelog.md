@@ -29,7 +29,7 @@ entry, such as filling its lab result, re-dates it.
 ### Fixed
 - **Razoring could cut a frame whose mate was a capture.** Its quiescence check delta-prunes a capture that cannot
   reach alpha on material, even one that mates, and `RazoringChecks` searched quiet checks only. In WAC-004 this
-  hid `hxg6#`: with 4 threads at depth 5, about 0.3% of searches missed the mate in 2. `RazoringChecks` now also
+  hid `hxg6#`: with 4 threads at depth 5, about 0.3 to 0.7% of searches missed the mate in 2. `RazoringChecks` now also
   searches each delta-pruned capture that gives check and that SEE calls safe. SEE-losing checking captures stay
   unsearched, and quiescence itself is unchanged.
   This is a bugfix, not an Elo gain: it ships unless the lab proves a loss. Accepted residue: a stored bound from a

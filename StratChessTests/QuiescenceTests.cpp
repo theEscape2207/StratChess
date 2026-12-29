@@ -299,18 +299,8 @@ TEST_CASE("MoveHelper - DeltaGain bounds the material a move can win", "[search]
 // down at the stand-pat is taken as a cutoff by a later visit at a lower alpha, one that would
 // search the move: here, the mate hxg6#.
 
-namespace {
-	// WAC-004 after Qxh7+ Kxh7. White's only captures are hxg6# and Bxg6+, both taking a pawn, so
-	// one delta bound covers both.
-	constexpr const char* kWac004AfterKxh7 = "r1bq2r1/pp3pbk/2p1p1p1/7P/3P4/2PB1N2/PP3PPR/2KR4 w - - 0 2";
-
-	// The optimistic bound delta pruning compares with alpha for a pawn capture. Valid only with
-	// quiescence correction off, so that the stand-pat the search reads is evaluate().
-	int pawn_capture_delta_bound(const AIPerlexTestFixture& fix)
-	{
-		return fix.evaluate() + g_iPieceValues[ePiece::WHITE_PAWN >> 1] + fix.delta_pruning_margin();
-	}
-} // namespace
+// Both use kWac004AfterKxh7, whose two captures each take a pawn, so one delta bound covers both. It is read
+// at evaluate(), so quiescence correction is off.
 
 TEST_CASE("Qsearch - a delta-pruned fail-low claims one above the pruned move's bound", "[search][qsearch][tt]")
 {
@@ -318,7 +308,7 @@ TEST_CASE("Qsearch - a delta-pruned fail-low claims one above the pruned move's 
 	REQUIRE_FALSE(fix.board_.InCheck());
 	fix.set_correction_history_qsearch(false);
 
-	const int bound = pawn_capture_delta_bound(fix);
+	const int bound = fix.capture_delta_bound(fix.evaluate(), ePiece::BLACK_PAWN);
 	const int alpha = bound + 300; // far enough above the bound to prune both captures
 	const int64_t qnodes_before = fix.qnodes();
 	const int score = fix.quiesce_node(alpha, alpha + 1, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
@@ -346,7 +336,7 @@ TEST_CASE("Qsearch - a lower-alpha revisit searches a move the first visit delta
 	REQUIRE_FALSE(fix.board_.InCheck());
 	fix.set_correction_history_qsearch(false);
 
-	const int bound = pawn_capture_delta_bound(fix);
+	const int bound = fix.capture_delta_bound(fix.evaluate(), ePiece::BLACK_PAWN);
 	fix.quiesce_node(bound + 300, bound + 301, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
 	const int64_t qnodes_after_first = fix.qnodes();
 

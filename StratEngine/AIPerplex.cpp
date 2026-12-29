@@ -53,7 +53,8 @@ namespace {
 	constexpr int MATERIAL_PRUNING_MIN_PIECES = 4;
 
 	// Whether both sides keep MATERIAL_PRUNING_MIN_PIECES men, the floor below which a SEE-pruned move may
-	// be an endgame-scale change SEE cannot see. Shared by quiescence's pruners and capture SEE pruning.
+	// be an endgame-scale change SEE cannot see. Shared by quiescence's pruners, razoring's check search and
+	// capture SEE pruning.
 	bool enough_men_for_see_pruning(const Board& board) noexcept
 	{
 		const auto boards = board.GetBitBoards();
@@ -679,8 +680,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 			return best_value;
 		bool cut = value <= alpha;
 		if (cut && tuning_.razoring_checks_enabled) {
-			// The stand-pat the verification pruned under, not pruning_eval(): they differ while
-			// CorrectionHistoryQsearch is off.
+			// The stand-pat quiescence reads here, not pruning_eval(): they differ while CorrectionHistoryQsearch
+			// is off.
 			cut = !safe_check_beats_alpha(td, alpha, beta, ply, quiescence_stand_pat(td, node_eval(), ply), tt);
 			if (control_.IsAborted())
 				return best_value;
