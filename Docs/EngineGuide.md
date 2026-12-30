@@ -64,7 +64,7 @@ Use the same executable with one of these argument lists:
 | `eval positions.fen` | Evaluate a file of FEN positions |
 | `uci --log-commands` | Run UCI with received-command logging |
 
-In UCI, `position fen <FEN>` sets an analysis position, `eval` prints its evaluation breakdown,
+In UCI, `position fen <FEN>` sets an analysis position, `eval` prints its [evaluation](#the-eval-command),
 and `go perft 3` prints per-root-move counts. These observations have different uses; consult
 [Workflow](Workflow.md#what-validates-what) before choosing validation for a change.
 
@@ -74,6 +74,17 @@ and leaves no searchable position: until the next accepted `position`, `go` answ
 `info string go: no valid position` and `bestmove 0000` at once, and `eval` refuses the same
 way. `ucinewgame` does not lift this. `go perft` still answers, for the start position after a rejected FEN. A FEN applied with repairs
 (castling rights or en-passant square cleared) is accepted.
+
+### The eval command
+
+`eval` reports the static evaluation the search would use, before correction history and with draws worth 0
+whatever `Contempt` is. The classical evaluation prints a table of its terms, then `static eval:` (side to
+move) and `white pov:`. The network prints `evaluation: network` and the same two lines, without a table: no
+terms add up to its score.
+
+The network scores won endings against a bare king low: about 220 to 240 cp for king and rook, and about 95 for bishop
+and knight or two bishops. That is not a bug: in a probe from one step before such endings it won 523 of 550 against the
+classical evaluation's 503.
 
 ## Configure a run
 
@@ -230,6 +241,11 @@ frame: quiet, non-castling checks (#1187), because the verification sees capture
 captures that delta pruning drops on their material gain (#1212). Each one that SEE calls safe
 gets a quiescence search; the first to beat alpha stops the razor, and the frame is searched normally. It
 applies at every razoring depth and does nothing while `Razoring` is off.
+
+`NnueEval` (check, default false) evaluates with the embedded network instead of the classical terms (#856).
+`NnueScale` (spin, default 460, 1..4000) is the thousandths that turn the network's score into centipawns;
+the pruning margins are written in centipawns, so it also changes how much is pruned. While
+`UCI_LimitStrength` is on the search uses the classical evaluation whatever `NnueEval` says.
 
 ## Use the search service from C++
 
@@ -500,7 +516,7 @@ given search reports. A client that depends on score values pins a release and r
 a new one.
 
 Every other advertised option, meaning the search tuning options `LmrLogBase` …
-`StabilityTimeFloor`, is an **unsupported tuning control**. Any MINOR may rename or remove one, so a UI must not depend on it. `info string` lines
+`NnueScale`, is an **unsupported tuning control**. Any MINOR may rename or remove one, so a UI must not depend on it. `info string` lines
 are diagnostics and not part of the contract.
 
 ## Logging and runtime files

@@ -73,8 +73,9 @@ tools box is a collection of consumers: perft does not invoke evaluation or the 
 | `TranspositionTable` | Cache searched scores/bounds, static evals and ordering hints | Lock-free probes/stores; clearing is a lifecycle operation. Exposes an opaque `PrefetchTarget` for Board; receives keys, not Boards. |
 | `Syzygy` | Load tablebases from a path or the folder beside the executable, rank the root's moves, answer nodes of the main search, map the reported score | Process-wide state in the vendored Fathom library. The root is probed once per search, on the main thread; nodes on every search thread. A probe shares only the mapped files: Fathom maps each on first use, under a mutex, and `SetPath` is idle-only, so nothing is unmapped during a search. |
 | `Evaluator` | Static score and explanatory breakdown | Pure per-position term calculations plus a draw-score pair configured before search workers start. |
+| `Nnue` | Network evaluation, used instead of `Evaluator`'s terms when `NnueEval` is on | The weights are compiled in ([Dependencies](Dependencies.md#the-evaluation-network)). `Nnue::State` holds one worker's accumulators; `Evaluator::FromNetwork()` turns a raw score into the search's. |
 | `SearchTuningSchema` | Validate and bind configuration | `SearchTuning.def` is the catalogue; JSON and UCI exposure are deliberately not identical. |
-| `UciHandler` / `UciWriter` | Protocol parsing, lifecycle coordination and serialized output | Owns a Board, concrete search instance and a separate unconfigured evaluator for `eval`. |
+| `UciHandler` / `UciWriter` | Protocol parsing, lifecycle coordination and serialized output | Owns a Board, concrete search instance and a separate unconfigured evaluator for `eval`, which reports the evaluation the search would use. |
 | `Game` / `GameStates` | Commit moves, adjudicate the played position and accumulate game totals / represent outcomes | Game keeps the played Board; search returns its root outcome through `SearchResult`. [Adjudication contract](EngineContracts.md#the-search-service). |
 | `IPlayer` / `SearchPlayer` / `HumanPlayer` | Supply a move to Game; adapt concrete search or human input | `PlayerFactory` constructs configured players before type erasure. |
 | `PVTable` / `PVIntegrity` | Per-worker PV storage / legal replay check at iteration emission | `ThreadData` owns the table; the search's Debug assertion checks emitted lines against the root. |
@@ -90,7 +91,7 @@ tools box is a collection of consumers: perft does not invoke evaluation or the 
 | Protocol | [UciHandler](../StratEngine/UCIHandler.h), [UciWriter](../StratEngine/UciWriter.h) |
 | Search and worker state | [AIPerplex](../StratEngine/AIPerplex.h), [ThreadData](../StratEngine/ThreadData.h), [SearchControl](../StratEngine/SearchControl.h), [PVTable](../StratEngine/PVTable.h), [Syzygy](../StratEngine/Syzygy.h) |
 | Position and moves | [Board](../StratEngine/Board.h), [MoveGenerator](../StratEngine/MoveGenerator.h), [MoveFormatter](../StratEngine/MoveFormatter.h), [Magic](../StratEngine/Magic.h) |
-| Evaluation and ordering | [Evaluator](../StratEngine/Eval.h), [MoveSorter](../StratEngine/Sort.h), [See](../StratEngine/See.h) |
+| Evaluation and ordering | [Evaluator](../StratEngine/Eval.h), [Nnue](../StratEngine/Nnue.h), [MoveSorter](../StratEngine/Sort.h), [See](../StratEngine/See.h) |
 | Diagnostics and tools | [SearchTelemetry](../StratEngine/SearchTelemetry.h), [TTStats](../StratEngine/TTStats.h), [PVIntegrity](../StratEngine/PVIntegrity.h), [Tools](../StratEngine/Tools/) |
 | Input, time and utility support | [Config](../StratEngine/Config.cpp), [Utils](../StratEngine/Utils/) (`FENParser`, `ArgParse`, `FenBatch`, `TimeManager`, `TimeUtils`, `Logger`) |
 
@@ -173,6 +174,7 @@ stop latch without a clock call. See [SearchControl.cpp](../StratEngine/SearchCo
 | Board's opaque `PrefetchTarget` | Stored on each worker Board; refers to AIPerplex's TT | Bound after copying the root at search start; reset to the dummy target after helper joins on every exit. [Lifetime contract](EngineContracts.md#the-search-service). |
 | History and continuation history | Same worker state | Retained and aged within a game, reset for a new game. Ordinary and continuation history have different ageing schedules. |
 | Excluded move, continuation keys, null-move flags | Worker recursion state | Ply-indexed scratch. Singular verification re-enters at the same ply and must restore the surrounding frame's state. |
+| Network accumulators | Same worker state | One slot per ply, each recording the pieces it was summed over. Never cleared or shared. |
 | TT entries | Shared table | Lock-free probes/stores during search; mutex-serialized clearing at lifecycle boundaries. [Concurrency obligations](EngineContracts.md#search-internals). |
 | Limits and abort latch | SearchControl | One search; stop can be requested concurrently. |
 | Retained iteration result and soft-limit extension | Local `Engine::IterationState` in main iterative deepening | One search; passed through the policy's value transitions. Helpers do not use it. |
@@ -230,6 +232,10 @@ For abort unwinding, singular-verification restrictions and exact callback/lifec
 see [EngineContracts](EngineContracts.md#search-internals).
 
 ## 4. Evaluation data flow
+
+`AIPerplex::evaluate()` is the one place the search picks an evaluation. This section describes the
+classical one, the default; `NnueEval=true` replaces it with `Nnue::State::Evaluate()` and
+`Evaluator::FromNetwork()`, which share only the dead-draw rule with it.
 
 ```mermaid
 flowchart LR

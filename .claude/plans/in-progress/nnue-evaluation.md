@@ -181,7 +181,8 @@ Rejected: rewriting the eight around network scores. Every #1217 network change 
   `ldist` pass) on `patch()` at `-O2` and `-O3`. Storing the rows as `const int16_t*` in separate added
   and removed arrays fixes both. That form passes the `[nnue]` tests on GCC 15.2 and clang-cl, and
   compiles with `-flto` and at `-O1 -fsanitize=thread`. It is saved as
-  `StratChessSupport\Spikes\856-nnue-gcc15-patch.diff`. Its speed was not compared with the prototype's.
+  `StratChessSupport\Spikes\856-nnue-gcc15-patch.diff`. On clang-cl it runs at the prototype's speed
+  (six alternating depth-15 runs a side: medians 1.460M and 1.472M nps).
 - **A2: The network's origin and licence** are taken from its publisher's release page and README. The
   hash of the prototype's file was checked and matches the one in the #856 spike.
 - **A3: The network file is read correctly.** Four positions match a separate Python reading of the same
@@ -191,9 +192,9 @@ Rejected: rewriting the eight around network scores. Every #1217 network change 
   wins of 80: KR-K 80/79, KQ-KR 78/75, KBB-K 73/75, KBN-K 34/43. From 11 classes one step earlier, such as
   KP-K, KRP-KR and KBN-KP: 523/503 of 550. KBN-K is weak with both. Real games may differ, so PR 1 also
   counts unwon bare-king endings in its lab PGNs, per side.
-- **A5: The 28% speed loss** (about 1.61M against 2.24M nps) is three runs a side at depth 15 over
-  different trees. PR 1 repeats it with alternating runs. No verdict rests on it, since the lab plays on
-  the clock.
+- **A5: The speed loss is about 34%**: 1.45M against 2.22M nps, medians of six alternating depth-15 runs a side in PR 1,
+  over different trees. The prototype's first figure was 28%, from three runs a side. No verdict rests on it, since the
+  lab plays on the clock.
 - **A6: The gain holds on GCC, at the lab's time control and over many openings.** Not verified. PR 1's
   lab run settles it.
 
@@ -272,7 +273,7 @@ the old figure as classical.
 
 - **Size:** over 200 lines. PR 1 is about 400 across 14 files plus the 2.4 MB network; PR 2 about 100,
   mostly tests and docs; PR 3 one default and its option-list test, if an arm wins.
-- **Runtime:** about 28% fewer nodes per second (A5); 1.6 MB per search thread; the executable grows from
+- **Runtime:** about 34% fewer nodes per second (A5); 1.6 MB per search thread; the executable grows from
   4.0 to 6.3 MB. The repository grows by 2.4 MB for good.
 - **Blast radius:** Engine tier. Move-quality baselines and centipawn thresholds in `Measurements/` were
   set with the classical evaluation, so later runs are not comparable with them; PR 2 notes that in the

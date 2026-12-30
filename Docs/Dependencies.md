@@ -4,7 +4,7 @@ The engine has four external dependencies: spdlog, nlohmann/json and Catch2, whi
 [Fathom](#fathom), which is vendored. **Adding another needs the project owner's approval**
 (`CLAUDE.md`). This file covers keeping them current, the
 [Windows toolchain](#the-windows-toolchain) pin, and the [Python packages](#python-packages) the
-scripts use.
+scripts use. The [evaluation network](#the-evaluation-network) is third-party data compiled into the engine.
 
 ## Where they are pinned
 
@@ -167,6 +167,23 @@ Bump it for a fix the engine needs:
 3. Run the `[syzygy]` tests, `Scripts/check_syzygy_root.py` on the full 3-4-5 tables, and
    `Compare-SearchEquivalence.ps1`, which must be IDENTICAL: without tables nothing is probed. Build on
    Linux/GCC.
+
+## The evaluation network
+
+`StratEngine/nnue/artemis-988c1dd1.nnue` is the `artemis` network by the author of Viridithas, unmodified:
+
+- **Source:** `cosmobobak/viridithas-networks`, release `v80.1`. **Licence:** CC0, per that repository's README.
+- **SHA-256:** `988c1dd151cda2beedc2b53cc5e0e00692af66a9a48415102f484f1afb208228`, 2,368,576 bytes.
+
+`Nnue.cpp` compiles it in with `#embed`. **Never edit or replace a network file under its name**: with a
+compiler cache in front of clang-cl the build does not record `#embed` as a dependency, so nothing rebuilds and the
+old network stays in the binary. The name carries the first eight digits of the hash, and a new network is a new file:
+
+1. Add the new file under its own name, remove the old one, and change the `#embed` line in `Nnue.cpp`.
+2. Run the `[nnue]` tests. The weight bounds must hold, or `forward()` overflows; the known scores are the old network's
+   and need replacing from a separate reading of the new file.
+3. A different layout, activation or quantisation, or king buckets, needs new inference code, not just a new file.
+4. Refit `NnueScale` and measure strength (skill `measure-strength`).
 
 ## The Windows toolchain
 
