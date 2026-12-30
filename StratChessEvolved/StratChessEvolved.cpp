@@ -224,9 +224,9 @@ namespace {
 	// for a before/after score-identity check.
 	//
 	// The printed score is the RAW value Evaluator::Evaluate() returns:
-	// side-to-move-relative, no sign transformation. This preserves a single
-	// source of truth (the search calls the same Evaluate()), and it is exactly
-	// the value a byte-identity check needs to diff. This Evaluator is its
+	// side-to-move-relative, no sign transformation. It is always the classical
+	// evaluation, whatever NnueEval says, because this exists for tuning its terms;
+	// a search with NnueEval off calls the same Evaluate(). This Evaluator is its
 	// own instance and nothing calls SetDrawScores() on it, so a drawn position
 	// prints GameValues::Draw here even where a contempt search would tint it.
 	// A consumer that wants a White-relative score already has the side-to-move

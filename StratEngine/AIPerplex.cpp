@@ -415,7 +415,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// another frame is building, and the clear is unconditional.
 	if (ply >= MAX_PLY - 1) {
 		td.pv_table.clear_ply(ply);
-		return evaluator_.Evaluate(td.board, *td.pawn_cache);
+		return evaluate(td);
 	}
 
 	if (ply > td.seldepth)
@@ -574,7 +574,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 
 	const auto node_eval = [&] {
 		if (!static_eval_known) {
-			static_eval = evaluator_.Evaluate(td.board, *td.pawn_cache);
+			static_eval = evaluate(td);
 			static_eval_known = true;
 			if constexpr (kTTStatsCompiled)
 				++td.telemetry.tt.eval_computed;
@@ -1395,6 +1395,22 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	return adjust_score_for_game_state(td, move_found, ply, best_value);
 }
 
+int AIPerplex::evaluate(ThreadData& td) const noexcept
+{
+	return tuning_.nnue_enabled ? evaluate_nnue(td) : evaluator_.Evaluate(td.board, *td.pawn_cache);
+}
+
+// Not inlined, so the classical path keeps its code.
+STRAT_NOINLINE int AIPerplex::evaluate_nnue(ThreadData& td) const noexcept
+{
+	const int raw = td.nnue->Evaluate(td.board);
+#ifdef STRAT_ENABLE_TEST_ACCESS
+	if (nnue_observer_)
+		nnue_observer_(td, raw);
+#endif
+	return Evaluator::FromNetwork(td.board, raw, tuning_.nnue_scale, draw_score(td));
+}
+
 // Contempt makes a draw a small loss for the side the engine is playing, so it declines one in a
 // position it believes equal instead of being indifferent between repeating and playing on. At the
 // shipped default of 0 this returns GameValues::Draw.
@@ -1604,7 +1620,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	// the draw and backstop checks below, not material: a quiet evasion may itself give
 	// check, so two sides can go on checking each other without a capture between them.
 	if (qsearch_budget < 0 && !in_check) {
-		return evaluator_.Evaluate(td.board, *td.pawn_cache);
+		return evaluate(td);
 	}
 
 	// Repetition and fifty-move draws. A capture or pawn move resets the fifty-move counter and
@@ -1628,7 +1644,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	// positions can arise, and ply indexes fixed-size per-thread arrays elsewhere in the
 	// search. This is the one place a position is evaluated while still in check.
 	if (ply >= MAX_PLY - 1) {
-		return evaluator_.Evaluate(td.board, *td.pawn_cache);
+		return evaluate(td);
 	}
 
 	const int original_alpha = alpha;
@@ -1718,7 +1734,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 			if constexpr (kTTStatsCompiled)
 				++td.telemetry.tt.eval_served;
 		} else {
-			raw_eval = evaluator_.Evaluate(td.board, *td.pawn_cache);
+			raw_eval = evaluate(td);
 			if constexpr (kTTStatsCompiled)
 				++td.telemetry.tt.eval_computed;
 		}

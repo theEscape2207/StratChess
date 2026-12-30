@@ -38,10 +38,16 @@ static int extract_cp_score(const std::string& output, const std::string& label)
 	return std::stoi(anchored.substr(value_start, value_end - value_start));
 }
 
+// A fixture on the classical evaluation, whose score and term table these cases read, whatever the
+// default is.
+struct ClassicalEvalFixture : UciHandlerTestFixture {
+	ClassicalEvalFixture() { setoption("setoption name NnueEval value false"); }
+};
+
 TEST_CASE("cmd_eval: before position matches the starting position evaluator score", "[uci]")
 {
 	const std::string starting_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 
 	const std::string out = fix.capture([&] { fix.eval(); });
 
@@ -55,10 +61,10 @@ TEST_CASE("cmd_eval: printed score matches Evaluator::Evaluate() directly (hones
 	// The property that makes this tool trustworthy for Texel tuning
 	// and for a byte-identity check across an eval refactor: 'eval' must
 	// never compute its own parallel score, only report the same Evaluate()
-	// the search calls.
+	// a search with NnueEval off calls.
 	const std::string fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"; // Kiwipete
 
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 	fix.position("position fen " + fen);
 
 	const std::string out = fix.capture([&] { fix.eval(); });
@@ -74,7 +80,7 @@ TEST_CASE("cmd_eval: printed score matches Evaluator::Evaluate() directly (hones
 TEST_CASE("cmd_eval: output contains neither bestmove nor info", "[uci]")
 {
 	// 'eval' is not a search response — a GUI must not mistake it for one.
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 	fix.position("position fen r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
 
 	const std::string out = fix.capture([&] { fix.eval(); });
@@ -87,7 +93,7 @@ TEST_CASE("cmd_eval: white-pov line matches the stated sign convention", "[uci]"
 {
 	// Both positions have a large, unambiguous material imbalance (a whole
 	// rook) so a sign bug cannot hide behind a near-zero score.
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 
 	SECTION("White to move — white pov equals the side-to-move score")
 	{
@@ -219,7 +225,7 @@ TEST_CASE("cmd_eval: printed breakdown nets are white-minus-black and sum to the
 	             "4k3/p6p/8/3N4/2P5/8/8/4K3 w - - 0 1");
 	CAPTURE(fen);
 
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 	fix.position(std::string("position fen ") + fen);
 
 	const std::string out = fix.capture([&] { fix.eval(); });
@@ -250,7 +256,7 @@ TEST_CASE("cmd_eval: breakdown reports the game phase the evaluator computed", "
 	// where between the mg and eg endpoints every tapered term landed — so a
 	// reader debugging the pst row needs it to interpret that row at all
 	// (in place of a middlegame/endgame stage name).
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 
 	SECTION("full starting material is the maximum phase")
 	{
@@ -282,11 +288,57 @@ TEST_CASE("cmd_eval: a term that is active for exactly one side shows it in the 
 	// center-manhattan-distance is 0 and the entire MOPUP_CMD_WEIGHT term
 	// drops out — the assertion would then rest solely on the king-distance
 	// component, and would still pass with MOPUP_CMD_WEIGHT zeroed.
-	UciHandlerTestFixture fix;
+	ClassicalEvalFixture fix;
 	fix.position("position fen k7/8/8/8/8/8/8/3QK3 w - - 0 1");
 
 	const EvalTermRow mopup = extract_term_row(fix.capture([&] { fix.eval(); }), "mopup");
 
 	REQUIRE(mopup.white > 0);
 	REQUIRE(mopup.black == 0);
+}
+
+// ---------------------------------------------------------------------------
+// cmd_eval — the network evaluation
+// ---------------------------------------------------------------------------
+
+TEST_CASE("cmd_eval: reports the evaluation the search would use", "[uci][nnue]")
+{
+	UciHandlerTestFixture fix;
+	const auto eval = [&] { return fix.capture([&] { fix.eval(); }); };
+	fix.setoption("setoption name NnueEval value true");
+	fix.setoption("setoption name NnueScale value 460");
+	// White is a queen up and Black is to move, so a lost sign or scale shows.
+	fix.position("position fen rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1");
+
+	const auto check_network = [&](const std::string& out) {
+		CHECK(out.starts_with("evaluation: network\n"));
+		CHECK(extract_cp_score(out, "static eval:") == -531);
+		CHECK(extract_cp_score(out, "white pov:") == 531);
+		CHECK(out.find('|') == std::string::npos);
+	};
+	check_network(eval());
+
+	// Limiting searches with the classical evaluation, so `eval` follows it there and back.
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	const std::string limited = eval();
+	CHECK(limited.find("evaluation: network") == std::string::npos);
+	CHECK(extract_term_row(limited, "material").net > 0);
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	check_network(eval());
+}
+
+TEST_CASE("cmd_eval: a dead draw is 0 with the network, whatever the contempt", "[uci][nnue]")
+{
+	const char* fen = GENERATE("7k/8/8/7P/7P/7P/5K1P/1B6 w - - 0 1", // wrong-coloured bishop
+	                           "8/8/8/3k4/8/8/3N4/3K4 w - - 0 1");   // K+N against K
+	CAPTURE(fen);
+	UciHandlerTestFixture fix;
+	fix.setoption("setoption name NnueEval value true");
+	fix.setoption("setoption name Contempt value 20");
+	fix.position(std::string("position fen ") + fen);
+
+	const std::string out = fix.capture([&] { fix.eval(); });
+	CHECK(out.starts_with("evaluation: network\n"));
+	CHECK(extract_cp_score(out, "static eval:") == 0);
+	CHECK(extract_cp_score(out, "white pov:") == 0);
 }

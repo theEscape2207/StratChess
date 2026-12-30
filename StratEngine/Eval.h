@@ -909,6 +909,11 @@ class Evaluator {
 	// served from `cache` where it holds them. The search's overload.
 	int Evaluate(const Board& board, PawnCache& cache) const noexcept;
 
+	// The search's score from a raw network score, both for the side to move: draw_score when the material is
+	// a dead draw (EndgameScale() 0), else raw * scale / 1000, kept strictly inside the finite centipawn
+	// band. The partial endgame scales are not applied: the network already scores those classes near zero.
+	static int FromNetwork(const Board& board, int raw, int scale, int draw_score) noexcept;
+
   private:
 	friend class AIPerplex;
 

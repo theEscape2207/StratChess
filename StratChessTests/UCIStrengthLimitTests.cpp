@@ -284,6 +284,28 @@ TEST_CASE("Strength options: limiting turns LMR at PV nodes off and restores the
 	CHECK_FALSE(fix.ai_tuning().lmr_pv_nodes_enabled);
 }
 
+TEST_CASE("Strength options: a limited search evaluates classically whatever NnueEval says", "[uci][strength][nnue]")
+{
+	UciHandlerTestFixture fix;
+
+	SECTION("set before limiting")
+	{
+		fix.setoption("setoption name NnueEval value true");
+		REQUIRE(fix.ai_tuning().nnue_enabled);
+		fix.setoption("setoption name UCI_LimitStrength value true");
+	}
+	SECTION("set while limiting")
+	{
+		fix.setoption("setoption name NnueEval value false");
+		fix.setoption("setoption name UCI_LimitStrength value true");
+		fix.setoption("setoption name NnueEval value true");
+	}
+	CHECK_FALSE(fix.ai_tuning().nnue_enabled);
+
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().nnue_enabled);
+}
+
 TEST_CASE("Strength options: limiting fixes the reverse futility margin and restores the user's value",
           "[uci][strength]")
 {

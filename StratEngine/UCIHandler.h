@@ -66,6 +66,7 @@ class UciHandler {
 	void cmd_isready();
 	void cmd_ucinewgame();
 	void cmd_eval();
+	int send_eval_breakdown();
 	void cmd_position(std::string_view line);
 	void cmd_go(std::string_view line);
 	void cmd_perft(std::string_view line);

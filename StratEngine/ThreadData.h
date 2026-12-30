@@ -3,6 +3,7 @@
 #include "CorrectionHistory.h"
 #include "PVTable.h"
 #include "MoveHelper.h"
+#include "Nnue.h"
 #include "PawnCache.h"
 #include "SearchTelemetry.h"
 #include "Sort.h"
@@ -141,6 +142,10 @@ struct ThreadData {
 	// The move that orders an excluded root first: the previous depth's at the rank now being searched.
 	// The TT cannot: an excluded root stores nothing, and what it finds may name an excluded move.
 	Move root_rank_hint;
+
+	// This thread's network accumulators, used only while nnue_enabled. Never cleared, like pawn_cache:
+	// every slot records the pieces it was summed over. Here in the tail so no classical-path member moves.
+	std::unique_ptr<Nnue::State> nnue = std::make_unique<Nnue::State>();
 
 	// What every search starts from zero, on the main thread and on helpers. The heuristics survive.
 	void reset_for_search() noexcept
