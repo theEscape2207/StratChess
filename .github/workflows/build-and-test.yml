@@ -380,10 +380,10 @@ jobs:
     defaults:
       run:
         shell: pwsh
-    # Both legs cache; the per-run total against the repository-wide 10 GB budget is in
-    # Docs/CI.md.
+    # Both legs cache; the caps and the per-run total against the repository-wide 10 GB
+    # budget are in Docs/CI.md. Nightly's lint-deep-windows shares the Release key and cap.
     env:
-      CCACHE_MAXSIZE: 600M
+      CCACHE_MAXSIZE: ${{ matrix.config == 'Release' && '400M' || '600M' }}
     steps:
       - uses: actions/checkout@v7
 
