@@ -8,7 +8,7 @@ namespace {
 	using Nnue::Accumulator;
 	using Nnue::kHidden;
 
-	constexpr size_t kPerSide = 6 * NUM_SQUARES; // one input per piece type and square
+	constexpr size_t kPerSide = size_t{6} * NUM_SQUARES; // one input per piece type and square
 	constexpr size_t kInputs = NUM_COLORS * kPerSide;
 	constexpr int kQA = 181;
 	constexpr int kQB = 64;
