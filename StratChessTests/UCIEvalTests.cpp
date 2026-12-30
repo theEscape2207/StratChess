@@ -207,7 +207,7 @@ static int extract_sum_white_pov(const std::string& output)
 // sum through extract_endgame_net above.
 TEST_CASE("cmd_eval: printed breakdown nets are white-minus-black and sum to the evaluator's score", "[uci]")
 {
-	// The phase 2 honesty invariant (D9). Three separate claims, each of which
+	// The honesty invariant. Three separate claims, each of which
 	// has failed in some engine at some point: each row's net is consistent
 	// with its own two columns; the net column sums to the printed total; and
 	// that total is the score the search would actually see, computed here
@@ -275,7 +275,7 @@ TEST_CASE("cmd_eval: breakdown reports the game phase the evaluator computed", "
 
 TEST_CASE("cmd_eval: a term that is active for exactly one side shows it in the per-color split", "[uci]")
 {
-	// The per-color columns are the reason for the table's shape (D10): a net
+	// The per-color columns are the reason for the table's shape: a net
 	// of -30 does not say whether the pawn term is penalising White or
 	// rewarding Black. This pins that the columns carry that information
 	// rather than both being derived from the net.

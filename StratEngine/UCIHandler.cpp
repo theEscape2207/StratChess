@@ -372,13 +372,12 @@ int UciHandler::send_eval_breakdown()
 
 	// The sum of the net column. It must equal the 'white pov' line below;
 	// both are printed so a drift between the terms and Evaluate() is
-	// visible on inspection, and asserted on in StratChessTests (D9).
+	// visible on inspection, and asserted on in StratChessTests.
 	const int net_sum = terms.white_pov();
 	const std::string sum_label = "sum (white pov)";
 	send(sum_label + pad_left(std::to_string(net_sum), EVAL_TABLE_WIDTH - static_cast<int>(sum_label.size())));
 
-	// Phase rather than a stage name: the evaluator no longer
-	// has a middlegame/endgame boolean, and how far through the taper a
+	// Phase rather than a stage name: how far through the taper a
 	// position sits is what actually explains the pst row.
 	send("phase: " + std::to_string(terms.phase) + "/" + std::to_string(MAX_GAME_PHASE));
 
