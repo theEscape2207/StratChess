@@ -813,7 +813,9 @@ class Evaluator {
 	// Piece counts decide every class but two. It is not a tablebase and
 	// does not judge pawn races; the wrong-coloured-bishop fortress also reads the
 	// defending king's square, and opposite-coloured bishops their square colours.
-	static int EndgameScale(std::span<const BITBOARD> boards) noexcept;
+	// Forced inline: FromNetwork() is a second caller, which otherwise costs the classical path a call per
+	// evaluation. Only Eval.cpp may call it.
+	static STRAT_FORCEINLINE int EndgameScale(std::span<const BITBOARD> boards) noexcept;
 
 	// The pawns-on-the-board branch of the classifier for a bare defending king.
 	static int WrongBishopFortress(std::span<const BITBOARD> boards) noexcept;

@@ -1395,11 +1395,6 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	return adjust_score_for_game_state(td, move_found, ply, best_value);
 }
 
-int AIPerplex::evaluate(ThreadData& td) const noexcept
-{
-	return tuning_.nnue_enabled ? evaluate_nnue(td) : evaluator_.Evaluate(td.board, *td.pawn_cache);
-}
-
 // Not inlined, so the classical path keeps its code.
 STRAT_NOINLINE int AIPerplex::evaluate_nnue(ThreadData& td) const noexcept
 {

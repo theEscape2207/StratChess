@@ -294,7 +294,10 @@ class AIPerplex final {
 
 	// The static evaluation every search frame reads, uncorrected: the network when nnue_enabled, else the
 	// classical evaluator.
-	int evaluate(ThreadData& td) const noexcept;
+	STRAT_FORCEINLINE int evaluate(ThreadData& td) const noexcept
+	{
+		return tuning_.nnue_enabled ? evaluate_nnue(td) : evaluator_.Evaluate(td.board, *td.pawn_cache);
+	}
 	int evaluate_nnue(ThreadData& td) const noexcept;
 	// The static_eval a TT store carries: the frame's evaluation if it has one, else kNoStaticEval.
 	int16_t storable_static_eval(const ThreadData& td, bool eval_known, int eval) const noexcept;
