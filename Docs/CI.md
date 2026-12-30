@@ -88,8 +88,9 @@ cache key too, or the binary restores, the download is never attempted, and the 
 
 Each caching job keeps its own entry (`ccache-linux-gcc15-release`, `-debug`,
 `ccache-linux-gcc15-asan-ubsan-stdlibdebug`, `ccache-linux-gcc15-tsan`, `ccache-windows-clang-cl-release`,
-`-debug`) at `CCACHE_MAXSIZE=600M`, except the sanitizer key at 800M, each sized so one build fits. The
-sanitizer key is Nightly's alone; the five PR keys total 3.0 GB per run.
+`-debug`) at `CCACHE_MAXSIZE=600M`, except the sanitizer key at 800M and Windows Release at 400M, each
+sized so one build fits. The sanitizer key is Nightly's alone; the five PR keys total 2.8 GB per run.
+Jobs sharing a key must set the same cap, or the lower one evicts what the other kept.
 `actions/cache` entries are immutable. Each full Build and test run can save five new
 archives under run-specific keys. Main, open PRs, dependency sources and compiler tools
 share the same storage budget. Evicting a dependency archive costs a fresh clone.
@@ -103,7 +104,7 @@ older pin) from serving this one: they miss and age out under LRU. If hashing fa
 and leaves mtime in place, a miss and never a wrong hit.
 
 **Nightly reuses two PR keys** (`-release`, `windows-clang-cl-release`) and owns
-`-asan-ubsan-stdlibdebug`, adding up to ~2.0 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
+`-asan-ubsan-stdlibdebug`, adding up to ~1.8 GB per run at the caps on `main`. `extended-tests` Debug stays uncached on purpose: the one daily from-scratch build, so a
 wrong cached object cannot reach every build. Several Nightly jobs share `-release`, so all but one log "Unable to reserve cache"
 every night. Only one job can publish each shared key per run. A restore can still
 leave work for the compiler if objects were evicted or inputs changed.

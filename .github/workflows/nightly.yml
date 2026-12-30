@@ -300,7 +300,8 @@ jobs:
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     env:
-      CCACHE_MAXSIZE: 600M
+      # Same cap as build-and-test.yml's Windows Release leg, which shares this key.
+      CCACHE_MAXSIZE: 400M
     steps:
       - uses: actions/checkout@v7
 
