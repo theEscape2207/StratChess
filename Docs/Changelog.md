@@ -24,13 +24,13 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
-## 2026-12-30: ccache cap 400M on Windows Release (#1191)
+## 2026-12-30: ccache cap 400M on Windows Release (#1156)
 
 ### Changed
 - The Windows Release leg of `build-and-test` and Nightly's `lint-deep-windows`, which share a cache key, cap
-  ccache at 400M, down from 600M. Each saved archive shrinks by up to ~150 MB. Earlier runs at 400M kept the same
-  hits with evictions as without, and one full build stores ~19 MB. Accepted risk: older objects age out sooner,
-  so a revert or a PR on an older `main` may recompile more. The other caps are unchanged.
+  ccache at 400M, down from 600M. Each saved archive shrinks by ~190 MB once trimmed, which eases the shared 10 GB
+  budget. Evictions at this cap cost no hits when it was last used (evidence: triage comment on #1156). Accepted
+  risk: older objects age out sooner, so a revert or a PR on an older `main` may recompile more. The other caps are unchanged.
 
 ## 2026-12-29: Razoring searches delta-pruned checking captures (#1212)
 
