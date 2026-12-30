@@ -1421,7 +1421,7 @@ int AIPerplex::draw_score_for(eColor side_to_move) const noexcept
 	return side_to_move == root_color_ ? GameValues::Draw - tuning_.contempt : GameValues::Draw + tuning_.contempt;
 }
 
-// A served eval must equal what Evaluate() would return, and everything Evaluate() reads is in the
+// A served eval must equal what evaluate() would return, and everything either evaluation reads is in the
 // Zobrist key except the dead-draw score: contempt, set per Search() from the root colour. Search()
 // and SetTuning() already clear the table when that changes, but the eval's exactness should not
 // rest on those clears, so a dead-draw eval is never stored. Every one equals draw_score(td); a real
@@ -1723,7 +1723,7 @@ int AIPerplex::quiescence(ThreadData& td, int alpha, int beta, int qsearch_budge
 	int stand_pat = 0;
 
 	if (!in_check) {
-		// The probed entry's eval, from either phase, is the one Evaluate() would return here.
+		// The probed entry's eval, from either phase, is the one evaluate() would return here.
 		if (entry && entry->static_eval != kNoStaticEval) {
 			raw_eval = entry->static_eval;
 			if constexpr (kTTStatsCompiled)

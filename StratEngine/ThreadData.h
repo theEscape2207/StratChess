@@ -113,7 +113,8 @@ struct ThreadData {
 	std::unique_ptr<CorrectionHistory> correction_history = std::make_unique<CorrectionHistory>();
 
 	// --- Cold tail: singular exclusion and telemetry ---
-	// Deliberately LAST. Everything above is touched on the hot path; these are not, and
+	// Deliberately LAST. Everything above is touched on the hot path; these are not (nnue is, with the
+	// network on), and
 	// inserting them higher shifts the offsets of the members that are.
 
 	// excluded_move[ply] is the move a verification search at this ply must pretend does not

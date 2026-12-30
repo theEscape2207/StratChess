@@ -301,7 +301,7 @@ class AIPerplex final {
 	int evaluate_nnue(ThreadData& td) const noexcept;
 	// The static_eval a TT store carries: the frame's evaluation if it has one, else kNoStaticEval.
 	int16_t storable_static_eval(const ThreadData& td, bool eval_known, int eval) const noexcept;
-	// Whether eval is what Evaluate()'s dead-draw early-out returns. A real eval equal to the draw score
+	// Whether eval is what either evaluation returns for a dead draw. A real eval equal to the draw score
 	// reads the same, which only costs it a TT eval and its correction.
 	bool is_dead_draw_eval(const ThreadData& td, int eval) const noexcept;
 	// The tuned weight of each correction table beside the pawn one.

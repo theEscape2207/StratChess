@@ -1,5 +1,6 @@
 #include "Common.h"
 #include "Nnue.h"
+#include "Utils/BitTools.h"
 #include <cstring>
 #include <immintrin.h>
 
@@ -7,7 +8,8 @@ namespace {
 	using Nnue::Accumulator;
 	using Nnue::kHidden;
 
-	constexpr int kInputs = 768;
+	constexpr size_t kPerSide = 6 * NUM_SQUARES; // one input per piece type and square
+	constexpr size_t kInputs = NUM_COLORS * kPerSide;
 	constexpr int kQA = 181;
 	constexpr int kQB = 64;
 	constexpr int kOutputScale = 400;
@@ -51,7 +53,7 @@ namespace {
 	{
 		const size_t enemy = PieceHelper::Color(piece) == perspective ? 0 : 1;
 		const size_t sq = perspective == WHITE ? static_cast<size_t>(square) ^ 56U : static_cast<size_t>(square);
-		return enemy * 384 + static_cast<size_t>(piece >> 1) * 64 + sq;
+		return enemy * kPerSide + static_cast<size_t>(piece >> 1) * NUM_SQUARES + sq;
 	}
 
 	// Points into the byte array: for load_row() only, never read as int16_t.
@@ -78,19 +80,20 @@ namespace {
 		return count;
 	}
 
-	// The pieces patch() adds, or removes, as parallel lists.
+	struct PlacedPiece {
+		ePiece piece;
+		eSquare square;
+	};
+
+	// The pieces patch() adds, or removes.
 	struct PieceList {
-		std::array<ePiece, 64> piece{};
-		std::array<eSquare, 64> square{};
+		std::array<PlacedPiece, 64> placed{};
 		size_t count = 0;
 
-		void append(ePiece p, BITBOARD squares) noexcept
+		void append(ePiece piece, BITBOARD squares) noexcept
 		{
-			for (; squares != 0; squares &= squares - 1) {
-				piece[count] = p;
-				square[count] = Board::GetFirstPiece(squares);
-				++count;
-			}
+			for (; squares != 0; squares = Bits::clearLsb(squares))
+				placed[count++] = {piece, Board::GetFirstPiece(squares)};
 		}
 	};
 
@@ -98,7 +101,7 @@ namespace {
 	void collect_rows(const PieceList& list, eColor side, std::array<const int16_t*, 64>& rows) noexcept
 	{
 		for (size_t i = 0; i < list.count; ++i)
-			rows[i] = row(side, list.piece[i], list.square[i]);
+			rows[i] = row(side, list.placed[i].piece, list.placed[i].square);
 	}
 
 	// Writes the accumulator for the pieces `to` into out, starting from in. out may be in. Sums that

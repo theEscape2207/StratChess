@@ -24,14 +24,9 @@ namespace {
 	// White's pawns are stuck: the bishop does not cover their promotion square.
 	constexpr const char* kFortress = "7k/8/8/7P/7P/7P/5K1P/1B6 w - - 0 1";
 
-	bool is_castle(const Move& move)
-	{
-		return move.flags() == MoveFlags::KING_CASTLE || move.flags() == MoveFlags::QUEEN_CASTLE;
-	}
-
 	bool is_special(const Move& move)
 	{
-		return MoveHelper::IsPromote(move) || MoveHelper::IsEnPassant(move) || is_castle(move);
+		return MoveHelper::IsPromote(move) || MoveHelper::IsEnPassant(move) || MoveHelper::IsCastle(move);
 	}
 
 	// Largest magnitude among count weights starting at index first of the embedded file.
@@ -124,7 +119,7 @@ TEST_CASE("Incremental accumulators equal a full recomputation over random play"
 					must_compare = true;
 				} else {
 					played.push_back(move);
-					castles += is_castle(move);
+					castles += MoveHelper::IsCastle(move);
 					en_passants += MoveHelper::IsEnPassant(move);
 					promotions += MoveHelper::IsPromote(move);
 					must_compare = is_special(move);

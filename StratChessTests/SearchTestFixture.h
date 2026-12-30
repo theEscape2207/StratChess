@@ -1149,7 +1149,8 @@ class AIPerlexTestFixture {
 		return ai->td_.pv_table.get_pv_move(0);
 	}
 	int64_t multipv_rank1_resorted() const { return ai->multipv_rank1_resorted_; }
-	// The static evaluation of any board, from its side to move: what a stand-pat there returns.
+	// The classical evaluation of any board, from its side to move: what a stand-pat there returns with
+	// NnueEval off.
 	int evaluate(const Board& board) const { return ai->evaluator_.Evaluate(board); }
 
 	// What a search frame on the fixture's board would evaluate it to, with the evaluation the tuning selects.

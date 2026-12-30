@@ -61,7 +61,7 @@ Use the same executable with one of these argument lists:
 | `perft test` | Run the built-in perft suite |
 | `tactical test` | Run the tactical suite |
 | `tactical stability 3` | Repeat the tactical suite to check stability |
-| `eval positions.fen` | Evaluate a file of FEN positions |
+| `eval positions.fen` | Score a file of FEN positions with the classical evaluation, whatever `NnueEval` says |
 | `uci --log-commands` | Run UCI with received-command logging |
 
 In UCI, `position fen <FEN>` sets an analysis position, `eval` prints its [evaluation](#the-eval-command),
@@ -144,8 +144,9 @@ at least four moves (`MultiPV` raised to 4, the user's N still deciding what pri
 pick depth `1 + int(level)`, and plays a move drawn from that set with Stockfish's weakened pick, so
 low levels answer almost instantly. `go infinite` is analysis and is not capped at the pick depth; it
 picks from whatever set it ends on, which a `stop` or a mate can leave shallower than the pick depth.
-A mate the search proved is always played, never traded for a slower one. Razoring, ProbCut and
-LMR at PV nodes are off while limiting, whatever `Razoring`, `ProbCut` and `LmrPvNodes` say; the user's
+A mate the search proved is always played, never traded for a slower one. Razoring, ProbCut,
+LMR at PV nodes and the network evaluation are off while limiting, whatever `Razoring`, `ProbCut`, `LmrPvNodes`
+and `NnueEval` say; the user's
 values apply again once limiting stops.
 
 The Elo scale is measured against Stockfish 19 at its own `UCI_LimitStrength`, both engines at
