@@ -13,6 +13,9 @@ Read a rating with these limits:
 - It depends on the opponents chosen: lopsided opponents pull it down. Compare two runs through the
   shift at shared opponents, never by subtracting their overall ratings.
 
+**2026-12-31: the network became the default evaluation (#856).** Every run dated before then measured the classical
+evaluation; the network has not been measured on this scale yet.
+
 ## 2026-12-22 -- candidate 3bcc16fa (#1136) (240 games)
 
 | SF `UCI_Elo` | Games | Openings | W-D-L | Score | Elo | 95% CI | Depth median (p10-p90) | Missing comments |

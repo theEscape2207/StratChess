@@ -38,8 +38,8 @@ entry, such as filling its lab result, re-dates it.
 
 ### Trade-offs
 - About 34% fewer nodes per second, on every search that is not strength-limited.
-- Nine search tests keep the classical evaluation, because only its scores produce their premise. They no longer cover
-  what ships.
+- Eight search tests keep the classical evaluation: seven whose premise only its scores produce, and one guarding a value
+  only it reads. They no longer cover full-strength play.
 - Move-quality and profile-screen baselines recorded so far belong to the classical evaluation.
 
 ## 2026-12-30: Network evaluation behind NnueEval (#856, PR 1)

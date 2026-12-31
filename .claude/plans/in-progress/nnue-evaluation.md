@@ -161,10 +161,13 @@ Those helpers follow the active evaluation, which leaves the option list and 12 
 - **Four get a premise that holds with the network**, because they check TT and abort behaviour that
   should run on what ships: the two "bound inside the window does not change the value" tests get a wider
   window, with the planted value itself required to be inside it; `fixed_nodes` gets a deeper depth cap, 10 for 8,
-  and still requires the budget to run out; the abort in the first root frame gets a busier start position.
-- **Nine set `nnue_enabled = false` themselves**, with the reason: the two ProbCut tests that fail, the
+  and still requires the budget to run out (a deeper cap keeps the overshoot bound far below a full search); the abort in the first root frame gets a busier start position.
+- **Eight set `nnue_enabled = false` themselves**, with the reason: the contempt publish-before-spawn test, whose race
+  only the classical evaluation can show, the
   two quiescence tests on scaled endings, the quiescence correction-history store test, and four
   razoring tests: the three that fail, and the flag-off control of one of them, where the network would not razor anyway. PR 3 reruns the search tests at a new scale before changing the default.
+
+The two ProbCut tests that fail need no pin: with beta at minus the margin the network's score clears the bar.
 
 PR 2 found two things this count missed. The strength-pick tests compare a limited search with a full-strength control,
 so D5 makes the control set `NnueEval=false`. And eight node-budget tests checked the abort through a flag that
@@ -178,7 +181,7 @@ network plays `Bc6+`, which forks king and rook and wins the same rook. Those tw
 `Docs/TestDesign.md` notes them as exceptions to its one-expected-move rule.
 
 Rejected: pinning the whole fixture, which would hide the search tests from the shipping evaluation.
-Rejected: rewriting the nine around network scores. Every #1217 network change would break them again.
+Rejected: rewriting the eight around network scores. Every #1217 network change would break them again.
 
 ## Assumptions I cannot verify from the code
 
@@ -234,7 +237,7 @@ Tier: Engine, full validation, on every PR.
 | Inv. 4 | `4k3/8/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 1` at `NnueScale=4000` scores exactly `Proven_Threshold - 1` (not a many-queens position: the network's score falls past three); a dead draw with `Contempt` 20 |
 | D6 | `eval` with the network at scale 460 on `rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1`: -531 cp, White +531, the network label, no table. In the same handler the table returns while limiting and goes again after. The D2 fortress and K+N against K print 0 |
 | Inv. 5 | A test that toggling `NnueEval` leaves no TT hit for the old score |
-| Inv. 6 | A new `threads4-nnue` scenario in `.github/scripts/tsan_smp_drive.py`: `NnueEval=true`, its echo expected, then searches across a root change. The TSan job drives the engine over UCI and never runs the Catch2 tests, so without this it would not see an accumulator |
+| Inv. 6 | A new `threads4-nnue` scenario in `.github/scripts/tsan_smp_drive.py`: `NnueEval=true`, its echo expected, then searches across a root change. The TSan job drives the engine over UCI and never runs the Catch2 tests, so without this it would not see an accumulator. Since PR 2 every scenario but `threads4-classical` covers this |
 | Inv. 7 | A test over all 3,072 output weights, and one that the largest bias plus 32 times the largest feature weight fits 16 bits |
 | D4 | Both Release builds green in CI; `Test-ReleaseReproducibility.ps1` still passes |
 | A5 | Alternating `Run-Bench.ps1 -UciOption NnueEval=true` and `=false`, reported as nps over different trees (`Compare-Bench.ps1` refuses arms whose nodes differ) |

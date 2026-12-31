@@ -422,8 +422,9 @@ match a `friend` declaration in the engine header it reaches into, so none of th
 
 **Which evaluation a test runs on.** Search tests run on the default, the network, and the fixture's `evaluate()`
 and `static_eval()` follow whatever the tuning selects. A test whose premise only classical scores produce calls
-`use_classical_evaluation()` and says why: two ProbCut cut tests, two quiescence tests on scaled or drawn endings, the
-quiescence correction-history store test and four razoring tests. A changed network or `NnueScale` would break them
+`use_classical_evaluation()` and says why: two quiescence tests on scaled or drawn endings, the quiescence
+correction-history store test and four razoring tests. So does the contempt publish-before-spawn test, because only
+the classical evaluation reads the published value. A changed network or `NnueScale` would break them
 again. The strength-pick tests set `NnueEval=false` in their control search, because a limited search is classical.
 
 `IterationPolicyTests.cpp` enters the production value interface directly, with encoded moves and
@@ -515,9 +516,10 @@ clock, so a cap that is too deep turns a real defect into a CI timeout with no d
 It must also prove the budget ran out, with `spent_node_budget()`. `search_is_aborted()` cannot: `Search()` latches
 the abort on every return. A cheaper tree otherwise finishes inside the budget and the test passes without an abort.
 
-**The abort-path regression test is `cmd_go: a node-limited search never reports a spliced pv`**
-(`[uci]`). It drives `go nodes N` over four budgets from `position startpos moves e2e4 e7e5 g1f3` and
-replays every emitted PV. The budget that reproduces #310 is **10,000**: before the unwind guard it
+**The test that fails when `pvs()`'s unwind guard is removed is `Late move pruning: abort after depth-2 skips preserves the planted parent entry`
+(`SearchLateMovePruningTests.cpp`).** The end-to-end one, `cmd_go: a node-limited search never reports a spliced pv`
+(`[uci]`), no longer does: today's tree splices no PV at its budgets. It drives `go nodes N` over four budgets from `position startpos moves e2e4 e7e5 g1f3` and
+replays every emitted PV. The budget that reproduced #310 was **10,000**: before the unwind guard it
 reported `pv d7d5 e4d5 d5e4 …` at depth 5 — a black move from a square that by then holds a white
 pawn. Budgets are not interchangeable, and one was found by sweeping rather than reasoned to; a new
 abort defect will land at whatever budget it lands at, which is why the test checks several and why a
