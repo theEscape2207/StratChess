@@ -24,6 +24,24 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-31: The network evaluation is the default (#856, PR 2)
+
+### Changed
+- **`NnueEval` defaults to true.** Lab (GCC) +586.18 ±17.67 at 10+0.1 (`ci-per-change`); at a 96.7% score, read that as
+  very large rather than as an exact figure. `NnueEval=false` brings the classical evaluation back.
+- The absolute-strength figures in the README and the engine guide are marked as classical; the network has not been
+  measured on that scale yet.
+
+### Fixed
+- Node-budget abort tests now check that the budget ran out. They checked the abort flag, which `Search()` sets on every
+  return, so a search that finished early passed as an aborted one.
+
+### Trade-offs
+- About 34% fewer nodes per second, on every search that is not strength-limited.
+- Nine search tests keep the classical evaluation, because only its scores produce their premise. They no longer cover
+  what ships.
+- Move-quality and profile-screen baselines recorded so far belong to the classical evaluation.
+
 ## 2026-12-30: Network evaluation behind NnueEval (#856, PR 1)
 
 ### Added

@@ -176,7 +176,8 @@ Read a value with these caveats:
   depth, bounds the search, so a faster machine or a longer clock shifts the top levels' values.
 - **2380 is the scale's top, not full strength**: limiting always runs the weakened pick. Turn
   `UCI_LimitStrength` off for full strength, measured at about 2816 (2771-2861) on this scale on
-  2026-12-22 ([ledger](../Measurements/absolute-strength.md)).
+  2026-12-22 ([ledger](../Measurements/absolute-strength.md)) with the classical evaluation. The network, the
+  default since, is much stronger and not yet measured on this scale.
 - **More threads or a higher `MultiPV`** change play at the same `UCI_Elo`.
 
 **Game mode:** edit [game_settings.json](../StratChessEvolved/game_settings.json). Under
@@ -243,7 +244,9 @@ captures that delta pruning drops on their material gain (#1212). Each one that 
 gets a quiescence search; the first to beat alpha stops the razor, and the frame is searched normally. It
 applies at every razoring depth and does nothing while `Razoring` is off.
 
-`NnueEval` (check, default false) evaluates with the embedded network instead of the classical terms (#856).
+`NnueEval` (check, default true) evaluates with the embedded network instead of the classical terms (#856). It won
+96.7% of the points against them over 6,660 lab games at 10+0.1, at about 34% fewer nodes per second
+([ledger](../Measurements/ci-per-change.md)). `false` brings the classical evaluation back.
 `NnueScale` (spin, default 460, 1..4000) is the thousandths that turn the network's score into centipawns;
 the pruning margins are written in centipawns, so it also changes how much is pruned. While
 `UCI_LimitStrength` is on the search uses the classical evaluation whatever `NnueEval` says.

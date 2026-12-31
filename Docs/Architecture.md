@@ -233,9 +233,10 @@ see [EngineContracts](EngineContracts.md#search-internals).
 
 ## 4. Evaluation data flow
 
-`AIPerplex::evaluate()` is the one place the search picks an evaluation. This section describes the
-classical one, the default; `NnueEval=true` replaces it with `Nnue::State::Evaluate()` and
-`Evaluator::FromNetwork()`, which share only the dead-draw rule with it.
+`AIPerplex::evaluate()` is the one place the search picks an evaluation. By default that is
+the network: `Nnue::State::Evaluate()` and `Evaluator::FromNetwork()`. This section describes the classical
+one, which runs with `NnueEval=false` or while `UCI_LimitStrength` is on, and shares only the dead-draw rule
+with the network.
 
 ```mermaid
 flowchart LR

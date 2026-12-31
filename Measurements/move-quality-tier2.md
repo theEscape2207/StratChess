@@ -11,6 +11,9 @@ comparable against these — different corpus, different judge. The licensed com
 columns in the table below, which reproduce Tier 1 on exactly the rows the oracle judged. See the
 carve-out in [`README.md`](README.md).
 
+**2026-12-31: the network became the default evaluation (#856).** Every run dated before then scored moves with the
+classical evaluation, so its baselines and centipawn thresholds do not compare with a later run.
+
 ---
 
 ## Run 33989392373 — minor-piece outposts vs merge base

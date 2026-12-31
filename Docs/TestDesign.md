@@ -94,7 +94,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | **MoveFormatter** | `[formatter]` | `MoveFormatterTests.cpp` |
 | **TranspositionTable** | `[tt]` | `TTPackedMetadataTests.cpp`, `TTStoreProbeTests.cpp`, `TTTornPairTests.cpp`, `TTAllocationTests.cpp`, `TTReplacementTests.cpp` |
 | **Evaluation (Evaluator)** | `[eval]` | `EvalBasicTests.cpp`, `EvalSymmetryTests.cpp`, `EvalTermTests.cpp`, `EvalPawnAndTaperTests.cpp`, `EvalEndgameTests.cpp`, `EvalKingSafetyTests.cpp` |
-| Network evaluation: known scores from separate readings of the file, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: `threads4-nnue` in `tsan_smp_drive.py` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
+| Network evaluation: known scores from separate readings of the file, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: every `tsan_smp_drive.py` scenario but `threads4-classical` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
 | **Pawn-structure cache** | `[pawncache]` | `EvalPawnCacheTests.cpp` |
 | **Search regression (tactical)** | `[tactical]` | `TacticalTests.cpp` |
 | **Search regression (slow tier)** | `[tactical_full][slow]` | `TacticalFullTests.cpp` |
@@ -401,9 +401,9 @@ then call `Search(board, limits).best_move`. Check `m.from()` and `m.to()`.
 
 **Approach**: Same `GENERATE(from_range(...))` / `TacticalTestHelpers.h` pattern as the fast tier, depth 6.
 
-**Current positions (25)**: 2 mate-in-1 back-rank mates + 23 winning captures across diverse piece types (queen, rook, bishop, knight) and board regions. Every position was individually verified against the engine at depth 6 before committing.
+**Current positions (25)**: 2 mate-in-1 back-rank mates + 23 winning captures across diverse piece types (queen, rook, bishop, knight) and board regions. Every position was individually verified against the engine at depth 6 before committing. The two K+B against K+R rows accept a second move: Bc6+ forks king and rook and wins the same rook as Bxa8.
 
-**⚠ Technical debt — position diversity**: the initial 25 positions are dominated by simple hanging captures. Multi-move tactics (mate-in-2, forks, pins, discovered attacks) proved hard to construct with a *unique* best move at depth 6 for this engine's current tactical strength. As the engine improves, replace simpler captures with positions from the WAC-25 set or crafted M2 suites. The selection invariant (unique best move at the target depth, verified before committing) must be maintained.
+**⚠ Technical debt — position diversity**: the initial 25 positions are dominated by simple hanging captures. Multi-move tactics (mate-in-2, forks, pins, discovered attacks) proved hard to construct with a *unique* best move at depth 6 for this engine's current tactical strength. As the engine improves, replace simpler captures with positions from the WAC-25 set or crafted M2 suites. The selection invariant (unique best move at the target depth, or one named equal alternative, verified before committing) must be maintained.
 
 ---
 
@@ -419,6 +419,12 @@ Each item below is a standalone task. Do it when the corresponding feature is be
 Shared infrastructure (`AIPerlexTestFixture`, `SearchPlayerTestFixture`) lives
 in `StratChessTests/SearchTestFixture.h`, included by every `[search]` file. Each fixture name must
 match a `friend` declaration in the engine header it reaches into, so none of them can be renamed.
+
+**Which evaluation a test runs on.** Search tests run on the default, the network, and the fixture's `evaluate()`
+and `static_eval()` follow whatever the tuning selects. A test whose premise only classical scores produce calls
+`use_classical_evaluation()` and says why: two ProbCut cut tests, two quiescence tests on scaled or drawn endings, the
+quiescence correction-history store test and four razoring tests. A changed network or `NnueScale` would break them
+again. The strength-pick tests set `NnueEval=false` in their control search, because a limited search is classical.
 
 `IterationPolicyTests.cpp` enters the production value interface directly, with encoded moves and
 explicit thresholds. It requires no engine, Board, TT, clock or friend access. Independent expected
@@ -505,6 +511,9 @@ node budget count different things (see the comment on the poll in `pvs()`).
 A node-limit test must fail rather than hang when the mechanism regresses. Choose a depth cap the
 search can actually finish: with no working limit, the only remaining bound is the one-hour fallback
 clock, so a cap that is too deep turns a real defect into a CI timeout with no diagnostic.
+
+It must also prove the budget ran out, with `spent_node_budget()`. `search_is_aborted()` cannot: `Search()` latches
+the abort on every return. A cheaper tree otherwise finishes inside the budget and the test passes without an abort.
 
 **The abort-path regression test is `cmd_go: a node-limited search never reports a spliced pv`**
 (`[uci]`). It drives `go nodes N` over four budgets from `position startpos moves e2e4 e7e5 g1f3` and

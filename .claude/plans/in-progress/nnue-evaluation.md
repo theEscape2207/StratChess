@@ -160,11 +160,17 @@ Those helpers follow the active evaluation, which leaves the option list and 12 
 
 - **Four get a premise that holds with the network**, because they check TT and abort behaviour that
   should run on what ships: the two "bound inside the window does not change the value" tests get a wider
-  window, with the planted value itself required to be inside it; `fixed_nodes` gets a smaller budget and
-  still requires the abort; the abort in the first root frame gets a busier start position.
-- **Eight set `nnue_enabled = false` themselves**, with the reason: the two ProbCut tests that fail, the
-  two quiescence tests on scaled endings, the quiescence correction-history store test, and the three
-  razoring tests that fail. PR 3 reruns the search tests at a new scale before changing the default.
+  window, with the planted value itself required to be inside it; `fixed_nodes` gets a deeper depth cap, 10 for 8,
+  and still requires the budget to run out; the abort in the first root frame gets a busier start position.
+- **Nine set `nnue_enabled = false` themselves**, with the reason: the two ProbCut tests that fail, the
+  two quiescence tests on scaled endings, the quiescence correction-history store test, and four
+  razoring tests: the three that fail, and the flag-off control of one of them, where the network would not razor anyway. PR 3 reruns the search tests at a new scale before changing the default.
+
+PR 2 found two things this count missed. The strength-pick tests compare a limited search with a full-strength control,
+so D5 makes the control set `NnueEval=false`. And eight node-budget tests checked the abort through a flag that
+`Search()` sets on every return, so with the network's smaller tree some passed without aborting; they now check the
+node count, and those that no longer reached their budget got a deeper cap or a smaller budget. The TSan scenario `threads4-nnue` became
+`threads4-classical`, since every other scenario now runs the network.
 
 Everything else runs on what ships. The evaluation tests call `Evaluator` directly and are unaffected. The
 slow failure is two test positions, not a misplay: K+B against K+R, where the test expects `Bxa8` and the
@@ -172,7 +178,7 @@ network plays `Bc6+`, which forks king and rook and wins the same rook. Those tw
 `Docs/TestDesign.md` notes them as exceptions to its one-expected-move rule.
 
 Rejected: pinning the whole fixture, which would hide the search tests from the shipping evaluation.
-Rejected: rewriting the eight around network scores. Every #1217 network change would break them again.
+Rejected: rewriting the nine around network scores. Every #1217 network change would break them again.
 
 ## Assumptions I cannot verify from the code
 
