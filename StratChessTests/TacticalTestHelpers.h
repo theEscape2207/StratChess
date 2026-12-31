@@ -12,6 +12,7 @@ struct TacticalCase {
 	eSquare expected_from;
 	eSquare expected_to;
 	unsigned depth;
+	eSquare also_accepted_to = NO_SQUARE; // a second equally good move of the same piece
 };
 
 // Create a fresh concrete AIPerplex configured for tactical test use. The board is

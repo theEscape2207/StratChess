@@ -460,16 +460,16 @@ TEST_CASE("History pruning: an aborted search unwinds to the root board, determi
 	const std::string fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
 	constexpr int64_t node_budget = 20000;
 
-	AIPerlexTestFixture first(fen, /*max_depth=*/8);
+	AIPerlexTestFixture first(fen, /*max_depth=*/10);
 	first.set_history_pruning(2);
 	const Move first_move = first.search_with_nodes(node_budget);
 
 	REQUIRE_FALSE(first_move.is_null());
-	REQUIRE(first.search_is_aborted());
+	REQUIRE(first.spent_node_budget(node_budget));
 	REQUIRE(first.histprune_skips() > 0);
 	CHECK(first.search_board_restored());
 
-	AIPerlexTestFixture second(fen, /*max_depth=*/8);
+	AIPerlexTestFixture second(fen, /*max_depth=*/10);
 	second.set_history_pruning(2);
 	const Move second_move = second.search_with_nodes(node_budget);
 

@@ -703,6 +703,7 @@ TEST_CASE("Correction history: quiescence's best-move and end-of-node stores kee
 	// best-move cutoff; with beta out of reach it fails low and stores at the end of the node.
 	for (const int above_corrected : {50, 5'000}) {
 		AIPerlexTestFixture fix(kMixedFen);
+		fix.use_classical_evaluation(); // the network counts b8=Q in the stand-pat already
 		fix.set_correction_history(true);
 		fix.set_correction_history_qsearch(true);
 		fix.saturate_correction(+1);

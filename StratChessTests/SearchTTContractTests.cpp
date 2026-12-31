@@ -157,15 +157,16 @@ TEST_CASE("Qsearch - a MAIN bound inside the window does not change the value", 
 	// window can actually change the outcome.
 	const std::string fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
-	constexpr int alpha = -50;
+	constexpr int alpha = -5000;
 	constexpr int beta = 5000;
 
 	AIPerlexTestFixture clean(fen);
 	const int without_entry = clean.quiesce_node(alpha, beta, AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
 
-	// Strictly inside (alpha, beta), so it can never license a cutoff — only a narrowing.
+	// Strictly inside (alpha, beta), so it can never license a cutoff — only a narrowing. Asserted for the
+	// planted value too, not just for the node's own score.
 	REQUIRE(without_entry > alpha);
-	REQUIRE(without_entry < beta);
+	REQUIRE(without_entry + 200 < beta);
 
 	AIPerlexTestFixture seeded(fen);
 	seeded.store_main_entry(static_cast<int16_t>(without_entry + 200), /*depth=*/1, /*ply=*/0, BoundType::LOWER);
@@ -312,7 +313,7 @@ TEST_CASE("Search - a TT bound inside the window does not change the value", "[s
 	const std::string fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
 	constexpr int depth = 3;
-	constexpr int alpha = -50;
+	constexpr int alpha = -5000;
 	constexpr int beta = 5000;
 
 	AIPerlexTestFixture clean(fen);

@@ -661,7 +661,7 @@ class AIPerlexTestFixture {
 
 	// The same static evaluation the guard compares against beta, so a test can compute the exact
 	// margin boundary instead of guessing at one.
-	int static_eval() const { return ai->evaluator_.Evaluate(ai->td_.board); }
+	int static_eval() const { return ai->evaluate(ai->td_); }
 
 	int64_t singular_eligible() const { return ai->td_.telemetry.singular.eligible; }
 	int64_t singular_verifications() const { return ai->td_.telemetry.singular.verifications; }
@@ -1056,7 +1056,7 @@ class AIPerlexTestFixture {
 	}
 
 	// Static evaluation of the fixture's board — the value stand-pat would have used.
-	int evaluate() const { return ai->evaluator_.Evaluate(board_); }
+	int evaluate() const { return evaluate(board_); }
 
 	// The margin delta pruning adds to its bound. Read rather than hardcoded so a
 	// test can place alpha exactly at the pruning threshold without pinning a
@@ -1120,7 +1120,11 @@ class AIPerlexTestFixture {
 	}
 	const ProbCutStats& probcut_stats() const { return ai->td_.telemetry.probcut; }
 
+	// For a frame driven directly: Search() latches the abort on every return, so after one this is always
+	// true and spent_node_budget() is the question to ask.
 	bool search_is_aborted() const { return ai->control_.IsAborted(); }
+	// Whether the last node-limited Search() ran out of nodes rather than out of depth.
+	bool spent_node_budget(int64_t nodes) const { return mainnodes() + qnodes() >= nodes; }
 
 	// The same search, but handing back the whole result. The abort tests need game_state and
 	// best_move together, and Threads=1 so the node poll is the only thing that stops it.
@@ -1149,16 +1153,18 @@ class AIPerlexTestFixture {
 		return ai->td_.pv_table.get_pv_move(0);
 	}
 	int64_t multipv_rank1_resorted() const { return ai->multipv_rank1_resorted_; }
-	// The classical evaluation of any board, from its side to move: what a stand-pat there returns with
-	// NnueEval off.
-	int evaluate(const Board& board) const { return ai->evaluator_.Evaluate(board); }
-
-	// What a search frame on the fixture's board would evaluate it to, with the evaluation the tuning selects.
-	int search_evaluation() const
+	// Any board as a search frame would evaluate it, from its side to move, with the evaluation the tuning
+	// selects. The worker's own board is put back.
+	int evaluate(const Board& board) const
 	{
-		ai->td_.board = board_;
-		return ai->evaluate(ai->td_);
+		const Board searched = ai->td_.board;
+		ai->td_.board = board;
+		const int score = ai->evaluate(ai->td_);
+		ai->td_.board = searched;
+		return score;
 	}
+	// For a test whose premise needs classical scores; each use says which (Docs/TestDesign.md).
+	void use_classical_evaluation() const { ai->tuning_.nnue_enabled = false; }
 
 	static bool verbose_logging(const AIPerplex& ai) { return ai.verbose_logging_; }
 	static const SearchTuning& tuning(const AIPerplex& ai) { return ai.tuning_; }

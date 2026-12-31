@@ -425,8 +425,9 @@ TEST_CASE("SearchTelemetry - an aborted search leaves the LMR nesting depths bal
 	STATIC_REQUIRE(kSearchProfileCompiled);
 	AIPerlexTestFixture fix(KIWIPETE_FEN, 12);
 
-	REQUIRE_FALSE(fix.search_with_nodes(200'000).is_null());
-	REQUIRE(fix.search_is_aborted());
+	constexpr int64_t node_budget = 200'000;
+	REQUIRE_FALSE(fix.search_with_nodes(node_budget).is_null());
+	REQUIRE(fix.spent_node_budget(node_budget));
 	REQUIRE(fix.lmr_profile().reduced > 0);
 	CHECK(fix.lmr_profile().reduced_nesting == 0);
 	CHECK(fix.lmr_profile().research_nesting == 0);
@@ -667,15 +668,14 @@ static int64_t poll_ticks_at_depth(const std::string& fen, int depth)
 	return probe.poll_ticks();
 }
 
-// Kiwipete: 48 root moves, and enough hanging material that quiescence keeps going under most of
-// them. Chosen because its depth-1 iteration costs more than one poll interval -- the only shape of
-// position where a node limit can abort before any root frame has adjudicated.
+// Enough hanging material on both sides that quiescence keeps going under most root moves. Chosen because
+// its depth-1 iteration costs about eight poll intervals: only where it costs more than one can a node limit
+// abort before any root frame has adjudicated. Kiwipete costs a third of one with the network.
 //
-// The tests below pin see_pruning_enabled off, because with it on this iteration costs 1008 ticks
-// and no legal position in the repository's corpora is dearer. The flag is irrelevant to what they
-// assert -- they are about the verdict carrier, not about pruning -- so pinning it stops a search
-// that gets cheaper from silently converting these into tests of something else.
-static constexpr const char* BUSY_FEN = KIWIPETE_FEN;
+// The test below turns see_pruning_enabled off, which is irrelevant to what it asserts -- it is about the
+// verdict carrier, not about pruning -- so that a search that gets cheaper does not silently convert it
+// into a test of something else.
+static constexpr const char* BUSY_FEN = "r3k2r/pbp2pp1/5n2/1p6/3P1b1p/1B2N1Pq/PP1PQP1P/R1B2RK1 w kq - 1 2";
 static constexpr int64_t POLL_INTERVAL = 1024; // poll_search_limits(): (++nodes_since_check & 1023)
 
 TEST_CASE("AIPerplex - init_search resets the root verdict before any node runs", "[search]")
@@ -815,12 +815,12 @@ TEST_CASE("Search - a move frontier futility skips is not a main node", "[search
 
 TEST_CASE("Search - fixed_nodes stops within one poll interval past the budget", "[search][nodes][search_control]")
 {
-	// After 1.e4 e5 2.Nf3, black to move. max_depth=8 is chosen so that this test
-	// fails rather than hangs if the poll ever stops firing: a full depth-8 search
-	// here costs far more than the budget, so a broken limit overshoots the upper
+	// After 1.e4 e5 2.Nf3, black to move. max_depth=10 is chosen so that this test
+	// fails rather than hangs if the poll ever stops firing: a full depth-10 search
+	// here costs about three times the budget, so a broken limit overshoots the upper
 	// bound below and goes red in about a second — while with a working limit the
-	// search still stops on nodes, mid-iteration, well before depth 8.
-	AIPerlexTestFixture fix("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", /*max_depth=*/8);
+	// search still stops on nodes, mid-iteration, before depth 10.
+	AIPerlexTestFixture fix("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", /*max_depth=*/10);
 
 	constexpr int64_t node_budget = 20000;
 	const Move move = fix.search_with_nodes(node_budget);
@@ -828,7 +828,6 @@ TEST_CASE("Search - fixed_nodes stops within one poll interval past the budget",
 
 	const int64_t total_nodes = fix.mainnodes() + fix.qnodes();
 	CHECK(total_nodes >= node_budget);
-	CHECK(fix.search_is_aborted());
 	// Loose on purpose: the limit is observed only at multiples of 1024, and during
 	// the abort collapse the parent pvs()/quiescence() frames each add their own
 	// nodes before unwinding. Do not tighten without re-deriving the bound.
@@ -843,12 +842,13 @@ TEST_CASE("Search - fixed_nodes is deterministic across repeated searches", "[se
 	const std::string fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2";
 	constexpr int64_t node_budget = 20000;
 
-	AIPerlexTestFixture first(fen, /*max_depth=*/8);
+	AIPerlexTestFixture first(fen, /*max_depth=*/10);
 	const Move first_move = first.search_with_nodes(node_budget);
 	REQUIRE_FALSE(first_move.is_null());
+	REQUIRE(first.spent_node_budget(node_budget));
 	const int64_t first_total = first.mainnodes() + first.qnodes();
 
-	AIPerlexTestFixture second(fen, /*max_depth=*/8);
+	AIPerlexTestFixture second(fen, /*max_depth=*/10);
 	const Move second_move = second.search_with_nodes(node_budget);
 	REQUIRE_FALSE(second_move.is_null());
 	const int64_t second_total = second.mainnodes() + second.qnodes();

@@ -64,9 +64,11 @@ namespace {
 	// anything about pruning: both scale magnitudes are tuning parameters Eval.h reserves
 	// the right to change, and a retune that erased the discontinuity would otherwise fail
 	// in the pruning assertion and read as a search bug.
-	int capture_value(const char* resulting_fen)
+	int capture_value(const char* resulting_fen, bool classical = false)
 	{
 		const AIPerlexTestFixture after(resulting_fen);
+		if (classical)
+			after.use_classical_evaluation();
 		// A FEN Board rejects -- an illegal one included -- leaves an empty board, which scores
 		// zero and so satisfies every premise these are used for. Release does not assert on the
 		// rejection, so without this the case passes while testing nothing.
@@ -81,11 +83,13 @@ TEST_CASE("Qsearch - a capture that leaves a scaled endgame class is not pruned"
 	// K+R+N vs K+R is scaled to a quarter, so the stand-pat is a fraction of the material.
 	// Nxh4 takes the defender's rook and leaves the class, restoring the full multiplier.
 	AIPerlexTestFixture fix("4k3/8/8/8/7r/5N2/8/R3K3 w - - 0 1");
+	fix.use_classical_evaluation(); // only its endgame scales make the jump
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_ROOK);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
-	REQUIRE(capture_value("4k3/8/8/8/7N/8/8/R3K3 b - - 0 1") > alpha); // premise: Nxh4 beats the bound
+	// Premise: Nxh4 beats the bound.
+	REQUIRE(capture_value("4k3/8/8/8/7N/8/8/R3K3 b - - 0 1", /*classical=*/true) > alpha);
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);
@@ -205,6 +209,8 @@ TEST_CASE("Qsearch - SEE does not discard a sacrifice into a drawn class", "[sea
 	// a scaled class it discards exactly the sacrifices whose value IS the class change.
 	// This case needs no scale factors; the exact-draw classes alone produce it.
 	AIPerlexTestFixture fix("4k3/8/8/8/1n6/3n4/8/3R2K1 w - - 0 1");
+	// With the network Black's stand-pat after Rxd3 is slightly positive, so Black never enters the draw.
+	fix.use_classical_evaluation();
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int stand_pat = fix.evaluate();

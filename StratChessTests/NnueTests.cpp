@@ -233,8 +233,8 @@ TEST_CASE("Network scores stay inside the finite band and dead draws take the dr
 		REQUIRE_FALSE(fix.ai->SetTuning(tuning).has_value());
 		fix.set_contempt(20);
 		fix.set_root_color(WHITE);
-		CHECK(fix.search_evaluation() == -20);
+		CHECK(fix.evaluate() == -20);
 		fix.set_root_color(BLACK);
-		CHECK(fix.search_evaluation() == 20);
+		CHECK(fix.evaluate() == 20);
 	}
 }

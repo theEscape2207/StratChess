@@ -373,7 +373,7 @@ TEST_CASE("Capture SEE pruning: an aborted search unwinds to the root board, det
 	const Move first_move = first.search_with_nodes(node_budget);
 
 	REQUIRE_FALSE(first_move.is_null());
-	REQUIRE(first.search_is_aborted());
+	REQUIRE(first.spent_node_budget(node_budget));
 	REQUIRE(first.capture_see_skips() > 0);
 	CHECK(first.search_board_restored());
 
