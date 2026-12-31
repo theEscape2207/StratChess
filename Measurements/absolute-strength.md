@@ -13,8 +13,44 @@ Read a rating with these limits:
 - It depends on the opponents chosen: lopsided opponents pull it down. Compare two runs through the
   shift at shared opponents, never by subtracting their overall ratings.
 
-**2026-12-31: the network became the default evaluation (#856).** Every run dated before then measured the classical
-evaluation; the network has not been measured on this scale yet.
+**2026-12-31: the network became the default evaluation (#856).** Runs dated before then measured the classical
+evaluation.
+
+## 2026-12-31 -- candidate e37cbb23 (#856) (240 games)
+
+| SF `UCI_Elo` | Games | Openings | W-D-L | Score | Elo | 95% CI | Depth median (p10-p90) | Missing comments |
+|---|---|---|---|---|---|---|---|---|
+| 2800 | 60 | 15 | 53-5-2 | 92.5% | 3236 | [3125, 3436] | 17 (15-20) | 0 |
+| 3000 | 60 | 15 | 36-23-1 | 79.2% | 3232 | [3176, 3301] | 17 (15-20) | 0 |
+| 3100 | 60 | 15 | 18-36-6 | 60.0% | 3170 | [3112, 3234] | 18 (15-20) | 0 |
+| 3190 | 60 | 15 | 8-43-9 | 49.2% | 3184 | [3132, 3237] | 17 (15-20) | 0 |
+| **all** | 240 | 30 | 115-107-18 | 70.2% | **3197** | [3166, 3226] | 17 (15-20) | 0 |
+
+| Shift vs 2026-12-22 (3bcc16fa), same openings | Elo | 95% CI |
+|---|---|---|
+| SF 2800 | +354 | [+241, +532] |
+| SF 3000 | +408 | [+332, +503] |
+| **mean** | **+381** | [+296, +493] |
+
+### Row detail
+
+Why: the first rating with the network evaluation. The shift covers every engine change since 3bcc16fa, the
+search changes included, so it is not the network's gain alone.
+
+3190 is the highest level Stockfish's `UCI_Elo` offers, and StratChess scored level with it. A stronger
+StratChess will need another instrument, since every opponent left would be weaker than it.
+
+Conditions: 60+0.6, `Threads=1`, `Hash=64`, `SyzygyPath=none`, concurrency 8 on POMELO24, `openings-250.pgn`,
+Stockfish `sf_19` (the same executable as the 2026-12-22 run). Candidate
+`build/windows-clang-cl/StratChessEvolved.exe` at e37cbb23 (sha256 02007ff24a23…); its engine source is main at
+35ccc863. 96.4 min. No time loss, illegal move, disconnect or stall.
+
+The run repeats the 2026-12-22 opening order and seed. 3100 was added to the planned 2800, 3000 and 3190 so
+that 2800 and 3000 fall in opponent slots that replay their own openings from that run. Pairs of opponents
+share a set again (2800 with 3000, 3100 with 3190), so the run holds 30 distinct openings.
+
+Reproduce with `fit_full_strength.py <logs/elo/calibration/20261231-141527-full> --baseline
+<logs/elo/calibration/20261222-115346-full>` (local only).
 
 ## 2026-12-22 -- candidate 3bcc16fa (#1136) (240 games)
 

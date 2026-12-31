@@ -24,12 +24,12 @@ or documentation structure changes. -->
 
 ## Strength
 
-Roughly **2600–2700 Elo** on Stockfish's `UCI_Elo` scale, which approximates CCRL Blitz, ±150.
-That comes from a 240-game scouting gauntlet against Stockfish 19 with `UCI_LimitStrength` on
-(60+0.6, one thread, November 2026), before the network evaluation, which beat the classical one by
-far more than that margin in self-play; the scale has not been re-measured since. It is a bracket, not a
-rating-list entry. Engine ratings are not human ratings. Development tracks relative Elo against pinned
-reference builds ([Measurements/](Measurements/)).
+Roughly **3200 Elo** on Stockfish 19's `UCI_Elo` scale, from a 240-game gauntlet against Stockfish with
+`UCI_LimitStrength` on (60+0.6, one thread, December 2026;
+[details](Measurements/absolute-strength.md)). It is not a rating-list entry: at this time control
+Stockfish likely plays below its label, so a list such as CCRL may well rate StratChess lower. Engine
+ratings are not human ratings. Development tracks relative Elo against pinned reference builds
+([Measurements/](Measurements/)).
 
 ## Building
 
