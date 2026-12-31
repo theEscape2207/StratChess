@@ -669,8 +669,8 @@ static int64_t poll_ticks_at_depth(const std::string& fen, int depth)
 }
 
 // Enough hanging material on both sides that quiescence keeps going under most root moves. Chosen because
-// its depth-1 iteration costs about eight poll intervals: only where it costs more than one can a node limit
-// abort before any root frame has adjudicated. Kiwipete costs a third of one with the network.
+// its depth-1 iteration costs several poll intervals: only where it costs more than one can a node limit
+// abort before any root frame has adjudicated.
 //
 // The test below turns see_pruning_enabled off, which is irrelevant to what it asserts -- it is about the
 // verdict carrier, not about pruning -- so that a search that gets cheaper does not silently convert it
@@ -817,7 +817,7 @@ TEST_CASE("Search - fixed_nodes stops within one poll interval past the budget",
 {
 	// After 1.e4 e5 2.Nf3, black to move. max_depth=10 is chosen so that this test
 	// fails rather than hangs if the poll ever stops firing: a full depth-10 search
-	// here costs about three times the budget, so a broken limit overshoots the upper
+	// here costs far more than the budget, so a broken limit overshoots the upper
 	// bound below and goes red in about a second — while with a working limit the
 	// search still stops on nodes, mid-iteration, before depth 10.
 	AIPerlexTestFixture fix("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", /*max_depth=*/10);

@@ -48,15 +48,6 @@ namespace {
 		fix.set_probcut(true, kMargin);
 		return fix;
 	}
-
-	// The classical evaluation scores K+R v K far above the bar; the network leaves it near +200, so there
-	// the capture that wins the queen does not cut.
-	AIPerlexTestFixture classical_cut_fixture()
-	{
-		AIPerlexTestFixture fix = cut_fixture();
-		fix.use_classical_evaluation();
-		return fix;
-	}
 } // namespace
 
 TEST_CASE("ProbCut: each guard refuses a frame on its own", "[search][probcut]")
@@ -125,10 +116,10 @@ TEST_CASE("ProbCut: the TT skips a MAIN entry as deep as the store and below the
 
 TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the capture", "[search][probcut]")
 {
-	const AIPerlexTestFixture fix = classical_cut_fixture();
+	const AIPerlexTestFixture fix = cut_fixture();
 	fix.arm_clock();
 
-	constexpr int beta = 1;
+	constexpr int beta = -kMargin; // the bar is 0, which K+R v K clears by a wide margin
 	CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, /*is_pv_node=*/false) == beta);
 	CHECK(fix.probcut_stats().cutoffs == 1);
 	CHECK(fix.probcut_stats().probes == 1);
@@ -146,14 +137,14 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
 // between beta and probcut_beta, so passing beta or the pre-IIR depth would change the verdict.
 TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and option", "[search][probcut]")
 {
-	constexpr int beta = 1;
+	constexpr int beta = -kMargin;
 	constexpr int16_t between = beta + kMargin / 2;
 
 	SECTION("an UPPER or EXACT entry at depth - 3 skips the attempt")
 	{
 		for (const BoundType bound : {BoundType::UPPER, BoundType::EXACT}) {
 			CAPTURE(bound);
-			const AIPerlexTestFixture fix = classical_cut_fixture();
+			const AIPerlexTestFixture fix = cut_fixture();
 			fix.store_main_entry(between, kSearchedDepth - 3, kPly, bound);
 			fix.arm_clock();
 			fix.search_node(kFrameDepth, kPly, beta - 1, beta, false);
@@ -164,7 +155,7 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 	}
 	SECTION("an UPPER entry one shallower does not")
 	{
-		const AIPerlexTestFixture fix = classical_cut_fixture();
+		const AIPerlexTestFixture fix = cut_fixture();
 		fix.store_main_entry(between, kSearchedDepth - 4, kPly, BoundType::UPPER);
 		fix.arm_clock();
 		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
@@ -173,7 +164,7 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 	}
 	SECTION("a LOWER entry at depth - 3 does not")
 	{
-		const AIPerlexTestFixture fix = classical_cut_fixture();
+		const AIPerlexTestFixture fix = cut_fixture();
 		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
 		fix.arm_clock();
 		CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, false) == beta);
@@ -183,7 +174,7 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 	}
 	SECTION("with ProbCutTtSkipProvenOnly off a LOWER entry at depth - 3 skips it too")
 	{
-		const AIPerlexTestFixture fix = classical_cut_fixture();
+		const AIPerlexTestFixture fix = cut_fixture();
 		fix.set_probcut_tt_skip_proven_only(false);
 		fix.store_main_entry(between, kSearchedDepth - 3, kPly, BoundType::LOWER);
 		fix.arm_clock();
@@ -194,7 +185,7 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 	}
 }
 
-// Rxd5 wins a queen, about 900 on SEE's scale; from an eval near -400 a bar of 1100 needs some 1500.
+// Rxd5 wins a queen, about 900 on SEE's scale; from an eval below zero a bar of 1100 needs more.
 TEST_CASE("ProbCut: a capture SEE says cannot reach the bar gets no pre-test", "[search][probcut]")
 {
 	constexpr int beta = 900;

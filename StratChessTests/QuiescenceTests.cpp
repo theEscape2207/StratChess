@@ -64,17 +64,15 @@ namespace {
 	// anything about pruning: both scale magnitudes are tuning parameters Eval.h reserves
 	// the right to change, and a retune that erased the discontinuity would otherwise fail
 	// in the pruning assertion and read as a search bug.
-	int capture_value(const char* resulting_fen, bool classical = false)
+	int capture_value(const AIPerlexTestFixture& fix, const char* resulting_fen)
 	{
-		const AIPerlexTestFixture after(resulting_fen);
-		if (classical)
-			after.use_classical_evaluation();
+		const Board after(resulting_fen);
 		// A FEN Board rejects -- an illegal one included -- leaves an empty board, which scores
 		// zero and so satisfies every premise these are used for. Release does not assert on the
 		// rejection, so without this the case passes while testing nothing.
-		REQUIRE(after.board_.GetMaterialScore(WHITE) + after.board_.GetMaterialScore(BLACK) >
+		REQUIRE(after.GetMaterialScore(WHITE) + after.GetMaterialScore(BLACK) >
 		        2 * g_iPieceValues[ePiece::WHITE_KING >> 1]);
-		return -after.evaluate();
+		return -fix.evaluate(after);
 	}
 } // namespace
 
@@ -89,7 +87,7 @@ TEST_CASE("Qsearch - a capture that leaves a scaled endgame class is not pruned"
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_ROOK);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
 	// Premise: Nxh4 beats the bound.
-	REQUIRE(capture_value("4k3/8/8/8/7N/8/8/R3K3 b - - 0 1", /*classical=*/true) > alpha);
+	REQUIRE(capture_value(fix, "4k3/8/8/8/7N/8/8/R3K3 b - - 0 1") > alpha);
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);
@@ -100,14 +98,13 @@ TEST_CASE("Qsearch - a capture that enters a scaled endgame class is not pruned"
 {
 	// The mirror direction, and the one a pawn-based guard cannot catch: the parent still
 	// HAS a pawn. Rxa2 kills Black's last pawn and lands in the scaled K+R vs K+R+N class,
-	// and because scaling pulls a score toward zero, that is a large gain for the side
-	// behind.
+	// and because that class scores near zero, that is a large gain for the side behind.
 	AIPerlexTestFixture fix("8/8/8/3k4/7r/5n2/p7/R1K5 w - - 0 1");
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_PAWN);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
-	REQUIRE(capture_value("8/8/8/3k4/7r/5n2/R7/2K5 b - - 0 1") > alpha); // premise: Rxa2 beats the bound
+	REQUIRE(capture_value(fix, "8/8/8/3k4/7r/5n2/R7/2K5 b - - 0 1") > alpha); // premise: Rxa2 beats the bound
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);
@@ -124,7 +121,7 @@ TEST_CASE("Qsearch - a capture that enters the wrong-bishop fortress is not prun
 
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_KNIGHT);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
-	REQUIRE(capture_value("8/1k6/8/P1K1B3/8/8/8/8 w - - 0 1") > alpha); // premise: Kxb7 beats the bound
+	REQUIRE(capture_value(fix, "8/1k6/8/P1K1B3/8/8/8/8 w - - 0 1") > alpha); // premise: Kxb7 beats the bound
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);
@@ -142,7 +139,7 @@ TEST_CASE("Qsearch - the fortress is guarded however many rook pawns it has", "[
 
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_BISHOP);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
-	REQUIRE(capture_value("8/1k6/8/P1K5/P7/P7/P2B4/8 w - - 0 1") > alpha); // premise: Kxb7 beats the bound
+	REQUIRE(capture_value(fix, "8/1k6/8/P1K5/P7/P7/P2B4/8 w - - 0 1") > alpha); // premise: Kxb7 beats the bound
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);

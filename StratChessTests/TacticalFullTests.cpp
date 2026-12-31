@@ -1,7 +1,7 @@
 // TacticalFullTests.cpp — extended tactical suite [tactical_full][slow]
 //
 // Runs ~25 positions at depth 6 (< 60 s total in Release).
-// Each position has a single forced best move verified against the engine.
+// Each position has a forced best move verified against the engine.
 //
 // Selection invariant: every position in kSlowCases must have a unique best move
 // at depth 6, or name its one equal alternative. Verify with: go depth 6 on each

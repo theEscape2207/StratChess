@@ -230,11 +230,13 @@ TEST_CASE("Contempt - the drawn value reaches only what the evaluator settles as
 // The friend makes AIPerplex the only WRITER; it says nothing about when. The rest of the safety
 // argument is positional — publish_draw_scores() runs before any helper exists — and a full search
 // at Threads > 1 is the only thing that can fail if the call is ever moved below the spawn block.
-// The position matters: every leaf here reads dead_draw_score_, and the contempt is non-zero, so the
+// Only the classical evaluation reads dead_draw_score_; the network path asks draw_score(). The
+// position matters: every leaf here reads it, and the contempt is non-zero, so the
 // write is one tsan reports rather than a benign store of the value already in the array.
 TEST_CASE("Contempt - the drawn value is published before the helper threads start", "[search][contempt][smp]")
 {
 	AIPerlexTestFixture fix(FEN_DEAD_DRAWN_WHITE, 4);
+	fix.use_classical_evaluation();
 	fix.set_contempt(20);
 
 	const SearchResult result = fix.get_move_at_threads(4, 4);
