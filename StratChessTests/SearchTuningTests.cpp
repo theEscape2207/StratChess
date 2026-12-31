@@ -904,7 +904,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name Contempt type spin default 0 min 0 max 100",
 	    "option name StabilityTimeFloor type spin default 50 min 10 max 100",
 	    "option name NnueEval type check default true",
-	    "option name NnueScale type spin default 460 min 1 max 4000",
+	    "option name NnueScale type spin default 450 min 1 max 4000",
 	};
 	CHECK(SearchTuningSchema::UciOptionLines() == expected);
 }

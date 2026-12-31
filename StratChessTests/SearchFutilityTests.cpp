@@ -21,9 +21,9 @@ namespace {
 	// class the material floor exists for.
 	constexpr const char* kZugzwangFen = "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1";
 
-	// White a queen and a bishop up against a bare king, so the static evaluation clears any
+	// White a queen, a bishop and three pawns up against a bare king, so the static evaluation clears any
 	// small beta by far more than the margin. Two non-pawn pieces, so the material floor passes.
-	constexpr const char* kWinningFen = "4k3/8/8/8/8/8/8/3QKB2 w - - 0 1";
+	constexpr const char* kWinningFen = "4k3/8/8/8/8/8/PPP5/3QKB2 w - - 0 1";
 
 	// A composed stalemate that clears every guard: White to move, not in check, no legal move,
 	// and two non-pawn pieces so the material floor does not save it. Verified stalemate against

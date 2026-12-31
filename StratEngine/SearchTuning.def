@@ -228,7 +228,7 @@ TUNING_FIELD(int,     stability_time_floor, 50, 10, 100, true, "StabilityTimeFlo
 // turns its output into the centipawns the margins above are written in. Changing it moves the evaluation
 // against all of them at once, and against what stays fixed: SEE values and the correction cap.
 TUNING_FLAG(nnue_enabled, true, false, true, true, "NnueEval", true)
-TUNING_FIELD(int,     nnue_scale, 460, 1, 4000, true, "NnueScale", true)
+TUNING_FIELD(int,     nnue_scale, 450, 1, 4000, true, "NnueScale", true)
 
 // clang-format on
 

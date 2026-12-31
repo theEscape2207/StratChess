@@ -306,14 +306,14 @@ TEST_CASE("cmd_eval: reports the evaluation the search would use", "[uci][nnue]"
 	UciHandlerTestFixture fix;
 	const auto eval = [&] { return fix.capture([&] { fix.eval(); }); };
 	fix.setoption("setoption name NnueEval value true");
-	fix.setoption("setoption name NnueScale value 460");
+	fix.setoption("setoption name NnueScale value 450");
 	// White is a queen up and Black is to move, so a lost sign or scale shows.
 	fix.position("position fen rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1");
 
 	const auto check_network = [&](const std::string& out) {
 		CHECK(out.starts_with("evaluation: network\n"));
-		CHECK(extract_cp_score(out, "static eval:") == -531);
-		CHECK(extract_cp_score(out, "white pov:") == 531);
+		CHECK(extract_cp_score(out, "static eval:") == -646);
+		CHECK(extract_cp_score(out, "white pov:") == 646);
 		CHECK(out.find('|') == std::string::npos);
 	};
 	check_network(eval());
