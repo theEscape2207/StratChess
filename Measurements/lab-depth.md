@@ -191,3 +191,16 @@ Elo and the minor-piece table −0.04 at +5.9, as #1011 and the non-pawn steps d
 searched shallower at the same nominal depth, so the script's speed conversion does not apply; the
 run measured +21.43 Elo. The gain in depth shrinks through the game, from +1.35 at own moves 0-9 to
 +0.78 at 40+.
+
+**Trend, 2026-12-27 to 2026-12-31: the network evaluation costs about 0.45 plies.** Reference mean depth was
+14.65 in the last classical run (52557089983, 89f9b586) and **14.19** in the first run with the network on both
+sides (52946020925, 35ccc863 at `NnueScale` 460). Compare later runs with 14.19. The paired Δ of
+52850667689 agrees, −0.44 at +586 Elo.
+
+**52850667689 is not a pure speed reading.** The network runs at about 34% fewer nodes per second, which at a
+branching factor of 1.57 would cost about 0.9 plies. It lost half that, so its tree is probably smaller at equal
+depth; the factor was measured on the classical tree. The loss shrinks through the game, from −0.63 at own moves
+0-9 to −0.09 at 40+, where few of these lopsided games arrived.
+
+**52946020925 has no row, being a screen without a winner:** `NnueScale` 370, 575 and 690 read 14.06, 14.30 and
+14.30 against 14.19. The larger scales read deeper and lost Elo.
