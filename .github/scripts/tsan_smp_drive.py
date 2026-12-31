@@ -72,11 +72,12 @@ SCENARIOS = {
         'ucinewgame', 'isready',
         f'position fen {ROOK_ENDGAME}', 'go depth 8',
     ],
-    # Each thread patches its own network accumulators, and they outlive the root change.
-    'threads4-nnue': [
+    # Every other scenario runs the default network evaluation, whose per-thread accumulators outlive
+    # a root change. This one keeps the classical evaluation and its per-thread pawn cache covered.
+    'threads4-classical': [
         'uci', 'setoption name Threads value 4',
-        'setoption name NnueEval value true', 'isready',
-        '@expect info string NnueEval true',
+        'setoption name NnueEval value false', 'isready',
+        '@expect info string NnueEval false',
         'position startpos', 'go depth 7',
         f'position fen {KIWIPETE}', 'go depth 6',
     ],
