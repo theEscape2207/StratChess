@@ -1,10 +1,11 @@
 // TacticalFullTests.cpp — extended tactical suite [tactical_full][slow]
 //
 // Runs ~25 positions at depth 6 (< 60 s total in Release).
-// Each position has a single forced best move verified against the engine.
+// Each position has a forced best move verified against the engine.
 //
 // Selection invariant: every position in kSlowCases must have a unique best move
-// at depth 6. Verify with: go depth 6 on each FEN before committing new positions.
+// at depth 6, or name its one equal alternative. Verify with: go depth 6 on each
+// FEN before committing new positions.
 //
 // See Docs/TestDesign.md §Phase 0 for rationale.
 
@@ -29,7 +30,7 @@ static constexpr TacticalCase kSlowCases[] = {
     {"capture: Qxb8 (pawn cover)", "1r4k1/5ppp/8/8/8/1Q6/5PPP/6K1 w - - 0 1", b3, b8, 6},
 
     // — Winning captures (hanging pieces) ————————————————————————————————————
-    {"capture: Bxa8 (diagonal)", "r3k3/8/8/3B4/8/8/8/4K3 w - - 0 1", d5, a8, 6},
+    {"capture: Bxa8 (diagonal)", "r3k3/8/8/3B4/8/8/8/4K3 w - - 0 1", d5, a8, 6, c6}, // Bc6+ forks king and rook
     {"capture: Nxa8", "r3k3/8/1N6/8/8/8/8/4K3 w - - 0 1", b6, a8, 6},
     {"capture: Rxb8", "1r2k3/8/8/8/8/8/8/1R2K3 w - - 0 1", b1, b8, 6},
     {"capture: Qxd8 (wins queen)", "3q1k2/8/8/8/8/8/8/3QK3 w - - 0 1", d1, d8, 6},
@@ -39,7 +40,7 @@ static constexpr TacticalCase kSlowCases[] = {
     {"capture: Qxb8 (corner rook)", "1r4k1/8/8/8/8/8/8/1Q4K1 w - - 0 1", b1, b8, 6},
     {"capture: Rxc8", "2r3k1/8/8/8/8/8/8/2R3K1 w - - 0 1", c1, c8, 6},
     {"capture: Qxa7 (rank 7 rook)", "4k3/r7/8/8/8/8/8/Q3K3 w - - 0 1", a1, a7, 6},
-    {"capture: Bxa8 (long diagonal)", "r3k3/8/8/8/8/5B2/8/4K3 w - - 0 1", f3, a8, 6},
+    {"capture: Bxa8 (long diagonal)", "r3k3/8/8/8/8/5B2/8/4K3 w - - 0 1", f3, a8, 6, c6}, // as above
     {"capture: Rxa8", "r3k3/8/8/8/8/8/8/R3K3 w - - 0 1", a1, a8, 6},
     {"capture: Qxd4 (bishop)", "4k3/8/8/8/3b4/8/8/3QK3 w - - 0 1", d1, d4, 6},
     {"capture: Qxc2 (bishop)", "4k3/8/8/8/8/8/2b5/3QK3 w - - 0 1", d1, c2, 6},
@@ -65,7 +66,7 @@ TEST_CASE("Tactical - slow suite", "[tactical_full][slow]")
 	Move m = ai->Search(board, SearchLimits::fixed_depth(static_cast<int>(tc.depth))).best_move;
 
 	REQUIRE(m.from() == tc.expected_from);
-	REQUIRE(m.to() == tc.expected_to);
+	REQUIRE((m.to() == tc.expected_to || m.to() == tc.also_accepted_to));
 }
 
 // ---------------------------------------------------------------------------

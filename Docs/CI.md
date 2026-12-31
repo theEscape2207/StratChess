@@ -249,7 +249,8 @@ than letting a Windows build look instrumented when it is not.
 `.github/scripts/tsan_smp_drive.py`, which drives nine multi-threaded scenarios over UCI at
 `Threads=4`, `8` and `16` — including an externally requested `stop` and a time-managed `movetime`
 abort, the two paths where a search ends on something other than its own depth limit, a search that
-probes the fixture tablebases on every thread, and one that evaluates with the network. The drive, not
+probes the fixture tablebases on every thread, and one on the classical evaluation, where the rest run the
+network. The drive, not
 the build, is what the job costs; it runs under the longest Build-tier job either way, so it adds no
 wall-clock time to a PR. Same trigger as `build-linux`: a Build-tier change to `CMakeLists.txt` is
 what breaks the sanitizer wiring.

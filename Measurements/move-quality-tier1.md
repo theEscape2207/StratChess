@@ -11,6 +11,9 @@ above it still binds — a profile is only ever read against other profiles in t
 against a Tier 2 profile of a *different* run. The licensed cross-tier comparison is the `self`
 columns inside a Tier 2 table, which score exactly the rows the oracle judged.
 
+**2026-12-31: the network became the default evaluation (#856).** Every run dated before then scored moves with the
+classical evaluation, so its baselines and centipawn thresholds do not compare with a later run.
+
 ---
 
 ## Run 33215162562 — baseline

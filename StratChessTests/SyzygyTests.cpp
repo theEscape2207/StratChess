@@ -579,7 +579,7 @@ TEST_CASE("Syzygy: MultiPV ranks the surviving moves only", "[syzygy][search][mu
 TEST_CASE("Syzygy: a search stopped anywhere plays a surviving move", "[syzygy][search]")
 {
 	const TableScope tables;
-	const AIPerlexTestFixture fix(kSixWinners);
+	const AIPerlexTestFixture fix(kSixWinners, /*max_depth=*/15); // deep enough that the budget stops it
 	fix.ai->SetMultiPV(4);
 	const auto verdict = Syzygy::ProbeRoot(fix.board_);
 	REQUIRE(verdict);
@@ -594,7 +594,7 @@ TEST_CASE("Syzygy: a search stopped anywhere plays a surviving move", "[syzygy][
 			CHECK(kept.contains(MoveFormatter::ToUCI(line.move)));
 		CHECK(fix.root_excluded_count() == 0);
 		CHECK(fix.root_rank_hint().is_null());
-		after_a_set += fix.search_is_aborted() && result.alternatives.size() == 3 ? 1 : 0;
+		after_a_set += fix.spent_node_budget(nodes) && result.alternatives.size() == 3 ? 1 : 0;
 	}
 	CHECK(after_a_set > 5); // the stops did land after a complete set
 }

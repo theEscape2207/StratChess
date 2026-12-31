@@ -11,6 +11,9 @@ holds a table per calibration and no `Verdict`.
 default screen is `-Seeds 8 -Depth 12 -Positions Tests/profile-screen.fen`: about 24 min, noise
 ±2.3% late-cut work and ±1.4% nodes.
 
+**2026-12-31: the network became the default evaluation (#856).** The noise below was calibrated on the classical
+evaluation's tree; recalibrate before relying on it for a network screen.
+
 ## 2026-09-28 — `main` `5205819`, 200-position `Tests/profile-screen.fen`
 
 The first calibration after #652 removed the short-PV early stop. The set grew from 120 to 200

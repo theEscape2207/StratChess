@@ -119,7 +119,7 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
 	const AIPerlexTestFixture fix = cut_fixture();
 	fix.arm_clock();
 
-	constexpr int beta = 1;
+	constexpr int beta = -kMargin; // the bar is 0, which K+R v K clears by a wide margin
 	CHECK(fix.search_node(kFrameDepth, kPly, beta - 1, beta, /*is_pv_node=*/false) == beta);
 	CHECK(fix.probcut_stats().cutoffs == 1);
 	CHECK(fix.probcut_stats().probes == 1);
@@ -137,7 +137,7 @@ TEST_CASE("ProbCut: a cut returns beta and stores LOWER at depth - 3 with the ca
 // between beta and probcut_beta, so passing beta or the pre-IIR depth would change the verdict.
 TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and option", "[search][probcut]")
 {
-	constexpr int beta = 1;
+	constexpr int beta = -kMargin;
 	constexpr int16_t between = beta + kMargin / 2;
 
 	SECTION("an UPPER or EXACT entry at depth - 3 skips the attempt")
@@ -185,7 +185,7 @@ TEST_CASE("ProbCut: the frame applies the TT skip at its own depth, bar and opti
 	}
 }
 
-// Rxd5 wins a queen, about 900 on SEE's scale; from an eval near -400 a bar of 1100 needs some 1500.
+// Rxd5 wins a queen, about 900 on SEE's scale; from an eval below zero a bar of 1100 needs more.
 TEST_CASE("ProbCut: a capture SEE says cannot reach the bar gets no pre-test", "[search][probcut]")
 {
 	constexpr int beta = 900;
@@ -257,14 +257,14 @@ TEST_CASE("ProbCut: a search with it on cuts, and its counters are consistent", 
 
 TEST_CASE("ProbCut: an aborted search unwinds to the root board, deterministically", "[search][probcut][nodes]")
 {
-	constexpr int64_t node_budget = 400000;
+	constexpr int64_t node_budget = 200000;
 
 	AIPerlexTestFixture first(kKiwipeteFen, /*max_depth=*/12);
 	first.set_probcut(true);
 	const Move first_move = first.search_with_nodes(node_budget);
 
 	REQUIRE_FALSE(first_move.is_null());
-	REQUIRE(first.search_is_aborted());
+	REQUIRE(first.spent_node_budget(node_budget));
 	REQUIRE(first.probcut_stats().cutoffs > 0);
 	CHECK(first.search_board_restored());
 

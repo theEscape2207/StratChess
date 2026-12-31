@@ -75,7 +75,9 @@ namespace {
 	{
 		UciHandlerTestFixture fix;
 		fix.setoption("setoption name MultiPV value 4");
-		// A limited search runs with razoring, ProbCut and LMR at PV nodes off, and its own reverse futility margin.
+		// A limited search evaluates classically, with razoring, ProbCut and LMR at PV nodes off and its own
+		// reverse futility margin.
+		fix.setoption("setoption name NnueEval value false");
 		fix.setoption("setoption name Razoring value false");
 		fix.setoption("setoption name ProbCut value false");
 		fix.setoption("setoption name LmrPvNodes value false");
@@ -497,6 +499,7 @@ TEST_CASE("Strength pick: no alternatives means no pick", "[uci][strength]")
 	std::string expected = best;
 	if (expected.empty()) {
 		UciHandlerTestFixture control;
+		control.setoption("setoption name NnueEval value false"); // as a limited search does
 		control.setoption("setoption name MultiPV value " + std::to_string(multipv));
 		control.position(std::string("position fen ") + fen);
 		expected = extract_bestmove(go(control, command));

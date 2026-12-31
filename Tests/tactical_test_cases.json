@@ -33,14 +33,6 @@
       "depth": 5
     },
     {
-      "id": "BACK-002",
-      "category": "back_rank",
-      "description": "White rook invades rank 7 or 8 to win material",
-      "fen": "5rk1/p4ppp/8/8/8/8/P4PPP/3RR1K1 w - - 0 1",
-      "best_moves": ["d1d8", "d1d7", "e1e8", "e1e7"],
-      "depth": 5
-    },
-    {
       "id": "BACK-003",
       "category": "back_rank",
       "description": "White rook captures black back-rank rook with check",

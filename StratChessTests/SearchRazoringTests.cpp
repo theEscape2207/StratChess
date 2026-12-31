@@ -102,8 +102,10 @@ TEST_CASE("Razoring: a pawn on the relative 6th rank blocks depth 2 and up, not 
 
 TEST_CASE("Razoring: a firing razor returns alpha, searches no child and stores no main entry", "[search][razoring]")
 {
-	// Black, a bare king against queen and bishop: far below any small alpha, and quiescence agrees.
+	// Black, a bare king against queen and bishop: far below any small alpha, and quiescence agrees. The
+	// network scores a won bare-king ending too low for the razor's margin.
 	AIPerlexTestFixture fix("4k3/8/8/8/8/8/8/3QKB2 b - - 0 1");
+	fix.use_classical_evaluation();
 	fix.set_razoring(true);
 	fix.arm_clock();
 
@@ -121,6 +123,7 @@ TEST_CASE("Razoring: a firing razor returns alpha, searches no child and stores 
 TEST_CASE("Razoring: the same node is searched normally with the flag off", "[search][razoring]")
 {
 	AIPerlexTestFixture fix("4k3/8/8/8/8/8/8/3QKB2 b - - 0 1");
+	fix.use_classical_evaluation(); // as above: with the network the razor would not fire here anyway
 	fix.set_razoring(false);
 	fix.arm_clock();
 
@@ -141,6 +144,7 @@ TEST_CASE("Razoring: the passer guard keeps a quiet push to the 7th that wins", 
 
 	const auto search = [&](bool razoring) {
 		AIPerlexTestFixture fix(kPasserFen);
+		fix.use_classical_evaluation(); // the network already scores the passer as winning
 		fix.set_razoring(razoring, kMargin);
 		fix.set_reverse_futility(false);
 		fix.set_null_move_enabled(false);
@@ -237,12 +241,15 @@ TEST_CASE("RazoringChecks: a delta-pruned capture that mates reopens the frame",
 	const int depth = GENERATE(1, 2, 3);
 	CAPTURE(depth);
 
+	// At depth 2 and 3 the network's score is too high for the razor's margin.
 	const CheckFixture off(kWac004AfterKxh7, false);
+	off.use_classical_evaluation();
 	REQUIRE(off.capture_delta_bound(off.evaluate(), ePiece::BLACK_PAWN) < kCheckAlpha);
 	CHECK(off.search(depth) == kCheckAlpha);
 	CHECK(off.razor_cuts(depth) == 1);
 
 	const CheckFixture on(kWac004AfterKxh7, true);
+	on.use_classical_evaluation();
 	CHECK(on.search(depth) > kCheckAlpha);
 	CHECK(on.razor_cuts(depth) == 0);
 	CHECK(on.search_board_restored());

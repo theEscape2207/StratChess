@@ -17,7 +17,8 @@ or documentation structure changes. -->
 - **Move ordering** — MVV-LVA, two killer moves per ply, history heuristic
 - **Board** — bitboards with PEXT magic sliding-piece attacks, Zobrist hashing
 - **Transposition table** — shared across threads, separate main and quiescence phases
-- **Evaluation** — tapered between middlegame and endgame
+- **Evaluation** — a neural network compiled into the executable; the classical evaluation, tapered between
+  middlegame and endgame, stays available and plays the limited-strength levels
 - **Parallel search** — Lazy SMP, configurable via the UCI `Threads` option
 - **Time management** — soft and hard limits derived from the clock, increment and moves-to-go
 
@@ -25,9 +26,10 @@ or documentation structure changes. -->
 
 Roughly **2600–2700 Elo** on Stockfish's `UCI_Elo` scale, which approximates CCRL Blitz, ±150.
 That comes from a 240-game scouting gauntlet against Stockfish 19 with `UCI_LimitStrength` on
-(60+0.6, one thread, November 2026). It is a bracket, not a rating-list entry. Engine ratings are
-not human ratings. Development tracks relative Elo against pinned reference builds
-([Measurements/](Measurements/)).
+(60+0.6, one thread, November 2026), before the network evaluation, which beat the classical one by
+far more than that margin in self-play; the scale has not been re-measured since. It is a bracket, not a
+rating-list entry. Engine ratings are not human ratings. Development tracks relative Elo against pinned
+reference builds ([Measurements/](Measurements/)).
 
 ## Building
 

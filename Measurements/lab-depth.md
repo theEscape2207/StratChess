@@ -99,6 +99,7 @@ later.
 | 2026-12-26 | 51961651420 | c352830, safe quiet checks searched before a razor cut (#1187) | bec33d5 | 19944 | 13.50 | 13.56 | −0.067 [−0.071, −0.062] |
 | 2026-12-27 | 52014219446 | 0bad69c, LMR at PV nodes below the root (#1195) | 0bad69c, `LmrPvNodes=false` | 36000 | 14.69 | 13.62 | +1.185 [+1.181, +1.189] |
 | 2026-12-28 | 52329003824 | a72b0b2, `ReverseFutilityMargin=75` (#1198) | a72b0b2, margin 100 | 19944 | 14.61 | 14.52 | +0.121 [+0.116, +0.126] |
+| 2026-12-30 | 52850667689 | 2f6bd891 at `NnueEval=true`, network evaluation (#856) | 7aab8907 | 6660 | 13.71 | 14.09 | −0.443 [−0.453, −0.433] |
 
 ## Row detail
 
