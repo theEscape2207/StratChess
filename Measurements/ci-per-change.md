@@ -11,6 +11,9 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-31 | 35ccc863, `NnueScale=370`, arm A: the network's score scaled down by a fifth (#856; option-only run on `main`, run `52946020925`, 0 of 6 shards favour it) | 35ccc863 (same commit, scale 460) | 6696 | 10+0.1 | **-10.85 +/- 4.94** | regression (fixed batch, interval below 0); default stays 460 |
+| 2026-12-31 | 35ccc863, `NnueScale=575`, arm B: the network's score scaled up by a quarter (#856; option-only run on `main`, run `52946020925`, 0 of 6 shards favour it) | 35ccc863 (same commit, scale 460) | 6696 | 10+0.1 | **-7.06 +/- 4.94** | regression (fixed batch, interval below 0); default stays 460 |
+| 2026-12-31 | 35ccc863, `NnueScale=690`, arm C: the network's score scaled up by half (#856; option-only run on `main`, run `52946020925`, 0 of 6 shards favour it) | 35ccc863 (same commit, scale 460) | 6696 | 10+0.1 | **-47.83 +/- 5.15** | regression (fixed batch, interval below 0); default stays 460 |
 | 2026-12-30 | 2f6bd891, `NnueEval=true`: the `artemis` network replaces the classical evaluation (#856; PR #1218, run `52850667689`) | 7aab8907 | 6660 | 10+0.1 | **+586.18 +/- 17.67** (at stop) | gain (SPRT H1 [0, 3], LLR +731.56 at the first wave); default set to true |
 | 2026-12-29 | 35773b34, delta-pruned checking captures also searched before a razor cut (#1212; PR #1214, run `52557089983`, 8 of 18 shards favour it) | 89f9b586 | 26568 | 10+0.1 | **-1.50 +/- 3.06** | inconclusive (fixed batch, interval spans 0); strength unresolved, not neutral; ships as a tactical fix, the predeclared harm veto (Elo + err < 0) not met |
 | 2026-12-29 | 98af9997, `LmrLogDivisor=175`: smaller log LMR reductions, now that PV nodes are reduced too (#1196; option-only run on `main`, run `52382923262`) | 98af9997 (same commit, divisor 150) | 26568 | 10+0.1 | **+1.45 +/- 3.07** | inconclusive @ 26568 (SPRT [0, 3], LLR -0.06); fails Elo − err > 0, default stays 150 |
@@ -178,6 +181,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-31 -- 35ccc863, `NnueScale` 370, 575 and 690 against 460 (#856) (6696 games per arm)
+
+Ptnml: 370 [100, 910, 1516, 743, 79], 575 [102, 864, 1529, 774, 79], 690 [218, 1120, 1414, 552, 44]. The best scale most likely lies between 370 and 575; the run does not show that it is 460. Delta pruning's fixed 200 cp margin was not moved with the scale, so part of the loss at 575 and 690 may be its doing. The engine's own score also decides when a game is resigned, so a larger scale resigns at a smaller real deficit; that was not separated.
 
 ### 2026-12-30 -- 2f6bd891, `NnueEval=true` (#856) (6660 games)
 
