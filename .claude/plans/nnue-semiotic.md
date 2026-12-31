@@ -6,7 +6,8 @@
 ## Goal
 
 Find out whether evaluating with Viridithas' `semiotic` network instead of `artemis` gains at least
-+10 Elo, the owner's smallest worthwhile gain, and have a branch that can merge if it does. `semiotic`
++5 Elo, the owner's smallest worthwhile gain (lowered from +10 on 2027-01-01), and have a branch that can
+merge if it does. `semiotic`
 judged positions better than `artemis` in the static screen: rank correlation with Stockfish 0.886
 against 0.880 on classical games and 0.777 against 0.749 on the network's own games. The screen does not
 predict Elo, and it did not measure speed. `semiotic` differs from `artemis` in having nine king buckets with
@@ -15,9 +16,9 @@ mirroring, eight output buckets, QA 255 instead of 181, and a 21.3 MB file inste
 ## Review focus
 
 - **D1**, the accumulator scheme: a wrong slot gives a plausible wrong score, not a crash.
-- **D5**, the pass rule: it decides what a +10 bar means against a ±3 error bar.
+- **D5**, the pass rule: it decides what a +5 bar means against a ±3 error bar.
 - **A3**, speed: the counts say king buckets add little work, but the cost of a nine times larger file
-  in the caches is not measured, and a loss of 5 to 6% could use up the whole +10.
+  in the caches is not measured, and a loss of 2.5 to 3% could use up the whole +5.
 
 ## Scope
 
@@ -25,8 +26,7 @@ mirroring, eight output buckets, QA 255 instead of 181, and a 21.3 MB file inste
 
 - replace `artemis` with `semiotic` in `Nnue.h/.cpp`, in the reference and the AVX2 path;
 - set the `NnueScale` default to a value fitted to `semiotic`;
-- run one fixed-length lab run against `main`, and merge only if it passes and the owner allows
-  `semiotic` to ship.
+- run one fixed-length lab run against `main`, and merge only if it passes.
 
 **This change will not:**
 
@@ -37,8 +37,7 @@ mirroring, eight output buckets, QA 255 instead of 181, and a 21.3 MB file inste
 
 ### Slices
 
-One PR, opened only after the lab run passes and the owner has said `semiotic` may ship. Until then the
-work is a branch. `Nnue::State::Evaluate(const Board&)` and `Nnue::EvaluateReference(const Board&)` keep
+One PR, opened only after the lab run passes. Until then the work is a branch. `Nnue::State::Evaluate(const Board&)` and `Nnue::EvaluateReference(const Board&)` keep
 their signatures, so nothing outside `Nnue.cpp` changes except the scale default, tests and docs.
 
 ## Decisions
@@ -132,27 +131,29 @@ pieces are worth about 10% more than today with over 20 men on the board, and up
 or fewer, against margins that stay fixed. A small loss in the lab could come from that rather than from the network.
 
 Rejected: a multi-arm lab screen, before the run or after a near miss. It costs about 3 h at ±5 to ±6 Elo per
-arm, and the parabola predicts that no scale gains more than about 1.5 Elo.
+arm, and the parabola predicts that no scale gains more than about 1.5 Elo. That is nearly a third of a +5 bar, so it
+could decide a result just below it, but a screen that coarse could not find it.
 
-### D5: One fixed 26,568-game run, passing at a point estimate of +10 or more
+### D5: One fixed 26,568-game run, passing at a point estimate of +5 or more
 
 The branch plays the merge base, `artemis` at 460, at the lab's 10+0.1:
 `Start-StrengthLab.ps1 -Ref <branch> -Batch custom -Field 'games=26568'`, 18 of 20 CI slots for about 4 h, ±3.02.
+It is dispatched on the owner's go, given once the pre-lab results (Validation) are in.
 
 | Result | Action |
 |---|---|
-| +10 or more | Pass. Merge if the owner allows `semiotic` to ship |
-| Below +10 | Do not merge. `artemis` stays. The result goes to the owner beside the measured nps loss (A3), and the branch is deleted once the owner agrees it is finished |
+| +5 or more | Pass. Open the PR |
+| Below +5 | Do not merge. `artemis` stays. The result goes to the owner beside the measured nps loss (A3), and the branch is deleted once the owner agrees it is finished |
 
 The nps loss is reported because a slow port and a weak network give the same Elo. If the two cannot be told
 apart, a fixed-node match separates them; that too is the owner's call.
 
-+10 is the *smallest* gain worth having, so a true +10 should be a coin toss, and it is. The chance to pass is about 3%
-at a true +7, 10% at +8, 90% at +12 and 97% at +13 (normal approximation, standard error 1.54). At +10 the
-interval is far above zero, so the lab's own ship rule is met as well.
++5 is the *smallest* gain worth having, so a true +5 should be a coin toss, and it is. The chance to pass is about 3%
+at a true +2, 10% at +3, 90% at +7 and 97% at +8 (normal approximation, standard error 1.54). A result of exactly +5
+has an interval of about +2 to +8, so the lab's own ship rule, Elo − err > 0, is met by any pass.
 
 Rejected: `batch=full`. Its SPRT asks whether the gain is above 0 to 3 Elo and stops early with a decision,
-not a size, so it cannot answer a +10 question. Rejected: requiring Elo minus error to reach +10. That refuses a true +13
+not a size, so it would often pass a true +3. Rejected: requiring Elo minus error to reach +5. That refuses a true +8
 half the time.
 
 ### D6: The network is committed as `StratEngine/nnue/semiotic-4515e89a.nnue`, and `artemis` is removed
@@ -163,16 +164,17 @@ SHA-256 `4515e89acef55ec36ddbb855b24feefd4f2fa26dfd891f35333571ee65230d66`. It i
 at configure time and Git LFS were weighed at 2.4 MB. At 21.3 MB the first two still hold, being about
 new ways to fail. LFS still asks every clone and CI job for another tool, to save about 10 MB compressed.
 
-The lab builds from `origin`, so **the branch has to be pushed to the public repository before the ship
-decision**. Deleting an unmerged branch lets GitHub drop the file; a pull request would keep it reachable
+The lab builds from `origin`, so the branch is pushed to the public repository for the lab run, which the owner has
+allowed. Deleting an unmerged branch lets GitHub drop the file; a pull request would keep it reachable
 for good. That is why the PR waits for the verdict.
 
-## Open owner decisions
+## Owner decisions
 
-1. **May `semiotic` ship?** Must be settled before anything merges. Settling it before the prototype is
-   better: a "no" makes the prototype and its lab run pointless.
-2. **Is D5's reading of +10 right?** A point estimate of +10 or more on one fixed run.
-3. **May the branch be pushed for the lab run** with the 21 MB file in it, before decision 1 if that is still open?
+Settled on 2027-01-01, with the design approved:
+
+1. `semiotic` may ship.
+2. The bar is +5 Elo, passed at a point estimate of +5 or more on D5's fixed run.
+3. The branch, with the 21 MB file in it, may be pushed for the lab run.
 
 ## Assumptions I cannot verify from the code
 
@@ -190,8 +192,9 @@ for good. That is why the PR waits for the verdict.
 - **A3: Speed does not eat the gain.** Unmeasured. Row work rises 7% (D1). Each side reads one bucket's
   2.4 MB of weights at a time, so a typical search touches up to twice `artemis`'s weights, not nine times; that is reasoning, not
   a measurement. Older measurements in this repository price 1% of nps at roughly 2 Elo, so the prototype measures nps before the lab run, once alone
-  and once with three engines running, as on a lab runner. Above a 5% loss it is profiled first. The lab run on
-  the clock is still the verdict.
+  and once with three engines running, as on a lab runner. Above a 2.5% loss, the price of the whole +5, it is profiled
+  first. nps over different trees is noisy at that size, so a loss near the threshold is a reason to look, not a finding.
+  The lab run on the clock is still the verdict.
 - **A4: The endgame decisions made for `artemis` still hold.** Checked in the domain review against 3-4-5
   tablebases. On drawn positions of the scaled classes `semiotic`'s median is within 16 cp of zero, so the
   partial scales stay dropped. Won bare-king endings score low but positive (K+R about 220 cp, K+B+B 130,
@@ -226,7 +229,7 @@ Tier: Engine, full validation.
 | Score clamp | The current test position no longer reaches the clamp (raw 6,721 against 14,301), so the test passes `FromNetwork()` a fixed raw score instead of a network's. Its comment that a network's score falls past three queens goes too: `semiotic`'s does not |
 | Pinned tests | The fast and slow tiers. A search test that fails because of a premise about scores is given one that holds, as #856 did, not pinned to the classical evaluation |
 | A2 | Both Release builds green in CI once the PR is open; before that, a local clang-cl build and a GCC 15 build in WSL. `Test-ReleaseReproducibility.ps1` |
-| A3 | Alternating `Run-Bench.ps1` runs, merge base against branch, six a side, as nps over different trees, alone and with three engines running. Above a 5% loss, profile before the lab run |
+| A3 | Alternating `Run-Bench.ps1` runs, merge base against branch, six a side, as nps over different trees, alone and with three engines running. Above a 2.5% loss, profile before the lab run |
 | Before the lab | The tactical suite on the branch |
 | Strength | D5 |
 
