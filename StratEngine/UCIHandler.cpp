@@ -6,6 +6,7 @@
 #include "AIPerplex.h"
 #include "MoveFormatter.h"
 #include "MoveGenerator.h"
+#include "Nnue.h"
 #include "StrengthLimit.h"
 #include "SearchTuningSchema.h"
 #include "Syzygy.h"
@@ -312,66 +313,79 @@ namespace {
 // Not a search response: no 'info'/'bestmove' output, so a GUI cannot
 // mistake this for one.
 //
+// It is the evaluation the search would use, before correction history and with
+// draws worth 0 whatever the contempt: the classical one with its term table, or the
+// network's score under a label naming it, since no term table adds up to that score.
+//
 // Two total lines are printed because the engine's score is side-to-move-
 // relative (positive = good for whoever moves next) and that sign convention
 // is the single most confusing thing about reading this engine's output. The
 // White-POV line removes any need to mentally flip the sign when Black is to
 // move.
-//
-// The total and term table come from one Evaluator::Breakdown() call, so the
-// printed score and rows describe the same evaluation of the same position.
 void UciHandler::cmd_eval()
 {
 	if (refuse_without_position("eval")) {
 		return;
 	}
-	const bool white_to_move = (board_.GetCurrentColor() == WHITE);
+	// The search's tuning, not user_tuning_: limiting turns the network off.
+	const SearchTuning& tuning = ai_->Tuning();
 	int score = 0;
-
-	{
-		const EvalBreakdown terms = eval_.Breakdown(board_);
-		const std::string rule = std::string(static_cast<size_t>(EVAL_TERM_COL), '-') + "+" +
-		                         std::string(static_cast<size_t>(EVAL_VALUE_COL) + 1, '-') + "+" +
-		                         std::string(static_cast<size_t>(EVAL_VALUE_COL) + 1, '-') + "+" +
-		                         std::string(static_cast<size_t>(EVAL_VALUE_COL), '-');
-
-		send(pad_right("term", EVAL_TERM_COL) + "|" + pad_left("white", EVAL_VALUE_COL) + " |" +
-		     pad_left("black", EVAL_VALUE_COL) + " |" + pad_left("net", EVAL_VALUE_COL));
-		send(rule);
-		// The material row is king-inclusive (10000 cp per side) because it is
-		// EvalContext::material verbatim — see EvalTerm::Material in Eval.h.
-		// It cancels in the net column. Documented there rather than printed on
-		// every invocation: it is a fixed property of the evaluator, not
-		// information about the position being examined.
-		for (const EvalTermEntry& entry : EVAL_TERMS)
-			send(eval_term_row(entry.name, terms.at(entry.term, WHITE), terms.at(entry.term, BLACK)));
-		send(eval_net_row("endgame", terms.endgame_adjustment));
-		send(rule);
-
-		// The sum of the net column. It must equal the 'white pov' line below;
-		// both are printed so a drift between the terms and Evaluate() is
-		// visible on inspection, and asserted on in StratChessTests (D9).
-		const int net_sum = terms.white_pov();
-		const std::string sum_label = "sum (white pov)";
-		send(sum_label + pad_left(std::to_string(net_sum), EVAL_TABLE_WIDTH - static_cast<int>(sum_label.size())));
-
-		// Phase rather than a stage name: the evaluator no longer
-		// has a middlegame/endgame boolean, and how far through the taper a
-		// position sits is what actually explains the pst row.
-		send("phase: " + std::to_string(terms.phase) + "/" + std::to_string(MAX_GAME_PHASE));
-
-		// Printed alongside phase for the same reason: it is not derivable from
-		// the rows, and it is what explains the endgame row above them.
-		send("endgame scale: " + std::to_string(terms.endgame_scale) + "/" + std::to_string(ENDGAME_SCALE_MAX));
-
-		score = terms.total;
+	if (tuning.nnue_enabled) {
+		send("evaluation: network");
+		score = Evaluator::FromNetwork(board_, Nnue::EvaluateReference(board_), tuning.nnue_scale, GameValues::Draw);
+	} else {
+		score = send_eval_breakdown();
 	}
 
+	const bool white_to_move = (board_.GetCurrentColor() == WHITE);
 	const int white_pov = white_to_move ? score : -score;
 
 	send("static eval: " + std::to_string(score) + " cp (" + (white_to_move ? "White" : "Black") +
 	     " to move; positive favours the side to move)");
 	send("white pov: " + std::to_string(white_pov) + " cp");
+}
+
+// Prints the classical evaluation's term table and returns its score for the side to move.
+//
+// The total and term table come from one Evaluator::Breakdown() call, so the
+// printed score and rows describe the same evaluation of the same position.
+int UciHandler::send_eval_breakdown()
+{
+	const EvalBreakdown terms = eval_.Breakdown(board_);
+	const std::string rule = std::string(static_cast<size_t>(EVAL_TERM_COL), '-') + "+" +
+	                         std::string(static_cast<size_t>(EVAL_VALUE_COL) + 1, '-') + "+" +
+	                         std::string(static_cast<size_t>(EVAL_VALUE_COL) + 1, '-') + "+" +
+	                         std::string(static_cast<size_t>(EVAL_VALUE_COL), '-');
+
+	send(pad_right("term", EVAL_TERM_COL) + "|" + pad_left("white", EVAL_VALUE_COL) + " |" +
+	     pad_left("black", EVAL_VALUE_COL) + " |" + pad_left("net", EVAL_VALUE_COL));
+	send(rule);
+	// The material row is king-inclusive (10000 cp per side) because it is
+	// EvalContext::material verbatim — see EvalTerm::Material in Eval.h.
+	// It cancels in the net column. Documented there rather than printed on
+	// every invocation: it is a fixed property of the evaluator, not
+	// information about the position being examined.
+	for (const EvalTermEntry& entry : EVAL_TERMS)
+		send(eval_term_row(entry.name, terms.at(entry.term, WHITE), terms.at(entry.term, BLACK)));
+	send(eval_net_row("endgame", terms.endgame_adjustment));
+	send(rule);
+
+	// The sum of the net column. It must equal the 'white pov' line below;
+	// both are printed so a drift between the terms and Evaluate() is
+	// visible on inspection, and asserted on in StratChessTests.
+	const int net_sum = terms.white_pov();
+	const std::string sum_label = "sum (white pov)";
+	send(sum_label + pad_left(std::to_string(net_sum), EVAL_TABLE_WIDTH - static_cast<int>(sum_label.size())));
+
+	// Phase rather than a stage name: how far through the taper a
+	// position sits is what actually explains the pst row.
+	send("phase: " + std::to_string(terms.phase) + "/" + std::to_string(MAX_GAME_PHASE));
+
+	// Printed alongside phase for the same reason: it is not derivable from
+	// the rows, and it is what explains the endgame row above them.
+	send("endgame scale: " + std::to_string(terms.endgame_scale) + "/" + std::to_string(ENDGAME_SCALE_MAX));
+
+	return terms.total;
 }
 
 void UciHandler::cmd_position(std::string_view line)
@@ -758,12 +772,15 @@ void UciHandler::set_limit_strength(std::string_view value)
 // The one place the strength limit overrides the user's tuning: razoring, ProbCut and LMR at PV nodes are
 // off while limiting, and reverse futility keeps its calibrated margin. At a fixed pick depth the features, or a
 // smaller margin, gain no plies and only keep their misses, and the UCI_Elo calibration was measured without them.
+// The network is off too: the calibration was measured with the classical evaluation, and a stronger one would raise
+// every level. So the classical evaluation cannot be removed before UCI_Elo is recalibrated on the network.
 SearchTuning UciHandler::effective_tuning(SearchTuning tuning) const
 {
 	if (limit_strength_) {
 		tuning.razoring_enabled = false;
 		tuning.probcut_enabled = false;
 		tuning.lmr_pv_nodes_enabled = false;
+		tuning.nnue_enabled = false;
 		tuning.reverse_futility_margin = StrengthLimit::kReverseFutilityMargin;
 	}
 	return tuning;

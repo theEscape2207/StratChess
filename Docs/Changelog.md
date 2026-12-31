@@ -24,6 +24,23 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2026-12-30: Network evaluation behind NnueEval (#856, PR 1)
+
+### Added
+- **The engine can evaluate with a neural network.** `NnueEval` (default false) replaces the classical terms with
+  the pretrained `artemis` network, compiled into the executable. In 100 games at 10+0.1 the prototype won 99 and drew 1
+  against the classical evaluation. The default waits for the lab.
+- `NnueScale` (default 460) sets the network's one output scale, in thousandths.
+- With the network on, `eval` prints `evaluation: network` and the score, without the term table.
+
+### Trade-offs
+- With the network on, the search runs at about 34% fewer nodes per second. The executable grows from 4.0 to 6.3 MB, each search thread
+  holds 1.6 MB more even with it off, and the repository grows by 2.4 MB for good.
+- `UCI_LimitStrength` games stay on the classical evaluation, because `UCI_Elo` was calibrated with it. The classical
+  evaluation can therefore not be removed before a recalibration.
+- The network scores won endings against a bare king low. A probe from one step before such endings won more often than
+  the classical evaluation, so no fallback was added.
+
 ## 2026-12-30: ccache cap 400M on Windows Release (#1156)
 
 ### Changed

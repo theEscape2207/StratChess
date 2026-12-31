@@ -291,9 +291,17 @@ class AIPerplex final {
 	// evaluator: there is no ThreadData to read a colour from at that point. The one place the
 	// contempt sign is expressed; draw_score() is a thin caller of it.
 	int draw_score_for(eColor side_to_move) const noexcept;
+
+	// The static evaluation every search frame reads, uncorrected: the network when nnue_enabled, else the
+	// classical evaluator.
+	STRAT_FORCEINLINE int evaluate(ThreadData& td) const noexcept
+	{
+		return tuning_.nnue_enabled ? evaluate_nnue(td) : evaluator_.Evaluate(td.board, *td.pawn_cache);
+	}
+	int evaluate_nnue(ThreadData& td) const noexcept;
 	// The static_eval a TT store carries: the frame's evaluation if it has one, else kNoStaticEval.
 	int16_t storable_static_eval(const ThreadData& td, bool eval_known, int eval) const noexcept;
-	// Whether eval is what Evaluate()'s dead-draw early-out returns. A real eval equal to the draw score
+	// Whether eval is what either evaluation returns for a dead draw. A real eval equal to the draw score
 	// reads the same, which only costs it a TT eval and its correction.
 	bool is_dead_draw_eval(const ThreadData& td, int eval) const noexcept;
 	// The tuned weight of each correction table beside the pawn one.
@@ -506,6 +514,9 @@ class AIPerplex final {
 	// Called on the launch thread before Search(), so a test can deliver Stop() before the search
 	// initialises instead of relying on scheduling.
 	std::function<void()> launch_barrier_;
+	// Called on the searching thread with every raw network score, so a test can check it against
+	// Nnue::EvaluateReference().
+	std::function<void(const ThreadData&, int)> nnue_observer_;
 #endif
 
 	// Configured number of search threads (Lazy SMP). Clamped to [1, MAX_THREADS] by

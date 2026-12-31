@@ -1203,6 +1203,14 @@ int Evaluator::Evaluate(const Board& board) const noexcept { return EvaluateImpl
 
 int Evaluator::Evaluate(const Board& board, PawnCache& cache) const noexcept { return EvaluateImpl(board, &cache); }
 
+int Evaluator::FromNetwork(const Board& board, int raw, int scale, int draw_score) noexcept
+{
+	if (EndgameScale(board.GetBitBoards()) == 0)
+		return draw_score;
+	constexpr int64_t kLimit = GameValues::Proven_Threshold - 1;
+	return static_cast<int>(std::clamp(int64_t{raw} * scale / 1000, -kLimit, kLimit));
+}
+
 int Evaluator::EvaluateImpl(const Board& board, PawnCache* cache) const noexcept
 {
 	const EvalContext ctx = BuildContext(board);

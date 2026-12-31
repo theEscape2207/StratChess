@@ -8,6 +8,7 @@
 third_party/fathom/** -text
 *.rtbw binary
 *.rtbz binary
+*.nnue binary
 
 ###############################################################################
 # Set default behavior for command prompt diff.

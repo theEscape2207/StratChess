@@ -121,13 +121,14 @@ class SampleTest(unittest.TestCase):
 
 
 class HandshakeTest(unittest.TestCase):
-    def test_tables_are_off_before_the_first_isready(self):
+    def test_tables_and_network_are_off_before_the_first_isready(self):
         process = mock.Mock()
         process.stdout.readline.side_effect = ["uciok\n", "info string SyzygyPath: none\n", "readyok\n"]
         with mock.patch.object(mee.subprocess, "Popen", return_value=process):
             mee.StaticEval(sys.executable)  # any existing file; nothing is started
         sent = [call.args[0] for call in process.stdin.write.call_args_list]
-        self.assertEqual(sent, ["uci\n", "setoption name SyzygyPath value none\n", "isready\n"])
+        self.assertEqual(sent, ["uci\n", "setoption name SyzygyPath value none\n",
+                                "setoption name NnueEval value false\n", "isready\n"])
 
 
 if __name__ == "__main__":

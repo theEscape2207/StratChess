@@ -357,6 +357,8 @@ class StaticEval:
         self._read_until(lambda line: line == "uciok")
         # The search score must be the engine's own: tables beside the exe load unasked.
         self._send("setoption name SyzygyPath value none")
+        # The term table is the classical evaluation's; with the network on `eval` prints none.
+        self._send("setoption name NnueEval value false")
         self._send("isready")
         self._read_until(lambda line: line == "readyok")
 

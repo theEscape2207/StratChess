@@ -76,9 +76,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Scoped to a cache in front of clang-cl: ccache (CI) or sccache (local builds: build.ps1
 # records the pinned sccache.exe by full path). Without a launcher CMake's own depfile path
 # works and is the better-supported one. Remove this, and the rule-shape check below, once
-# the compiler cache records dependencies for -clang:-MF command lines -- or if this project
-# ever compiles #embed, whose dependencies only the GCC-style path reports (today /WX rejects
-# it as a C23 extension, so nothing here can use it).
+# the compiler cache records dependencies for -clang:-MF command lines.
+#
+# /showIncludes does not report #embed, so no record names the network Nnue.cpp embeds, and
+# replacing that file in place rebuilds nothing. It gets a new name instead: Docs/Dependencies.md,
+# The evaluation network.
 #
 # Only the CXX variables: this project enables no other language. Set before the dependencies
 # are added so every target in the build agrees on one dependency mechanism.

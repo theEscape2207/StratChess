@@ -72,6 +72,14 @@ SCENARIOS = {
         'ucinewgame', 'isready',
         f'position fen {ROOK_ENDGAME}', 'go depth 8',
     ],
+    # Each thread patches its own network accumulators, and they outlive the root change.
+    'threads4-nnue': [
+        'uci', 'setoption name Threads value 4',
+        'setoption name NnueEval value true', 'isready',
+        '@expect info string NnueEval true',
+        'position startpos', 'go depth 7',
+        f'position fen {KIWIPETE}', 'go depth 6',
+    ],
     'threads8-reconfigure': [
         'uci', 'setoption name Threads value 8', 'isready',
         'position startpos', 'go depth 8',

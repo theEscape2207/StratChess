@@ -2,6 +2,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include "AIPerplex.h"
 #include "SearchTuningSchema.h"
+#include "UCITestFixture.h"
 #include "defines.h"
 
 #include <climits>
@@ -69,6 +70,7 @@ namespace {
 		int continuation_history_plies;
 		int contempt;
 		int stability_time_floor;
+		int nnue_scale;
 		bool aspiration_enabled;
 		bool lmr_enabled;
 		bool lmr_pv_nodes_enabled;
@@ -92,6 +94,7 @@ namespace {
 		bool capture_see_pruning_enabled;
 		bool iir_enabled;
 		bool staged_generation_enabled;
+		bool nnue_enabled;
 	};
 
 #define SAME_MEMBER(member)                                                                                            \
@@ -164,6 +167,8 @@ namespace {
 	SAME_MEMBER(continuation_history_plies)
 	SAME_MEMBER(contempt)
 	SAME_MEMBER(stability_time_floor)
+	SAME_MEMBER(nnue_enabled)
+	SAME_MEMBER(nnue_scale)
 #undef SAME_MEMBER
 	static_assert(sizeof(SearchTuning) == sizeof(BaselineTuning));
 	static_assert(alignof(SearchTuning) == alignof(BaselineTuning));
@@ -898,6 +903,21 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    // so an advertised negative minimum would be a value the engine then refuses to apply.
 	    "option name Contempt type spin default 0 min 0 max 100",
 	    "option name StabilityTimeFloor type spin default 50 min 10 max 100",
+	    "option name NnueEval type check default false",
+	    "option name NnueScale type spin default 460 min 1 max 4000",
 	};
 	CHECK(SearchTuningSchema::UciOptionLines() == expected);
+}
+
+TEST_CASE("Changing the evaluation or its scale leaves no transposition entry behind", "[tuning][uci][nnue]")
+{
+	UciHandlerTestFixture fix;
+	fix.setoption("setoption name NnueEval value false");
+	for (const char* option : {"NnueEval value true", "NnueScale value 500", "NnueEval value false"}) {
+		CAPTURE(option);
+		fix.store_tt_marker();
+		REQUIRE(fix.has_tt_marker());
+		fix.setoption(std::string("setoption name ") + option);
+		CHECK_FALSE(fix.has_tt_marker());
+	}
 }

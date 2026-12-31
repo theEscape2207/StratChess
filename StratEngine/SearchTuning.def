@@ -32,7 +32,8 @@ TUNING_FIELD(double,  min_pv_ratio,         0.33, 0.0,                          
 // storm (15), the isolated-pawn penalty (20, twice in the corner case) and the attack row (5-25),
 // so roughly 110 cp worst case at the middlegame endpoint. Still inside 200, but a king-safety
 // retune upward has to re-derive this rather than inherit it. Raising the margin is a SEARCH change
-// needing its own measurement. The upper bound keeps eval + gain + margin clear of int overflow.
+// needing its own measurement. The derivation is the classical evaluation's: with NnueEval on, a capture
+// can swing the score by more. The upper bound keeps eval + gain + margin clear of int overflow.
 TUNING_FIELD(int,     delta_pruning_margin, 200,  0,     10000, true, nullptr, true)
 
 // Initial delta and retries are also bound jointly: the delta doubles once per retry.
@@ -222,6 +223,12 @@ TUNING_FIELD(int,     contempt, 0, 0, 100, true, "Contempt", true)
 // to no scaling; 70 is untested, so this is not known to be the best floor. Below 10
 // nearly every settled search would stop at its next completed depth, a value no lab would test.
 TUNING_FIELD(int,     stability_time_floor, 50, 10, 100, true, "StabilityTimeFloor", true)
+
+// Evaluate with the embedded network (Nnue.h) instead of the classical terms. The scale, in thousandths,
+// turns its output into the centipawns the margins above are written in. Changing it moves the evaluation
+// against all of them at once, and against what stays fixed: SEE values and the correction cap.
+TUNING_FLAG(nnue_enabled, false, false, true, true, "NnueEval", true)
+TUNING_FIELD(int,     nnue_scale, 460, 1, 4000, true, "NnueScale", true)
 
 // clang-format on
 

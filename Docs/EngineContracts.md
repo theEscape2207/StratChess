@@ -115,6 +115,10 @@ repeats the aborted-frame tripwire; change both together.
   - **The pawn-structure cache** (`PawnCache.h`, one per thread) memoises a pure function of its
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
+  - **The network accumulators** (`Nnue::State`, one per thread) record the pieces each slot was summed
+    over, so a slot an aborted frame wrote is as valid as any other. Nothing clears or invalidates them:
+    not a make, an unmake, a null move, a new root or a new game. A network whose piece weights depend on
+    a king square (king buckets) breaks that.
   - **`cont_key[ply + 1]`** is scratch for the child about to be searched, overwritten before any
     other reader, so null move, ProbCut, razoring's check search and quiescence write it above the guard, as the move loop does.
     The rule every reader relies on is that `cont_key[ply]` names the move that led to the node at
@@ -149,6 +153,11 @@ repeats the aborted-frame tripwire; change both together.
   `Search()` sets once through `AIPerplex::publish_draw_scores()`, beside `root_color_`. A position
   with a non-zero scale never reaches that line, so contempt shifts nothing the evaluator does not
   already call drawn.
+- **With `NnueEval` on, `Evaluator::FromNetwork()` keeps the dead-draw rule and drops every other endgame scale.**
+  A scale of 0 returns `draw_score(td)`, as the classical path does: the network scores a wrong-bishop
+  fortress at about +4 pawns. The partial scales (rook endings, opposite bishops) and the mop-up term are not applied,
+  because the network already scores tablebase-drawn positions of those classes near zero. The UCI `eval`
+  command calls the same function with `GameValues::Draw`.
 - **`dead_draw_score_` has one writer, before any helper thread exists.** `Evaluator::SetDrawScores()`
   is private with `AIPerplex` its only friend, and the call sits above the helper-spawn block in
   `Search()`; below it, it is a data race the `[contempt][smp]` test exposes under tsan. Every other
@@ -282,7 +291,7 @@ Usage, working-directory requirements and JSON examples live in
   `AIPerplex::SetTuning`, which validates the whole tuning and **clears the TT when the tuning
   changes** — stored scores came from the old pruning. It is idle-only like `SetHash`, so UCI refuses
   it mid-search. An applied value is echoed as `info string <Name> <value>`, so a match's protocol
-  log shows what each engine ran (except `Razoring`, `ProbCut` and `LmrPvNodes` while `UCI_LimitStrength` is on, below); an invalid value prints an `info string` and changes nothing, TT
+  log shows what each engine ran (except `Razoring`, `ProbCut`, `LmrPvNodes` and `NnueEval` while `UCI_LimitStrength` is on, below); an invalid value prints an `info string` and changes nothing, TT
   included; an unknown name stays silent. `ucinewgame` keeps the tuning. Any field without a UCI name
   is still reachable only through `game_settings.json` in `game` mode, or by rebuilding with a new
   default — and `Run-Bench.ps1`, `Compare-SearchEquivalence.ps1` and every match harness drive UCI.
@@ -329,6 +338,10 @@ Usage, working-directory requirements and JSON examples live in
   pick depth, where a prune or reduction that trades shallow accuracy for plies only loses, and the
   `UCI_Elo` calibration predates all three and the smaller margin. The handler keeps the user's whole `SearchTuning` and derives the search's from it, so the user's
   values apply again once limiting stops. A later feature of that kind joins the same override.
+- **While `UCI_LimitStrength` is on, the search evaluates classically whatever `NnueEval` says**, through the same
+  override: the `UCI_Elo` table was measured with the classical evaluation, and a stronger one raises every level.
+  So the classical evaluation cannot be removed until `UCI_Elo` is recalibrated on the network, at its final
+  `NnueScale`, because the weakened pick works in centipawn gaps.
 - **UCI stdout is the protocol channel.** General console logging stays disabled in UCI mode;
   command tracing uses the dedicated file-only logger, not the default spdlog logger. See
   [Logger.h](../StratEngine/Utils/Logger.h) and the [logging guide](EngineGuide.md#logging-and-runtime-files).

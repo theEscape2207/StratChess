@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2026-12-30 | 2f6bd891, `NnueEval=true`: the `artemis` network replaces the classical evaluation (#856; PR #1218, run `52850667689`) | 7aab8907 | 6660 | 10+0.1 | **+586.18 +/- 17.67** (at stop) | gain (SPRT H1 [0, 3], LLR +731.56 at the first wave); default stays false in this PR, the next one turns it on |
 | 2026-12-29 | 35773b34, delta-pruned checking captures also searched before a razor cut (#1212; PR #1214, run `52557089983`, 8 of 18 shards favour it) | 89f9b586 | 26568 | 10+0.1 | **-1.50 +/- 3.06** | inconclusive (fixed batch, interval spans 0); strength unresolved, not neutral; ships as a tactical fix, the predeclared harm veto (Elo + err < 0) not met |
 | 2026-12-29 | 98af9997, `LmrLogDivisor=175`: smaller log LMR reductions, now that PV nodes are reduced too (#1196; option-only run on `main`, run `52382923262`) | 98af9997 (same commit, divisor 150) | 26568 | 10+0.1 | **+1.45 +/- 3.07** | inconclusive @ 26568 (SPRT [0, 3], LLR -0.06); fails Elo − err > 0, default stays 150 |
 | 2026-12-28 | a72b0b24, `ReverseFutilityMargin=75`: reverse futility's margin per ply lowered from 100 (#1198 arm 2; option-only run on `main`, run `52329003824`) | a72b0b24 (same commit, margin 100) | 19944 | 10+0.1 | **+4.84 +/- 3.53** (at stop) | gain (SPRT H1 [0, 3], LLR +3.09 at the third wave); default set to 75 |
@@ -177,6 +178,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2026-12-30 -- 2f6bd891, `NnueEval=true` (#856) (6660 games)
+
+Ptnml [0, 1, 49, 340, 2940]. Bench about -34% nps with the network on, over different trees. At a 96.69% score the Elo scale is steep, so read the size as very large rather than as a precise figure. Tablebase-won bare-king endings (six had too many pieces for the tables and were counted as won): the network reached 96 and won all, the classical side 7 and won all; none was KBN-K or KBB-K for the network, so its low scores there stay untested in games.
 
 ### 2026-12-29 -- 35773b34, delta-pruned checking captures before a razor cut (#1212) (26568 games)
 

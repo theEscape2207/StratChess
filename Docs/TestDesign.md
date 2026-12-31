@@ -94,6 +94,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | **MoveFormatter** | `[formatter]` | `MoveFormatterTests.cpp` |
 | **TranspositionTable** | `[tt]` | `TTPackedMetadataTests.cpp`, `TTStoreProbeTests.cpp`, `TTTornPairTests.cpp`, `TTAllocationTests.cpp`, `TTReplacementTests.cpp` |
 | **Evaluation (Evaluator)** | `[eval]` | `EvalBasicTests.cpp`, `EvalSymmetryTests.cpp`, `EvalTermTests.cpp`, `EvalPawnAndTaperTests.cpp`, `EvalEndgameTests.cpp`, `EvalKingSafetyTests.cpp` |
+| Network evaluation: known scores from separate readings of the file, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: `threads4-nnue` in `tsan_smp_drive.py` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
 | **Pawn-structure cache** | `[pawncache]` | `EvalPawnCacheTests.cpp` |
 | **Search regression (tactical)** | `[tactical]` | `TacticalTests.cpp` |
 | **Search regression (slow tier)** | `[tactical_full][slow]` | `TacticalFullTests.cpp` |
@@ -576,6 +577,9 @@ parser, the `info`/`bestmove` line parsers) lives in `StratChessTests/UCITestFix
 **Access**: `UciHandlerTestFixture` (`STRAT_ENABLE_TEST_ACCESS`) drives private command
 handlers (`cmd_position`, `cmd_setoption`, `cmd_ucinewgame`, `cmd_eval`) directly, without a
 running `run()` loop or piped stdin.
+
+The `cmd_eval` cases that read the term table or compare with `Evaluator` use `ClassicalEvalFixture`, which sets
+`NnueEval=false`, because the network prints no table.
 
 Its TT and configured-thread probes delegate to `AIPerlexTestFixture` on the handler's live
 search service. Tuning changes use `SetTuning()`; the UCI fixture has no separate search friendship.

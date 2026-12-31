@@ -1149,8 +1149,16 @@ class AIPerlexTestFixture {
 		return ai->td_.pv_table.get_pv_move(0);
 	}
 	int64_t multipv_rank1_resorted() const { return ai->multipv_rank1_resorted_; }
-	// The static evaluation of any board, from its side to move: what a stand-pat there returns.
+	// The classical evaluation of any board, from its side to move: what a stand-pat there returns with
+	// NnueEval off.
 	int evaluate(const Board& board) const { return ai->evaluator_.Evaluate(board); }
+
+	// What a search frame on the fixture's board would evaluate it to, with the evaluation the tuning selects.
+	int search_evaluation() const
+	{
+		ai->td_.board = board_;
+		return ai->evaluate(ai->td_);
+	}
 
 	static bool verbose_logging(const AIPerplex& ai) { return ai.verbose_logging_; }
 	static const SearchTuning& tuning(const AIPerplex& ai) { return ai.tuning_; }
@@ -1160,5 +1168,9 @@ class AIPerlexTestFixture {
 	static void set_launch_barrier(AIPerplex& ai, std::function<void()> barrier)
 	{
 		ai.launch_barrier_ = std::move(barrier);
+	}
+	static void set_nnue_observer(AIPerplex& ai, std::function<void(const ThreadData&, int)> observer)
+	{
+		ai.nnue_observer_ = std::move(observer);
 	}
 };

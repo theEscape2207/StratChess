@@ -813,7 +813,9 @@ class Evaluator {
 	// Piece counts decide every class but two. It is not a tablebase and
 	// does not judge pawn races; the wrong-coloured-bishop fortress also reads the
 	// defending king's square, and opposite-coloured bishops their square colours.
-	static int EndgameScale(std::span<const BITBOARD> boards) noexcept;
+	// Forced inline: FromNetwork() is a second caller, which otherwise costs the classical path a call per
+	// evaluation. Only Eval.cpp may call it.
+	static STRAT_FORCEINLINE int EndgameScale(std::span<const BITBOARD> boards) noexcept;
 
 	// The pawns-on-the-board branch of the classifier for a bare defending king.
 	static int WrongBishopFortress(std::span<const BITBOARD> boards) noexcept;
@@ -908,6 +910,11 @@ class Evaluator {
 	// Identical result for every position and any prior cache content; the pawn terms are
 	// served from `cache` where it holds them. The search's overload.
 	int Evaluate(const Board& board, PawnCache& cache) const noexcept;
+
+	// The search's score from a raw network score, both for the side to move: draw_score when the material is
+	// a dead draw (EndgameScale() 0), else raw * scale / 1000, kept strictly inside the finite centipawn
+	// band. The partial endgame scales are not applied: the network already scores those classes near zero.
+	static int FromNetwork(const Board& board, int raw, int scale, int draw_score) noexcept;
 
   private:
 	friend class AIPerplex;
