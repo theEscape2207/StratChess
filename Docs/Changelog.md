@@ -36,6 +36,10 @@ entry, such as filling its lab result, re-dates it.
 - Node-budget abort tests now check that the budget ran out. They checked the abort flag, which `Search()` sets on every
   return, so a search that finished early passed as an aborted one.
 
+### Removed
+- Tactical position BACK-002. White starts a rook up and a dozen moves score within 25 cp, so at 4 threads the network
+  sometimes chose another winning move. BACK-001 and BACK-003 still cover the back rank.
+
 ### Trade-offs
 - About 34% fewer nodes per second, on every search that is not strength-limited.
 - Eight search tests keep the classical evaluation: seven whose premise only its scores produce, and one guarding a value
