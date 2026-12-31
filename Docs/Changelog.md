@@ -29,8 +29,8 @@ entry, such as filling its lab result, re-dates it.
 ### Changed
 - **`NnueEval` defaults to true.** Lab (GCC) +586.18 ±17.67 at 10+0.1 (`ci-per-change`); at a 96.7% score, read that as
   very large rather than as an exact figure. `NnueEval=false` brings the classical evaluation back.
-- The absolute-strength figures in the README and the engine guide are marked as classical; the network has not been
-  measured on that scale yet.
+- Full strength is about 3197 on Stockfish 19's `UCI_Elo` scale, +381 [+296, +493] since 2026-12-22
+  (`absolute-strength`). The shift includes the search changes made in between.
 
 ### Fixed
 - Node-budget abort tests now check that the budget ran out. They checked the abort flag, which `Search()` sets on every
