@@ -193,9 +193,10 @@ and JSON/UCI names. JSON and UCI expose different subsets. See
 rejected updates, and [configuration ownership](Architecture.md#configuration-and-input-boundaries)
 to locate the responsible modules.
 
-`DeltaPruningMargin` (spin, default 200, 0..10000) is the centipawns a capture may gain beyond the material it takes.
-Quiescence skips a capture when the static eval, that material and the margin together stay below alpha. Promotions,
-evasions and positions with few pieces are exempt. Razoring's check search reads the same margin.
+`DeltaPruningMargin` (spin, default 200, 0..10000) is the centipawns a capture is credited with beyond the
+material it takes. Quiescence skips a capture when the corrected eval, that material and the margin together stay below
+alpha, so a larger margin prunes less. Promotions, evasions and positions with few pieces are exempt. Razoring's check
+search reads the same margin.
 
 `AspirationInitialDelta` (spin, default 25, 1..1000) is the half-width in centipawns of the window each
 iteration after the first opens around the last accepted score. A score outside it widens the failing side,

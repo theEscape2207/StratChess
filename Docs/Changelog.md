@@ -27,9 +27,9 @@ entry, such as filling its lab result, re-dates it.
 ## 2027-01-01: The delta-pruning margin becomes a UCI option (#1220, slice 1)
 
 ### Added
-- **`DeltaPruningMargin` (default 200, unchanged).** It sets how much a capture may gain beyond its material before
-  quiescence skips it. The value was derived for the classical evaluation, and the strength lab can now test others with
-  the network.
+- **`DeltaPruningMargin` (default 200, unchanged).** It is the gain quiescence credits a capture with beyond its
+  material before skipping it as hopeless, so a larger value prunes less. The value was derived for the classical
+  evaluation, and the strength lab can now test others with the network.
 
 ## 2027-01-01: A found mate ends the search (#1231)
 
