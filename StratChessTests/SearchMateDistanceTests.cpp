@@ -11,7 +11,7 @@
 namespace {
 	constexpr int kMate = GameValues::Mate;
 
-	constexpr const char* kQuietFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
+	constexpr const char* kKiwipeteFen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1";
 
 	// White mates in 2 with Qh6 and Qg7, so White scores Mate - 3 from here.
 	constexpr const char* kMateInTwoFen = "5rk1/5p2/pn3Pp1/q1p1p1Q1/P3P3/2P4P/2P3P1/3R3K w - - 0 40";
@@ -39,7 +39,7 @@ TEST_CASE("Mate distance: an alpha no mate from here can beat is returned unsear
 	CAPTURE(ply);
 	const int mate_with_this_move = kMate - ply - 1;
 
-	AIPerlexTestFixture fix(kQuietFen);
+	AIPerlexTestFixture fix(kKiwipeteFen);
 	fix.set_mate_distance_pruning(true);
 	const Frame cut = null_window_frame(fix, ply, mate_with_this_move);
 	CHECK(cut.value == mate_with_this_move);
@@ -55,7 +55,7 @@ TEST_CASE("Mate distance: a beta that being mated here already reaches is cut", 
 	CAPTURE(ply);
 	const int mated_here = -kMate + ply;
 
-	AIPerlexTestFixture fix(kQuietFen);
+	AIPerlexTestFixture fix(kKiwipeteFen);
 	fix.set_mate_distance_pruning(true);
 	const Frame cut = null_window_frame(fix, ply, mated_here - 1);
 	CHECK(cut.value == mated_here);
@@ -67,11 +67,11 @@ TEST_CASE("Mate distance: a beta that being mated here already reaches is cut", 
 
 TEST_CASE("Mate distance: the root and the flag off are never cut", "[search][mate_distance]")
 {
-	AIPerlexTestFixture root(kQuietFen);
+	AIPerlexTestFixture root(kKiwipeteFen);
 	root.set_mate_distance_pruning(true);
 	CHECK(null_window_frame(root, /*ply=*/0, kMate - 1).searched);
 
-	AIPerlexTestFixture off(kQuietFen);
+	AIPerlexTestFixture off(kKiwipeteFen);
 	off.set_mate_distance_pruning(false);
 	CHECK(null_window_frame(off, /*ply=*/1, kMate - 2).searched);
 }
@@ -89,10 +89,11 @@ TEST_CASE("Mate distance: a stored upper bound holds at every ply it is read at"
 	fix.set_mate_distance_pruning(true);
 	fix.arm_clock();
 
-	// "Faster than mate in 2?" at ply 5: no, and every reply's child is cut.
+	// "Faster than mate in 2?" at ply 5: no. Depth 8, because at 7 and below the stored value does not depend on
+	// what the cut frames return.
 	constexpr int kPly = 5;
 	constexpr int kAlpha = kMate - 3 - kPly;
-	REQUIRE(fix.search_node(/*depth=*/4, kPly, kAlpha, kAlpha + 1, /*is_pv_node=*/false) <= kAlpha);
+	REQUIRE(fix.search_node(/*depth=*/8, kPly, kAlpha, kAlpha + 1, /*is_pv_node=*/false) <= kAlpha);
 
 	const int read_ply = GENERATE(0, 2, 5, 9, 60);
 	CAPTURE(read_ply);

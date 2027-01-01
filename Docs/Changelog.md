@@ -33,8 +33,7 @@ entry, such as filling its lab result, re-dates it.
   at 12-17M nodes, where 60M was not enough.
 
 ### Trade-offs
-- Strength is not measured, and is expected to be close to zero: of 999 lab-game positions, 980 search the same tree and all keep
-  their move.
+- Strength is not measured, and is expected to be close to zero: ordinary positions rarely have a mate score in the tree.
 
 ## 2027-01-01: The semiotic network replaces artemis (#1217)
 

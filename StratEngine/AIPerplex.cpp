@@ -464,6 +464,8 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// A parent may store a bound built on this return, and any ply may read it: relative to this node it says
 	// "mates in one at best" or "mated now at worst", which every position satisfies. ply decides only where the
 	// tree is cut. The window is tested, never narrowed, for the reason given at the TT cutoff below.
+	//
+	// After the draw test, so a drawn node still scores the draw; before the horizon and the probes, which it saves.
 	if (tuning_.mate_distance_pruning_enabled && ply > 0 &&
 	    (alpha >= GameValues::Mate - ply - 1 || beta <= -GameValues::Mate + ply))
 		return std::max(alpha, -GameValues::Mate + ply);
