@@ -232,6 +232,10 @@ whose corrected eval minus margin × depth is at least `beta` returns `beta` uns
 (check, default true) lets a higher LOWER or EXACT main-search TT value stand in for the eval.
 `UCI_LimitStrength` fixes the margin at 100, the value its calibration played with.
 
+`MateDistancePruning` (check, default true) cuts a frame below the root when no mate from there could change the
+result: a faster mate is already known, or even being mated on the spot is good enough. It lets the search
+finish the depth in which it finds a mate. It changes nothing until a mate score enters a window.
+
 `Razoring` (check, default true) and `RazoringMargin` (spin, default 200, 0..1000) gate razoring
 (#1014). At a non-PV null-window frame at depth 1–3, not in check, with alpha outside the mate range, whose corrected eval plus margin × depth is
 below alpha, one quiescence search verifies; when it also fails low the frame returns alpha and stores

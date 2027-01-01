@@ -172,6 +172,8 @@ class AIPerlexTestFixture {
 		return ai->reverse_futility_eligible(depth, beta, is_pv_node, in_check, is_exclusion_frame, zugzwang_safe());
 	}
 
+	void set_mate_distance_pruning(bool enabled) const { ai->tuning_.mate_distance_pruning_enabled = enabled; }
+
 	// --- Razoring pokes ---
 	// Ships enabled; each test still sets the flag, so it names the configuration it asserts about.
 	void set_razoring(bool enabled, int margin = SearchTuning{}.razoring_margin) const

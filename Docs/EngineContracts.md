@@ -189,6 +189,13 @@ repeats the aborted-frame tripwire; change both together.
   Neither consumer checks the halfmove clock, though the key omits it (#347; #549 measured zero
   exposure in ordinary play). A rule-50 guard added for #347 must cover both while keeping the
   hash move usable.
+- **Mate-distance pruning (`MateDistancePruning`) cuts on the distance from the root, and its bounds still hold at
+  any ply.** The cut frame stores nothing, but its parent may store a bound built on the return. Relative to the
+  cut node that bound says "mates in one at best" or "mated now at worst", which every position satisfies. Such an
+  entry is nearly empty, yet sits at full depth, where the same-key rule can decline a shallower, more useful one over it; so a
+  search in which the cut fired can differ later in ordinary windows too. A singular verification needs no guard: its
+  window stays below the mate band at the default `SingularMarginFactor`. `quiescence()` has no such cut, because
+  there stand-pat and delta pruning already end most of those nodes.
 - **A ProbCut cut (`ProbCut`) stores a selective LOWER at depth − 3 and returns `beta`.**
   The value is one capture's depth − 4 search against `beta + ProbCutMargin`. Later readers reuse it
   without repeating that evidence: the non-PV TT cutoff at depth ≤ depth − 3, quiescence at any positive

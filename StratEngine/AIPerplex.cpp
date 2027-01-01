@@ -458,6 +458,16 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	if (td.check_draws(ply))
 		return draw_score(td);
 
+	// Mate-distance pruning: this node scores at least -Mate + ply (mated now) and at most Mate - ply - 1
+	// (mating with this move), so a window outside that range is settled. The root must return a move.
+	//
+	// A parent may store a bound built on this return, and any ply may read it: relative to this node it says
+	// "mates in one at best" or "mated now at worst", which every position satisfies. ply decides only where the
+	// tree is cut. The window is tested, never narrowed, for the reason given at the TT cutoff below.
+	if (tuning_.mate_distance_pruning_enabled && ply > 0 &&
+	    (alpha >= GameValues::Mate - ply - 1 || beta <= -GameValues::Mate + ply))
+		return std::max(alpha, -GameValues::Mate + ply);
+
 	// Horizon reached: quiescence resolves the node.
 	if (depth <= 0) {
 		if constexpr (kSearchProfileCompiled)

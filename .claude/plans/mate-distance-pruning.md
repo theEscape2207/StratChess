@@ -61,9 +61,13 @@ selective pruning above the cut.
 A cut child can only make its parent fail high or low, never produce an exact score: the first case returns the
 parent's `beta`, the second a value at or below the parent's `alpha`.
 
-Known side effect, accepted: a parent with a beta that low fails high on its first legal move, so it stores that
-move as hash move and credits it as killer and history. Without the cut it would do the same after searching the
-move, unless the move was refuted. It happens only under a mate score.
+The parent's scout at a PV node would be the exception, since its child's alpha is `-(alpha + 1)`. It cannot be cut:
+after the first move alpha is at least `-Mate + q + 2` at parent ply q, and the cut needs `alpha + 1` at or below that.
+
+Known side effect, accepted: a parent whose child was cut stores a true but nearly empty bound (such as `-Mate + 2`) at
+full depth, where it used to store the child's searched score. It answers nothing in an ordinary window, and the
+same-key rule can decline a shallower, more useful entry over it. Killer and history credit does not change: every legal
+move already cuts against a beta that low.
 
 Rejected: suppressing the parent's store. It needs a flag passed up the tree and protects nothing.
 
@@ -87,8 +91,9 @@ Rejected: an exclusion guard. It would be a per-node test for a case no shipped 
 ### D4: Leave `quiescence()` alone
 
 `pvs()` tests before it hands a depth-0 frame to quiescence, so a hopeless leaf never enters it. Inside quiescence,
-against a mate-range alpha the capture list is delta-pruned to almost nothing, and against a mate-range beta the stand-pat
-cuts at once. Only check evasions are left, and every quiescence node would pay for the test.
+against a mate-range alpha most captures are delta-pruned. Promotions and captures in thin endings are still searched, but
+each child stands pat at once unless it is in check. Against a low mate-range beta the stand-pat cuts at once. The saving is small, and
+every quiescence node would pay for the test.
 
 ### D5: Placed after the draw test, before the horizon, never at the root
 
@@ -100,7 +105,8 @@ cuts at once. Only check evasions are left, and every quiescence node would pay 
 ### D6: A default-true runtime flag, `MateDistancePruning`
 
 It lets a test and the lab compare on and off in one binary, like the other pruning rules. `UCI_LimitStrength` does not
-override it: it changes no score outside the mate range, and a limited level that has found a mate still plays it.
+override it: it changes only trees where a mate bound enters some window, and 750 random endings at fixed depth 8 and 12
+showed no clear direction (domain review).
 
 Rejected: no flag. The regression test could then not show that the cut is what ends the search.
 
@@ -112,7 +118,8 @@ Rejected: no flag. The regression test could then not show that the cut is what 
 
 ## Invariants
 
-- With no mate-range bound in the window, the tree is identical with the flag on and off.
+- A search in which the cut never fires is node-identical with the flag on and off. One in which it fires can differ
+  later in ordinary windows and in its root score, through the TT, killers and history.
 - A value returned by the cut is a true bound for the node in any window and at any ply.
 - The cut frame writes nothing: no TT store, PV, killer or history.
 - The root is never cut.
@@ -122,10 +129,12 @@ Rejected: no flag. The regression test could then not show that the cut is what 
 Engine tier.
 
 - **Unit:** both cases and their edges, one point either side; the root exempt; no store from the cut frame.
-- **TT reuse:** a parent entry made by the cut, read at a smaller and a larger ply, is a bound the full search with
-  the flag off agrees with.
-- **Regression:** a mate position whose depth completes within a node budget with the flag on and not with it off.
-- **Node identity:** `Compare-SearchEquivalence.ps1` against `origin/main`; any differing position must have a mate score.
+- **TT reuse:** a parent entry made by the cut, read at a smaller and a larger ply, is checked against the known mate
+  distance of a forced mate in 2, as UPPER for the mating side and LOWER for the mated one.
+- **Regression:** a short mate position finishes its mate depth in under half the nodes with the flag on, compared in one
+  binary. WAC.241 itself is too slow for a unit test and is checked on the final binary.
+- **Node identity:** `Compare-SearchEquivalence.ps1` against `origin/main`, and 1,000 lab positions on and off. A temporary
+  cut counter must read above zero in every position that differs; those positions are listed and inspected.
 - **Spike comparisons repeated on the final binary:** the five mates, WAC and ECM at 2M nodes, 1,000 lab positions.
 - **Speed:** `Compare-Bench.ps1` against `origin/main`; a loss beyond noise stops the change.
 - **Elo:** the fixed-length harm gate (skill `measure-strength`), 26,568 games, ships unless Elo + err < 0. **Needs the

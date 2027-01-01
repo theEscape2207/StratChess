@@ -74,6 +74,7 @@ namespace {
 		bool aspiration_enabled;
 		bool lmr_enabled;
 		bool lmr_pv_nodes_enabled;
+		bool mate_distance_pruning_enabled;
 		bool null_move_enabled;
 		bool probcut_enabled;
 		bool probcut_tt_skip_proven_only;
@@ -116,6 +117,7 @@ namespace {
 	SAME_MEMBER(lmr_cap_slack)
 	SAME_MEMBER(lmr_cut_node_extra)
 	SAME_MEMBER(lmr_pv_nodes_enabled)
+	SAME_MEMBER(mate_distance_pruning_enabled)
 	SAME_MEMBER(null_move_enabled)
 	SAME_MEMBER(null_move_reduction)
 	SAME_MEMBER(null_move_min_depth)
@@ -211,6 +213,7 @@ TEST_CASE("SearchTuning defaults are the shipped values", "[tuning]")
 	CHECK(tuning.lmr_cap_slack == 1);
 	CHECK(tuning.lmr_cut_node_extra == 1);
 	CHECK(tuning.lmr_pv_nodes_enabled);
+	CHECK(tuning.mate_distance_pruning_enabled);
 	CHECK(tuning.null_move_enabled);
 	CHECK(tuning.null_move_reduction == 3);
 	CHECK(tuning.null_move_min_depth == 3);
@@ -856,6 +859,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name LmrCapSlack type spin default 1 min 0 max 1",
 	    "option name LmrCutNodeExtra type spin default 1 min 0 max 1",
 	    "option name LmrPvNodes type check default true",
+	    "option name MateDistancePruning type check default true",
 	    "option name NullMoveDepthDivisor type spin default 4 min 0 max 256",
 	    "option name ProbCut type check default true",
 	    "option name ProbCutMargin type spin default 75 min 0 max 1000",
