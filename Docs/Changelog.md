@@ -24,6 +24,17 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2027-01-01: A found mate ends the search (#1231)
+
+### Added
+- **`MateDistancePruning` (default true).** After finding a mate, the search still searched every other root move to full
+  depth, although only a faster mate could matter. An unfinished depth is discarded when its best move changed, so a mate
+  could be found and not played. The search now cuts every line too long to hold a faster mate. WAC.241 (mate in 6) is solved
+  at 12-17M nodes, where 60M was not enough.
+
+### Trade-offs
+- Lab (GCC) +1.35 ±2.35 at 10+0.1 (`ci-per-change`): a gain is not shown, and a loss beyond about 1 Elo is unlikely.
+
 ## 2027-01-01: The semiotic network replaces artemis (#1217)
 
 ### Changed

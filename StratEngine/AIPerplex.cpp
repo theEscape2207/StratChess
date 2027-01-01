@@ -458,6 +458,18 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	if (td.check_draws(ply))
 		return draw_score(td);
 
+	// Mate-distance pruning: this node scores at least -Mate + ply (mated now) and at most Mate - ply - 1
+	// (mating with this move), so a window outside that range is settled. The root must return a move.
+	//
+	// A parent may store a bound built on this return, and any ply may read it: relative to this node it says
+	// "mates in one at best" or "mated now at worst", which every position satisfies. ply decides only where the
+	// tree is cut. The window is tested, never narrowed, for the reason given at the TT cutoff below.
+	//
+	// After the draw test, so a drawn node still scores the draw; before the horizon and the probes, which it saves.
+	if (tuning_.mate_distance_pruning_enabled && ply > 0 &&
+	    (alpha >= GameValues::Mate - ply - 1 || beta <= -GameValues::Mate + ply))
+		return std::max(alpha, -GameValues::Mate + ply);
+
 	// Horizon reached: quiescence resolves the node.
 	if (depth <= 0) {
 		if constexpr (kSearchProfileCompiled)
@@ -1306,7 +1318,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// empty move; tt.store() normalises the mate distance by ply.
 	//
 	// Exempt from the unwind invariant above: !move_found means no child search ran at all,
-	// so this value derives from InCheck() and ply alone and is as true after an abort as
+	// so this value derives from the position, ply and the draw score and is as true after an abort as
 	// before one. The guard in the loop cannot have been passed on the way here.
 	if (!move_found) {
 		// Under exclusion, "no move" means "no move OTHER than the excluded one", which is

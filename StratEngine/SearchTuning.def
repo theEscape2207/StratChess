@@ -63,6 +63,9 @@ TUNING_FIELD(int,     lmr_cut_node_extra,  1,   0,                              
 // lmr_pv_reduction()). Off, LMR skips every PV node.
 TUNING_FLAG(lmr_pv_nodes_enabled, true,  false,                            true,                            true, "LmrPvNodes",        true)
 
+// Mate-distance pruning: cuts a frame below the root whose window no mate distance from there can enter (see pvs()).
+TUNING_FLAG(mate_distance_pruning_enabled, true, false, true, true, "MateDistancePruning", true)
+
 TUNING_FLAG(null_move_enabled,   true, false, true,                            true, nullptr, true)
 // The base R of null_move_reduction(). At most MAX_PLY so the depth term cannot overflow it: any
 // R >= depth already hands the null-move child to quiescence, so a larger base buys nothing.
