@@ -34,7 +34,7 @@ TUNING_FIELD(double,  min_pv_ratio,         0.33, 0.0,                          
 // retune upward has to re-derive this rather than inherit it. Raising the margin is a SEARCH change
 // needing its own measurement. The derivation is the classical evaluation's: with NnueEval on, a capture
 // can swing the score by more. The upper bound keeps eval + gain + margin clear of int overflow.
-TUNING_FIELD(int,     delta_pruning_margin, 200,  0,     10000, true, nullptr, true)
+TUNING_FIELD(int,     delta_pruning_margin, 200,  0,     10000, true, "DeltaPruningMargin", true)
 
 // Initial delta and retries are also bound jointly: the delta doubles once per retry.
 TUNING_FIELD(int,     aspiration_initial_delta, 25, 1, 1000,                            true, "AspirationInitialDelta", true)

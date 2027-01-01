@@ -24,6 +24,13 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2027-01-01: The delta-pruning margin becomes a UCI option (#1220, slice 1)
+
+### Added
+- **`DeltaPruningMargin` (default 200, unchanged).** It is the gain quiescence credits a capture with beyond its
+  material before skipping it as hopeless, so a larger value prunes less. The value was derived for the classical
+  evaluation, and the strength lab can now test others with the network.
+
 ## 2027-01-01: A found mate ends the search (#1231)
 
 ### Added
