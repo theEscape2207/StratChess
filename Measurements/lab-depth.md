@@ -101,6 +101,7 @@ later.
 | 2026-12-28 | 52329003824 | a72b0b2, `ReverseFutilityMargin=75` (#1198) | a72b0b2, margin 100 | 19944 | 14.61 | 14.52 | +0.121 [+0.116, +0.126] |
 | 2026-12-30 | 52850667689 | 2f6bd891 at `NnueEval=true`, network evaluation (#856) | 7aab8907 | 6660 | 13.71 | 14.09 | −0.443 [−0.453, −0.433] |
 | 2027-01-01 | 53068698319 | 148339b9, `semiotic` network (#1217) | 732e1a3a, `artemis` | 36000 | 13.99 | 13.95 | +0.058 [+0.054, +0.061] |
+| 2027-01-01 | 53197367238 | 66dfb54, `ReverseFutilityMargin=60` (#1230), **rejected** | 66dfb54, margin 75 | 6660 | 14.01 | 13.93 | +0.108 [+0.100, +0.116] |
 
 ## Row detail
 
@@ -216,3 +217,7 @@ way by a scratch script because their reference side is not named `reference-`, 
 
 **The reference read 13.95, not the 14.19 above, with the same engine source.** Shard means within one run spread from
 13.3 to 14.6, so the runners drawn can explain a shift of this size. Compare later runs with the paired Δ, not with either mean.
+
+**53197367238 is a rejected variant, kept because it read deeper without gaining.** The margin step from 100 to 75
+(52329003824) read +0.12 and passed; the step from 75 to 60, with the network, read +0.11 and stopped at SPRT H0. The
+extra depth comes from cutting more nodes, so the script's speed conversion does not apply.
