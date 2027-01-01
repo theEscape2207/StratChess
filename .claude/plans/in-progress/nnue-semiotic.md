@@ -140,6 +140,9 @@ The branch plays the merge base, `artemis` at 460, at the lab's 10+0.1:
 `Start-StrengthLab.ps1 -Ref <branch> -Batch custom -Field 'games=26568'`, 18 of 20 CI slots for about 4 h, ±3.02.
 It is dispatched on the owner's go, given once the pre-lab results (Validation) are in.
 
+**Changed on 2027-01-01 by the owner:** the run is `-Batch max` instead, because CI was free overnight: fixed-size too, ±2.60,
+20 of 20 slots for about 5 h. The pass rule below is unchanged.
+
 | Result | Action |
 |---|---|
 | +5 or more | Pass. Open the PR |
