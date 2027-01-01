@@ -844,7 +844,7 @@ TEST_CASE("SearchTuning UCI ignores names it does not expose", "[tuning][uci]")
 {
 	CHECK(uci_rejection("reversefutility", "false") == Code::UnknownSetting);
 	CHECK(uci_rejection("reverse_futility_enabled", "false") == Code::UnknownSetting);
-	CHECK(uci_rejection("DeltaPruningMargin", "100") == Code::UnknownSetting);
+	CHECK(uci_rejection("MinNodesThreshold", "100") == Code::UnknownSetting);
 	CHECK(uci_rejection("Hash", "16") == Code::UnknownSetting);
 	CHECK(uci_rejection("", "") == Code::UnknownSetting);
 }
@@ -852,6 +852,7 @@ TEST_CASE("SearchTuning UCI ignores names it does not expose", "[tuning][uci]")
 TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 {
 	const std::vector<std::string> expected{
+	    "option name DeltaPruningMargin type spin default 200 min 0 max 10000",
 	    "option name AspirationInitialDelta type spin default 25 min 1 max 1000",
 	    "option name LmrHistoryDivisor type spin default 64 min 0 max 1000000",
 	    "option name LmrLogBase type spin default 100 min 0 max 1000",
