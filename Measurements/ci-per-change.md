@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2027-01-01 | 142ad136, `MateDistancePruning=true`: lines too long to hold a faster mate are cut (#1231; PR #1232, run `53147997222`, 10 of 18 shards favour it) | 50c3ed48 | 26568 | 10+0.1 | **+1.35 +/- 2.35** | inconclusive (fixed batch, interval spans 0); strength unresolved, not neutral; ships as a mate-finding fix, the predeclared harm veto (Elo + err < 0) not met; default stays true |
 | 2027-01-01 | 148339b9, the `semiotic` network replaces `artemis`, `NnueScale` 450 (#1217; run `53068698319`) | 732e1a3a (`artemis`, scale 460) | 36000 | 10+0.1 | **+51.97 +/- 2.16** | gain; `semiotic` becomes the default |
 | 2026-12-31 | 35ccc863, `NnueScale=370`, arm A: the network's score scaled down by a fifth (#856; option-only run on `main`, run `52946020925`, 0 of 6 shards favour it) | 35ccc863 (same commit, scale 460) | 6696 | 10+0.1 | **-10.85 +/- 4.94** | regression (fixed batch, interval below 0); default stays 460 |
 | 2026-12-31 | 35ccc863, `NnueScale=575`, arm B: the network's score scaled up by a quarter (#856; option-only run on `main`, run `52946020925`, 0 of 6 shards favour it) | 35ccc863 (same commit, scale 460) | 6696 | 10+0.1 | **-7.06 +/- 4.94** | regression (fixed batch, interval below 0); default stays 460 |
@@ -182,6 +183,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2027-01-01 -- 142ad136, `MateDistancePruning=true` (#1231) (26568 games)
+
+Ptnml [266, 3099, 6455, 3194, 270]. Bench unresolved: -0.16% nps, 95% interval [-1.36%, +1.05%] (clang-cl).
 
 ### 2027-01-01 -- 148339b9, `semiotic` replaces `artemis` (#1217) (36000 games)
 

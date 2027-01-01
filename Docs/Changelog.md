@@ -33,7 +33,7 @@ entry, such as filling its lab result, re-dates it.
   at 12-17M nodes, where 60M was not enough.
 
 ### Trade-offs
-- Strength is not measured, and is expected to be close to zero: ordinary positions rarely have a mate score in the tree.
+- Lab (GCC) +1.35 ±2.35 at 10+0.1 (`ci-per-change`): a gain is not shown, and a loss beyond about 1 Elo is unlikely.
 
 ## 2027-01-01: The semiotic network replaces artemis (#1217)
 
