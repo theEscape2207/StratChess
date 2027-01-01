@@ -57,6 +57,7 @@ comparable with a Linux CI row**: different compiler, different machine, differe
 | 2026-12-20 | spike branch, pinned LLVM 23.1.7 + `-mcx16` (nps, #1143 slice B) | VS clang 22.1.3, same tree | n/a (bench) | depth 14 | n/a (+1.14% [+0.72, +1.56] vs geomean, ordered pair; A/A offset +1.50%) | non-regression |
 | 2026-12-21 | 40e7fb8 pinned LLVM 23.1.7 adopted (nps, #1143 slice 3) | **merge-base `main` @ b94e658b** (VS clang 22.1.3) | n/a (bench) | depth 14 | n/a (+0.68% [+0.42, +0.95] vs geomean, as built) | non-regression |
 | 2026-12-24 | 48a9eeb3 with `SyzygyPath` set, **from positions six plies before five men** (#1175) | same binary, no tables | 4000 | 1+0.1 | **+19.30 +/- 2.47**, not overall Elo | gain |
+| 2027-01-01 | candidate-b9a9c453, the `semiotic` network replaces `artemis` (#1217) | **merge-base `main` @ 732e1a3a** | 1000 | 10+0.1 | 34.16 +/- 12.28 | gain |
 
 ## Row detail
 
@@ -332,3 +333,7 @@ no tables) from the first 1,300 of these positions, 2,600 games a side in ABBA b
 Score 50.9% with tables, 48.8% without: +2.12 points per 100 games [+1.54, +2.69], +14.7 Elo [+10.7, +18.7]
 (bootstrap over openings). Self-play gave +2.78 points per 100 games. Whole-game extrapolation on this
 figure: roughly +3 Elo. Engine 9f8787b4, the same engine source. Scripts and PGNs: `sf\` in the same folder.
+
+### 2027-01-01 -- b9a9c453, `semiotic` replaces `artemis` (#1217) (1000 games)
+
+Ptnml [3, 90, 234, 152, 21]. Run to check the shipping build, because clang-cl loses 14% nps to this network (17.5% with three engines running) where GCC loses 4%. It settles that the change clears its +5 bar on Windows, not how far the gain falls short of the lab's.

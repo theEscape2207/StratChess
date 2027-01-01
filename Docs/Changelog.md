@@ -29,8 +29,8 @@ entry, such as filling its lab result, re-dates it.
 ### Changed
 - **The engine evaluates with Viridithas' `semiotic` network.** Its weights depend on the side's king position (nine
   buckets, mirrored) and on the number of pieces (eight output buckets).
-  Lab (GCC) +51.97 ±2.16 at 10+0.1 (`ci-per-change`); the speed loss is about four times larger on Windows, so the
-  shipping gain is probably smaller.
+  Lab (GCC) +51.97 ±2.16 at 10+0.1 (`ci-per-change`). The speed loss is about four times larger on Windows, where
+  1,000 games with the shipping compiler gave +34.16 ±12.28 (`local`).
 - `NnueScale` defaults to 450, from 460: fitted to the new network, not tested on its own.
 
 ### Removed
