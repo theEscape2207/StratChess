@@ -130,15 +130,34 @@ namespace {
 		eSquare square;
 	};
 
-	// The pieces patch() adds, or removes.
 	struct PieceList {
-		std::array<PlacedPiece, 64> placed{};
+		std::array<PlacedPiece, 64> placed; // the first count are set
 		size_t count = 0;
 
 		void append(ePiece piece, BITBOARD squares) noexcept
 		{
 			for (; squares != 0; squares = Bits::clearLsb(squares))
 				placed[count++] = {piece, Board::GetFirstPiece(squares)};
+		}
+	};
+
+	// The pieces that turn one position into another.
+	struct Difference {
+		PieceList added;
+		PieceList removed;
+
+		void set(const PieceSet& from, std::span<const BITBOARD> to) noexcept
+		{
+			added.count = 0;
+			removed.count = 0;
+			for (size_t p = 0; p < ALL_PIECETYPES; ++p) {
+				const BITBOARD changed = from[p] ^ to[p];
+				if (changed == 0)
+					continue;
+				added.append(static_cast<ePiece>(p), changed & to[p]);
+				removed.append(static_cast<ePiece>(p), changed & from[p]);
+			}
+			assert(added.count + removed.count <= 64);
 		}
 	};
 
@@ -149,26 +168,20 @@ namespace {
 			rows[i] = row(view, list.placed[i].piece, list.placed[i].square);
 	}
 
-	// Writes one side's sums for the pieces `to` into out, starting from in, the sums for `from` under the
-	// same view key. out may be in. Sums that pass through more than 32 pieces on the way may wrap; the
-	// additions are modular, so the end is exact.
+	// Writes one side's sums into out: in, summed under the same view key, with the difference applied. out
+	// may be in. Sums that pass through more than 32 pieces on the way may wrap; the additions are modular,
+	// so the end is exact.
 	//
 	// The rows are int16_t pointers, in one array per direction, because GCC 15.2 rejects a std::array
 	// of const __m256i* under -Werror and crashes on one array filled from both ends.
-	void patch(const int16_t* in, const PieceSet& from, int16_t* out, std::span<const BITBOARD> to,
-	           const View& view) noexcept
+	void patch(const int16_t* in, int16_t* out, const Difference& difference, const View& view) noexcept
 	{
-		PieceList added;
-		PieceList removed;
-		for (size_t p = 0; p < ALL_PIECETYPES; ++p) {
-			added.append(static_cast<ePiece>(p), to[p] & ~from[p]);
-			removed.append(static_cast<ePiece>(p), from[p] & ~to[p]);
-		}
-		assert(added.count + removed.count <= 64);
-		std::array<const int16_t*, 64> added_rows{};
-		std::array<const int16_t*, 64> removed_rows{};
-		collect_rows(added, view, added_rows);
-		collect_rows(removed, view, removed_rows);
+		std::array<const int16_t*, 64> added_rows;
+		std::array<const int16_t*, 64> removed_rows;
+		collect_rows(difference.added, view, added_rows);
+		collect_rows(difference.removed, view, removed_rows);
+		const size_t added = difference.added.count;
+		const size_t removed = difference.removed.count;
 
 		constexpr size_t kTile = 12; // registers, leaving some for the operands
 		constexpr size_t kVectors = kHidden / 16;
@@ -179,10 +192,10 @@ namespace {
 			__m256i v[kTile];
 			for (size_t k = 0; k < kTile; ++k)
 				v[k] = _mm256_load_si256(src + base + k);
-			for (size_t i = 0; i < added.count; ++i)
+			for (size_t i = 0; i < added; ++i)
 				for (size_t k = 0; k < kTile; ++k)
 					v[k] = _mm256_add_epi16(v[k], load_row(added_rows[i], base + k));
-			for (size_t i = 0; i < removed.count; ++i)
+			for (size_t i = 0; i < removed; ++i)
 				for (size_t k = 0; k < kTile; ++k)
 					v[k] = _mm256_sub_epi16(v[k], load_row(removed_rows[i], base + k));
 			for (size_t k = 0; k < kTile; ++k)
@@ -252,8 +265,10 @@ Nnue::State::State()
     : slots_(std::make_unique_for_overwrite<Slot[]>(MAX_PLY + 1)),
       cache_(std::make_unique_for_overwrite<CacheEntry[][kViewKeys]>(NUM_COLORS))
 {
-	for (size_t ply = 0; ply <= MAX_PLY; ++ply)
+	for (size_t ply = 0; ply <= MAX_PLY; ++ply) {
 		slots_[ply].keys.fill(kNoKey);
+		slots_[ply].pieces.fill(0);
+	}
 	// The empty board is the bias alone, so every entry is a valid source from the start.
 	for (size_t side = 0; side < NUM_COLORS; ++side)
 		for (CacheEntry& entry : cache_[side]) {
@@ -273,15 +288,17 @@ int Nnue::State::Evaluate(const Board& board) noexcept
 		const Slot* slot = nullptr; // null: this side's cache entry
 		int distance = std::numeric_limits<int>::max();
 	};
+	const int target_distance = distance(target.pieces, pieces); // usually read for both sides
 	const auto choose = [&](const View& view) {
 		Choice best;
+		if (target.keys[view.side] == view.key)
+			best = {&target, target_distance};
 		const auto consider = [&](const Slot& slot) {
 			if (slot.keys[view.side] != view.key)
 				return;
 			if (const int d = distance(slot.pieces, pieces); d < best.distance)
 				best = {&slot, d};
 		};
-		consider(target);
 		if (best.distance > 2 && ply > 0)
 			consider(slots_[ply - 1]);
 		if (best.distance > 3) {
@@ -297,16 +314,23 @@ int Nnue::State::Evaluate(const Board& board) noexcept
 	// The order matters. The target slot can be a source for either side, so both are chosen and summed
 	// before its pieces are written; otherwise the second side would find itself already up to date.
 	const std::array<Choice, NUM_COLORS> choices = {choose(views[WHITE]), choose(views[BLACK])};
+	Difference difference;
+	const Slot* difference_from = nullptr; // the two sides usually share a source
 	for (const View& view : views) {
 		const Choice& choice = choices[view.side];
 		int16_t* const sums = target.sums[view.side];
 		if (choice.slot == nullptr) {
 			CacheEntry& entry = cache_[view.side][view.key];
-			patch(entry.sums, entry.pieces, entry.sums, pieces, view);
+			difference.set(entry.pieces, pieces);
+			difference_from = nullptr;
+			patch(entry.sums, entry.sums, difference, view);
 			std::copy_n(pieces.begin(), ALL_PIECETYPES, entry.pieces.begin());
 			std::memcpy(sums, entry.sums, kRowBytes);
 		} else if (choice.slot != &target || choice.distance != 0) {
-			patch(choice.slot->sums[view.side], choice.slot->pieces, sums, pieces, view);
+			if (choice.slot != difference_from)
+				difference.set(choice.slot->pieces, pieces);
+			difference_from = choice.slot;
+			patch(choice.slot->sums[view.side], sums, difference, view);
 		}
 	}
 	std::copy_n(pieces.begin(), ALL_PIECETYPES, target.pieces.begin());
