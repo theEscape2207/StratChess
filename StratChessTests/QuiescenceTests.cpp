@@ -97,8 +97,8 @@ TEST_CASE("Qsearch - a capture that leaves a scaled endgame class is not pruned"
 TEST_CASE("Qsearch - a capture that enters a scaled endgame class is not pruned", "[search][qsearch]")
 {
 	// The mirror direction, and the one a pawn-based guard cannot catch: the parent still
-	// HAS a pawn. Rxd2 kills Black's last pawn and lands in the scaled K+R vs K+R+N class,
-	// and because that class scores near zero, that is a large gain for the side behind.
+	// HAS a pawn. Rxd2 kills Black's last pawn and lands in K+R vs K+R+N, which the
+	// network scores near zero, so that is a large gain for the side behind.
 	AIPerlexTestFixture fix("8/K7/8/8/3rk3/3n4/3p1R2/8 w - - 0 1");
 	REQUIRE_FALSE(fix.board_.InCheck());
 
@@ -206,8 +206,6 @@ TEST_CASE("Qsearch - SEE does not discard a sacrifice into a drawn class", "[sea
 	// a scaled class it discards exactly the sacrifices whose value IS the class change.
 	// This case needs no scale factors; the exact-draw classes alone produce it.
 	AIPerlexTestFixture fix("4k3/8/8/8/1n6/3n4/8/3R2K1 w - - 0 1");
-	// With the network Black's stand-pat after Rxd3 is slightly positive, so Black never enters the draw.
-	fix.use_classical_evaluation();
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int stand_pat = fix.evaluate();

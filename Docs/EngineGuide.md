@@ -83,8 +83,9 @@ move) and `white pov:`. The network prints `evaluation: network` and the same tw
 terms add up to its score.
 
 The network scores won endings against a bare king low: about 220 cp for king and rook, 130 for two
-bishops and 75 for bishop and knight (medians). That is not a bug: at 60,000 nodes a move it won 73 of 80 starts with two
-bishops, 34 of 80 with bishop and knight, and all 80 with king and rook, the same as the network before it.
+bishops and 75 for bishop and knight (medians). The low score is not a bug: at 60,000 nodes a move it won all
+80 starts with king and rook and 73 of 80 with two bishops. Bishop and knight is a weak conversion without tablebases, 34
+of 80, the same as the network before it.
 
 ## Configure a run
 

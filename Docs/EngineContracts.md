@@ -155,7 +155,7 @@ repeats the aborted-frame tripwire; change both together.
   already call drawn.
 - **With `NnueEval` on, `Evaluator::FromNetwork()` keeps the dead-draw rule and drops every other endgame scale.**
   A scale of 0 returns `draw_score(td)`, as the classical path does: the network scores a wrong-bishop
-  fortress at about +1.5 pawns. The partial scales (rook endings, opposite bishops) and the mop-up term are not applied,
+  fortress at up to about +1.5 pawns with several rook pawns, though usually near zero. The partial scales (rook endings, opposite bishops) and the mop-up term are not applied,
   because the network already scores tablebase-drawn positions of those classes near zero. The UCI `eval`
   command calls the same function with `GameValues::Draw`.
 - **`dead_draw_score_` has one writer, before any helper thread exists.** `Evaluator::SetDrawScores()`

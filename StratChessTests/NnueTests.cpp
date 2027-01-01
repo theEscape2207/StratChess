@@ -319,7 +319,7 @@ TEST_CASE("Network scores stay inside the finite band and dead draws take the dr
 	SECTION("a dead draw ignores the network")
 	{
 		const Board board(kFortress);
-		CHECK(Evaluator::FromNetwork(board, Nnue::EvaluateReference(board), 460, -20) == -20);
+		CHECK(Evaluator::FromNetwork(board, Nnue::EvaluateReference(board), 450, -20) == -20);
 	}
 	SECTION("in the search a dead draw carries contempt")
 	{

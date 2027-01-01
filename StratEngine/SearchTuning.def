@@ -227,7 +227,7 @@ TUNING_FIELD(int,     stability_time_floor, 50, 10, 100, true, "StabilityTimeFlo
 // Evaluate with the embedded network (Nnue.h) instead of the classical terms. The scale, in thousandths,
 // turns its output into the centipawns the margins above are written in. Changing it moves the evaluation
 // against all of them at once, and against what stays fixed: SEE values and the correction cap. 450 was
-// fitted to semiotic over scored positions to match artemis at 460; no other scale was played with it.
+// fitted over scored positions; no other scale was played in games.
 TUNING_FLAG(nnue_enabled, true, false, true, true, "NnueEval", true)
 TUNING_FIELD(int,     nnue_scale, 450, 1, 4000, true, "NnueScale", true)
 

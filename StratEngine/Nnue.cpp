@@ -93,9 +93,7 @@ namespace {
 	// Chosen by the number of pieces, kings included: 2 to 32, as FEN parsing refuses anything else.
 	size_t output_bucket(std::span<const BITBOARD> pieces) noexcept
 	{
-		int count = 0;
-		for (size_t p = 0; p < ALL_PIECETYPES; ++p)
-			count += std::popcount(pieces[p]);
+		const int count = std::popcount(pieces[ALL_PIECES]);
 		assert(count >= 2 && count <= 32);
 		return static_cast<size_t>(count - 2) / 4;
 	}
