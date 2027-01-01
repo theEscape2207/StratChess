@@ -1318,7 +1318,7 @@ int AIPerplex::pvs(ThreadData& td, int depth, int alpha, int beta, int ply, bool
 	// empty move; tt.store() normalises the mate distance by ply.
 	//
 	// Exempt from the unwind invariant above: !move_found means no child search ran at all,
-	// so this value derives from InCheck() and ply alone and is as true after an abort as
+	// so this value derives from the position, ply and the draw score and is as true after an abort as
 	// before one. The guard in the loop cannot have been passed on the way here.
 	if (!move_found) {
 		// Under exclusion, "no move" means "no move OTHER than the excluded one", which is
