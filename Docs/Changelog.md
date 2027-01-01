@@ -24,6 +24,24 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2027-01-01: The semiotic network replaces artemis (#1217)
+
+### Changed
+- **The engine evaluates with Viridithas' `semiotic` network.** Its weights depend on the side's king position (nine
+  buckets, mirrored) and on the number of pieces (eight output buckets).
+  Lab (GCC) +51.97 ±2.16 at 10+0.1 (`ci-per-change`); the speed loss is about four times larger on Windows, so the
+  shipping gain is probably smaller.
+- `NnueScale` defaults to 450, from 460: fitted to the new network, not tested on its own.
+
+### Removed
+- The `artemis` network. Only one network is supported at a time.
+
+### Trade-offs
+- About 14% fewer nodes per second with clang-cl on Windows, 17% with three engines running, and 4% with GCC.
+- The executable grows from 6.4 to 25 MB, the repository by about 10 MB compressed for good, and each search thread
+  by about 110 KB.
+- The 3197 full-strength figure was measured with `artemis`.
+
 ## 2026-12-31: The network evaluation is the default (#856, PR 2)
 
 ### Changed

@@ -174,7 +174,7 @@ stop latch without a clock call. See [SearchControl.cpp](../StratEngine/SearchCo
 | Board's opaque `PrefetchTarget` | Stored on each worker Board; refers to AIPerplex's TT | Bound after copying the root at search start; reset to the dummy target after helper joins on every exit. [Lifetime contract](EngineContracts.md#the-search-service). |
 | History and continuation history | Same worker state | Retained and aged within a game, reset for a new game. Ordinary and continuation history have different ageing schedules. |
 | Excluded move, continuation keys, null-move flags | Worker recursion state | Ply-indexed scratch. Singular verification re-enters at the same ply and must restore the surrounding frame's state. |
-| Network accumulators | Same worker state | One slot per ply, each recording the pieces it was summed over. Never cleared or shared. |
+| Network accumulators | Same worker state | One slot per ply, and a cache entry per side and view key, each recording what it was summed over. Never cleared or shared. |
 | TT entries | Shared table | Lock-free probes/stores during search; mutex-serialized clearing at lifecycle boundaries. [Concurrency obligations](EngineContracts.md#search-internals). |
 | Limits and abort latch | SearchControl | One search; stop can be requested concurrently. |
 | Retained iteration result and soft-limit extension | Local `Engine::IterationState` in main iterative deepening | One search; passed through the policy's value transitions. Helpers do not use it. |

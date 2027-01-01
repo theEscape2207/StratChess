@@ -115,10 +115,10 @@ repeats the aborted-frame tripwire; change both together.
   - **The pawn-structure cache** (`PawnCache.h`, one per thread) memoises a pure function of its
     key — the two pawn bitboards and a king square — so an entry written by an aborted frame is
     exactly what a recompute would give. It is never cleared, for the same reason.
-  - **The network accumulators** (`Nnue::State`, one per thread) record the pieces each slot was summed
-    over, so a slot an aborted frame wrote is as valid as any other. Nothing clears or invalidates them:
-    not a make, an unmake, a null move, a new root or a new game. A network whose piece weights depend on
-    a king square (king buckets) breaks that.
+  - **The network accumulators** (`Nnue::State`, one per thread) record the pieces each slot and cache entry was
+    summed over, and the view key (king bucket and mirroring) that selected the weights, so one an aborted frame
+    wrote is as valid as any other. Nothing clears or invalidates them: not a make, an unmake, a null move, a new
+    root or a new game. Sums may be patched only from sums with the same key; breaking that gives a plausible wrong score.
   - **`cont_key[ply + 1]`** is scratch for the child about to be searched, overwritten before any
     other reader, so null move, ProbCut, razoring's check search and quiescence write it above the guard, as the move loop does.
     The rule every reader relies on is that `cont_key[ply]` names the move that led to the node at
@@ -155,7 +155,7 @@ repeats the aborted-frame tripwire; change both together.
   already call drawn.
 - **With `NnueEval` on, `Evaluator::FromNetwork()` keeps the dead-draw rule and drops every other endgame scale.**
   A scale of 0 returns `draw_score(td)`, as the classical path does: the network scores a wrong-bishop
-  fortress at about +4 pawns. The partial scales (rook endings, opposite bishops) and the mop-up term are not applied,
+  fortress at about +1.5 pawns. The partial scales (rook endings, opposite bishops) and the mop-up term are not applied,
   because the network already scores tablebase-drawn positions of those classes near zero. The UCI `eval`
   command calls the same function with `GameValues::Draw`.
 - **`dead_draw_score_` has one writer, before any helper thread exists.** `Evaluator::SetDrawScores()`

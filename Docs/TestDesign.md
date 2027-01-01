@@ -94,7 +94,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | **MoveFormatter** | `[formatter]` | `MoveFormatterTests.cpp` |
 | **TranspositionTable** | `[tt]` | `TTPackedMetadataTests.cpp`, `TTStoreProbeTests.cpp`, `TTTornPairTests.cpp`, `TTAllocationTests.cpp`, `TTReplacementTests.cpp` |
 | **Evaluation (Evaluator)** | `[eval]` | `EvalBasicTests.cpp`, `EvalSymmetryTests.cpp`, `EvalTermTests.cpp`, `EvalPawnAndTaperTests.cpp`, `EvalEndgameTests.cpp`, `EvalKingSafetyTests.cpp` |
-| Network evaluation: known scores from separate readings of the file, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: every `tsan_smp_drive.py` scenario but `threads4-classical` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
+| Network evaluation: known scores from separate readings of the file covering every king and output bucket, file mirroring, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: every `tsan_smp_drive.py` scenario but `threads4-classical` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
 | **Pawn-structure cache** | `[pawncache]` | `EvalPawnCacheTests.cpp` |
 | **Search regression (tactical)** | `[tactical]` | `TacticalTests.cpp` |
 | **Search regression (slow tier)** | `[tactical_full][slow]` | `TacticalFullTests.cpp` |

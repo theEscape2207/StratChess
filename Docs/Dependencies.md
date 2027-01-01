@@ -170,10 +170,14 @@ Bump it for a fix the engine needs:
 
 ## The evaluation network
 
-`StratEngine/nnue/artemis-988c1dd1.nnue` is the `artemis` network by the author of Viridithas, unmodified:
+`StratEngine/nnue/semiotic-4515e89a.nnue` is the `semiotic` network by the author of Viridithas, unmodified:
 
-- **Source:** `cosmobobak/viridithas-networks`, release `v80.1`. **Licence:** CC0, per that repository's README.
-- **SHA-256:** `988c1dd151cda2beedc2b53cc5e0e00692af66a9a48415102f484f1afb208228`, 2,368,576 bytes.
+- **Source:** `cosmobobak/viridithas-networks`, release `v86`. **Licence:** CC0, per that repository's README.
+- **SHA-256:** `4515e89acef55ec36ddbb855b24feefd4f2fa26dfd891f35333571ee65230d66`, 21,285,952 bytes.
+- **Layout:** the comment above `#embed` in `Nnue.cpp`, read from Viridithas' `network.rs` and `feature.rs` at `1214daba`.
+
+It is committed as an ordinary file: loading it at runtime or downloading it at configure time adds ways to fail, and
+Git LFS would ask every clone and CI job for another tool to save about 10 MB compressed.
 
 `Nnue.cpp` compiles it in with `#embed`. **Never edit or replace a network file under its name**: with a
 compiler cache in front of clang-cl the build does not record `#embed` as a dependency, so nothing rebuilds and the
@@ -182,7 +186,7 @@ old network stays in the binary. The name carries the first eight digits of the 
 1. Add the new file under its own name, remove the old one, and change the `#embed` line in `Nnue.cpp`.
 2. Run the `[nnue]` tests. The weight bounds must hold, or `forward()` overflows; the known scores are the old network's
    and need replacing from a separate reading of the new file.
-3. A different layout, activation or quantisation, or king buckets, needs new inference code, not just a new file.
+3. A different layout, activation, quantisation or bucket map needs new inference code, not just a new file.
 4. Refit `NnueScale` and measure strength (skill `measure-strength`).
 
 ## The Windows toolchain
