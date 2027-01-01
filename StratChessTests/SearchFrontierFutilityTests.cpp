@@ -29,9 +29,9 @@ namespace {
 	// reset the clock, so they are the only quiet moves the guard may skip.
 	constexpr const char* kFiftyMoveEdgeFen = "7k/8/8/8/8/8/P7/R3K3 w - - 99 1";
 
-	// White a queen and a pawn down, one half-move from the fifty-move limit, with no pawn and no
+	// White a knight against a queen and a pawn, one half-move from the fifty-move limit, with no pawn and no
 	// capture: every legal move draws on the spot. Skipping them would turn a draw into a loss.
-	constexpr const char* kDrawingMovesFen = "7k/p6q/8/8/8/8/8/R3K3 w - - 99 1";
+	constexpr const char* kDrawingMovesFen = "7k/p6q/8/8/8/8/8/N3K3 w - - 99 1";
 
 	// kFiftyMoveEdgeFen plus a pawn on b6: b6-b7 also resets the clock and is a push to the seventh,
 	// which depth 2 keeps. It gives no check, and its target square is empty.
@@ -349,7 +349,7 @@ TEST_CASE("Frontier futility: the first legal move is always searched", "[search
 
 TEST_CASE("Frontier futility: a move that draws on the spot is never skipped", "[search][futility]")
 {
-	// Down a queen, the margin calls every quiet move hopeless; but each one completes the
+	// Far behind, the margin calls every quiet move hopeless; but each one completes the
 	// fifty-move rule, and a draw is far above this window. Skipping them all would fail low at
 	// alpha where the node really holds a draw.
 	AIPerlexTestFixture fix(kDrawingMovesFen);

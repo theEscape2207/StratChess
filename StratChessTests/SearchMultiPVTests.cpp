@@ -265,7 +265,7 @@ TEST_CASE("MultiPV: the observer sees every emitted depth's alternatives", "[mul
 TEST_CASE("MultiPV: a stop inside a set keeps the previous depth's complete set", "[multipv]")
 {
 	constexpr unsigned kN = 4;
-	constexpr int kMaxDepth = 9;
+	constexpr int kMaxDepth = 10;
 	const bool singular = GENERATE(true, false);
 	std::vector<Emitted> full;
 	{

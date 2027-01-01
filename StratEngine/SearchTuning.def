@@ -226,9 +226,10 @@ TUNING_FIELD(int,     stability_time_floor, 50, 10, 100, true, "StabilityTimeFlo
 
 // Evaluate with the embedded network (Nnue.h) instead of the classical terms. The scale, in thousandths,
 // turns its output into the centipawns the margins above are written in. Changing it moves the evaluation
-// against all of them at once, and against what stays fixed: SEE values and the correction cap.
+// against all of them at once, and against what stays fixed: SEE values and the correction cap. 450 was
+// fitted over scored positions; no other scale was played in games.
 TUNING_FLAG(nnue_enabled, true, false, true, true, "NnueEval", true)
-TUNING_FIELD(int,     nnue_scale, 460, 1, 4000, true, "NnueScale", true)
+TUNING_FIELD(int,     nnue_scale, 450, 1, 4000, true, "NnueScale", true)
 
 // clang-format on
 

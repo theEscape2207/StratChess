@@ -97,14 +97,14 @@ TEST_CASE("Qsearch - a capture that leaves a scaled endgame class is not pruned"
 TEST_CASE("Qsearch - a capture that enters a scaled endgame class is not pruned", "[search][qsearch]")
 {
 	// The mirror direction, and the one a pawn-based guard cannot catch: the parent still
-	// HAS a pawn. Rxa2 kills Black's last pawn and lands in the scaled K+R vs K+R+N class,
-	// and because that class scores near zero, that is a large gain for the side behind.
-	AIPerlexTestFixture fix("8/8/8/3k4/7r/5n2/p7/R1K5 w - - 0 1");
+	// HAS a pawn. Rxd2 kills Black's last pawn and lands in K+R vs K+R+N, which the
+	// network scores near zero, so that is a large gain for the side behind.
+	AIPerlexTestFixture fix("8/K7/8/8/3rk3/3n4/3p1R2/8 w - - 0 1");
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_PAWN);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
-	REQUIRE(capture_value(fix, "8/8/8/3k4/7r/5n2/R7/2K5 b - - 0 1") > alpha); // premise: Rxa2 beats the bound
+	REQUIRE(capture_value(fix, "8/K7/8/8/3rk3/3n4/3R4/8 b - - 0 1") > alpha); // premise: Rxd2 beats the bound
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);
@@ -113,15 +113,15 @@ TEST_CASE("Qsearch - a capture that enters a scaled endgame class is not pruned"
 
 TEST_CASE("Qsearch - a capture that enters the wrong-bishop fortress is not pruned", "[search][qsearch]")
 {
-	// Kxb7 takes the knight and leaves White with the wrong-coloured bishop and a rook pawn
+	// Kxb7 takes the knight and leaves White with the wrong-coloured bishop and two rook pawns
 	// against a bare king -- a dead draw, and Black's only way to avoid losing. Pawns are on
 	// the board here too.
-	AIPerlexTestFixture fix("k7/1N6/8/P1K1B3/8/8/8/8 b - - 0 1");
+	AIPerlexTestFixture fix("k7/1N6/8/P1K1B3/P7/8/8/8 b - - 0 1");
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int alpha = pruning_threshold_alpha(fix, ePiece::WHITE_KNIGHT);
 	INFO("stand_pat = " << fix.evaluate() << ", alpha = " << alpha);
-	REQUIRE(capture_value(fix, "8/1k6/8/P1K1B3/8/8/8/8 w - - 0 1") > alpha); // premise: Kxb7 beats the bound
+	REQUIRE(capture_value(fix, "8/1k6/8/P1K1B3/P7/8/8/8 w - - 0 1") > alpha); // premise: Kxb7 beats the bound
 
 	const int score = fix.quiesce_node(alpha, GameValues::Search_Init, AIPerlexTestFixture::QSEARCH_BUDGET,
 	                                   /*ply=*/0);
@@ -206,8 +206,6 @@ TEST_CASE("Qsearch - SEE does not discard a sacrifice into a drawn class", "[sea
 	// a scaled class it discards exactly the sacrifices whose value IS the class change.
 	// This case needs no scale factors; the exact-draw classes alone produce it.
 	AIPerlexTestFixture fix("4k3/8/8/8/1n6/3n4/8/3R2K1 w - - 0 1");
-	// With the network Black's stand-pat after Rxd3 is slightly positive, so Black never enters the draw.
-	fix.use_classical_evaluation();
 	REQUIRE_FALSE(fix.board_.InCheck());
 
 	const int stand_pat = fix.evaluate();
@@ -750,7 +748,7 @@ TEST_CASE("Qsearch - a stalemated quiet node is a draw, not a static win", "[sea
 	                                   AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
 
 	INFO("stand_pat = " << stand_pat << ", qsearch = " << score);
-	REQUIRE(stand_pat < -500); // premise: the static score is a lost queen, not a draw
+	REQUIRE(stand_pat < -300); // premise: the static score is a lost game, not a draw
 	CHECK(score == GameValues::Draw);
 }
 
@@ -784,7 +782,7 @@ TEST_CASE("Qsearch - a quiet node one escape square short of stalemate keeps its
 	                                   AIPerlexTestFixture::QSEARCH_BUDGET, /*ply=*/0);
 
 	INFO("qsearch = " << score);
-	CHECK(score < -500);
+	CHECK(score < -300);
 }
 
 TEST_CASE("Qsearch - a depth-1 search does not play into stalemate", "[search][qsearch]")

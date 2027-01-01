@@ -167,10 +167,10 @@ namespace {
 	constexpr const char* kMateFen = "6k1/5ppp/8/7q/8/8/8/R5K1 w - - 0 1";
 	// The same, but Black's bishop guards a8, so the only quiet check loses the rook.
 	constexpr const char* kGuardedFen = "6k1/1b3ppp/8/7q/8/8/8/R5K1 w - - 0 1";
-	// White, a queen against two rooks, bishop, knight and pawn, has perpetual check from e8 and h5.
-	constexpr const char* kPerpetualFen = "6k1/6p1/8/7Q/8/8/rrb5/n6K w - - 0 1";
+	// White, a queen against two rooks, bishop, knight and three pawns, has perpetual check from e8 and h5.
+	constexpr const char* kPerpetualFen = "6k1/pp4p1/8/7Q/8/8/rrb5/n6K w - - 0 1";
 	// The position its Qe8+ reaches.
-	constexpr const char* kPerpetualCheckFen = "4Q1k1/6p1/8/8/8/8/rrb5/n6K b - - 0 1";
+	constexpr const char* kPerpetualCheckFen = "4Q1k1/pp4p1/8/8/8/8/rrb5/n6K b - - 0 1";
 	constexpr int kCheckAlpha = -100;
 
 	struct CheckFixture : AIPerlexTestFixture {
@@ -233,7 +233,7 @@ namespace {
 	// White's only check, Bxh7+, gives a bishop for a pawn.
 	constexpr const char* kLosingCaptureFen = "q5k1/5ppp/8/8/8/3B4/5PPP/6K1 w - - 0 1";
 	// White's only check, Rxe8+, trades rooks and leaves White as far behind as before.
-	constexpr const char* kRookTradeFen = "3qr1k1/5ppp/8/8/8/8/PP3PPP/4R1K1 w - - 0 1";
+	constexpr const char* kRookTradeFen = "3qr1k1/5ppp/8/8/8/8/PPP2PPP/4R1K1 w - - 0 1";
 } // namespace
 
 TEST_CASE("RazoringChecks: a delta-pruned capture that mates reopens the frame", "[search][razoring]")

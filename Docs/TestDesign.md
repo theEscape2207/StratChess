@@ -94,7 +94,7 @@ Nightly's `coverage` job publishes the same report for `main` (`Docs/CI.md` → 
 | **MoveFormatter** | `[formatter]` | `MoveFormatterTests.cpp` |
 | **TranspositionTable** | `[tt]` | `TTPackedMetadataTests.cpp`, `TTStoreProbeTests.cpp`, `TTTornPairTests.cpp`, `TTAllocationTests.cpp`, `TTReplacementTests.cpp` |
 | **Evaluation (Evaluator)** | `[eval]` | `EvalBasicTests.cpp`, `EvalSymmetryTests.cpp`, `EvalTermTests.cpp`, `EvalPawnAndTaperTests.cpp`, `EvalEndgameTests.cpp`, `EvalKingSafetyTests.cpp` |
-| Network evaluation: known scores from separate readings of the file, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: every `tsan_smp_drive.py` scenario but `threads4-classical` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
+| Network evaluation: known scores from a separate reading of the file covering every king and output bucket, file mirroring, accumulators against a full recomputation over random play and inside searches at 1 and 4 threads, weight bounds, clamp and dead draws; the `eval` output and the limited-strength override are in the UCI files. Its races: every `tsan_smp_drive.py` scenario but `threads4-classical` | `[nnue]` | `NnueTests.cpp`, `UCIEvalTests.cpp`, `UCIStrengthLimitTests.cpp` |
 | **Pawn-structure cache** | `[pawncache]` | `EvalPawnCacheTests.cpp` |
 | **Search regression (tactical)** | `[tactical]` | `TacticalTests.cpp` |
 | **Search regression (slow tier)** | `[tactical_full][slow]` | `TacticalFullTests.cpp` |
@@ -422,7 +422,7 @@ match a `friend` declaration in the engine header it reaches into, so none of th
 
 **Which evaluation a test runs on.** Search tests run on the default, the network, and the fixture's `evaluate()`
 and `static_eval()` follow whatever the tuning selects. A test whose premise only classical scores produce calls
-`use_classical_evaluation()` and says why: two quiescence tests on scaled or drawn endings, the quiescence
+`use_classical_evaluation()` and says why: one quiescence test on a scaled ending, the quiescence
 correction-history store test and four razoring tests. So does the contempt publish-before-spawn test, because only
 the classical evaluation reads the published value. A changed network or `NnueScale` would break them
 again. The strength-pick tests set `NnueEval=false` in their control search, because a limited search is classical.

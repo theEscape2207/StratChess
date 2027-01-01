@@ -145,7 +145,8 @@ struct ThreadData {
 	Move root_rank_hint;
 
 	// This thread's network accumulators, used only while nnue_enabled. Never cleared, like pawn_cache:
-	// every slot records the pieces it was summed over. Here in the tail so no classical-path member moves.
+	// every slot and cache entry records what it was summed over. Here in the tail so no classical-path
+	// member moves.
 	std::unique_ptr<Nnue::State> nnue = std::make_unique<Nnue::State>();
 
 	// What every search starts from zero, on the main thread and on helpers. The heuristics survive.

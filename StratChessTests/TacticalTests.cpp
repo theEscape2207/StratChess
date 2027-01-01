@@ -28,7 +28,7 @@ static constexpr TacticalCase kFastCases[] = {
     // — Winning captures ——————————————————————————————————————————————————
     {"capture: hanging rook (Qxc1)", "4k3/8/8/8/8/8/8/2rQK3 w - - 0 1", d1, c1, 4},
     {"capture: hanging queen (Qxd5)", "4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1", d1, d5, 4},
-    {"capture: hanging knight (Bxf3)", "4k3/8/8/8/8/5n2/8/3BK3 w - - 0 1", d1, f3, 4},
+    {"capture: hanging knight (Bxf3)", "4k3/8/8/8/8/5n2/P7/3BK3 w - - 0 1", d1, f3, 4},
     // — Simple 2-ply tactics ——————————————————————————————————————————————
     {"fork: Nc7+ wins Ra8", "r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1", d5, c7, 4},
     // Skewer along the 8th rank: Rh8+ forces the king off the rank (d7/e7/f7 —
