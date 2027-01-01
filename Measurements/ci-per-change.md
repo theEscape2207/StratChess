@@ -185,7 +185,7 @@ Same order as the table above. A row with nothing to add beyond its verdict has 
 
 ### 2027-01-01 -- 148339b9, `semiotic` replaces `artemis` (#1217) (36000 games)
 
-Ptnml [221, 2667, 7699, 6372, 1041]. Bench over different trees, pooled: -3.8% nps with GCC 15.2 in WSL, -14.2% with clang-cl on Windows (-17.5% with three engines running), so the shipping Windows build may gain less than this GCC run shows. The network and its fitted scale were changed together and not separated.
+Ptnml [221, 2667, 7699, 6372, 1041]. Bench over different trees, pooled: -3.8% nps with GCC 15.2 in WSL, -14.2% with clang-cl on Windows (-17.5% with three engines running), so the shipping Windows build may gain less than this GCC run shows. The network and its fitted scale were changed together and not separated. Against the classical evaluation, not `artemis`, it also solves more tactics at equal nodes: at 2M nodes WAC-300 288 against 281 and ECM-183 135 against 101 (medians of seven runs, `measure_epd_solves.py`, clang-cl at 4d332b8f).
 
 ### 2026-12-31 -- 35ccc863, `NnueScale` 370, 575 and 690 against 460 (#856) (6696 games per arm)
 

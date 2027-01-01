@@ -100,6 +100,7 @@ later.
 | 2026-12-27 | 52014219446 | 0bad69c, LMR at PV nodes below the root (#1195) | 0bad69c, `LmrPvNodes=false` | 36000 | 14.69 | 13.62 | +1.185 [+1.181, +1.189] |
 | 2026-12-28 | 52329003824 | a72b0b2, `ReverseFutilityMargin=75` (#1198) | a72b0b2, margin 100 | 19944 | 14.61 | 14.52 | +0.121 [+0.116, +0.126] |
 | 2026-12-30 | 52850667689 | 2f6bd891 at `NnueEval=true`, network evaluation (#856) | 7aab8907 | 6660 | 13.71 | 14.09 | −0.443 [−0.453, −0.433] |
+| 2027-01-01 | 53068698319 | 148339b9, `semiotic` network (#1217) | 732e1a3a, `artemis` | 36000 | 13.99 | 13.95 | +0.058 [+0.054, +0.061] |
 
 ## Row detail
 
@@ -204,3 +205,14 @@ depth; the factor was measured on the classical tree. The loss shrinks through t
 
 **52946020925 has no row, being a screen without a winner:** `NnueScale` 370, 575 and 690 read 14.06, 14.30 and
 14.30 against 14.19. The larger scales read deeper and lost Elo.
+
+**53068698319: the `semiotic` gain is not depth.** +0.06 plies at +51.97 Elo, although bench showed 3.8% fewer nodes
+per second with GCC, so its tree is probably slightly smaller at equal depth. The lead is all early: +0.14 at own moves
+0-9, −0.02 from move 30. The script's speed conversion does not apply.
+
+**On Windows the same change loses depth.** The 1,000 local clang-cl games of 2027-01-01 (`local.md`), paired the same
+way by a scratch script because their reference side is not named `reference-`, read −0.19 plies [−0.22, −0.17],
+13.81 against 14.00. That fits the larger speed loss there (#1225).
+
+**The reference read 13.95, not the 14.19 above, with the same engine source.** Shard means within one run spread from
+13.3 to 14.6, so the runners drawn can explain a shift of this size. Compare later runs with the paired Δ, not with either mean.
