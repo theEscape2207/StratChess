@@ -28,8 +28,9 @@ entry, such as filling its lab result, re-dates it.
 
 ### Changed
 - **`CorrectionHistoryNonPawnWeight` defaults to 128, from 256.** The weight was raised on the classical evaluation;
-  the network leaves less error to correct. Lab (GCC) SPRT [0, 3] passed, +8.34 ±3.42 at the stop (`ci-per-change`).
+  with the network, 128 is stronger. Lab (GCC) SPRT [0, 3] passed, +8.34 ±3.42 at the stop (`ci-per-change`).
 - `UCI_LimitStrength` keeps 256, because it plays the classical evaluation its levels were calibrated with.
+  `NnueEval=false` on its own now runs at 128; set the option to 256 to get the old classical search.
 
 ## 2027-01-01: The delta-pruning margin becomes a UCI option (#1220, slice 1)
 

@@ -190,7 +190,7 @@ Same order as the table above. A row with nothing to add beyond its verdict has 
 
 ### 2027-01-02 -- d6765645, `CorrectionHistoryNonPawnWeight=128` (#1237) (13284 games)
 
-Ptnml [143, 1499, 3045, 1806, 149]. With the classical evaluation the step from 128 to 256 had gained (2026-12-03 row). No weight below 128 has been played with the network.
+Ptnml [143, 1499, 3045, 1806, 149]. The step from 128 to 256 had gained on the classical evaluation (2026-12-03 row), but at grain 8 and before the continuation and minor tables, so the reversal is not shown to come from the network. A lower weight also slows learning, which this run does not separate from the smaller correction. No weight below 128 has been played with the network.
 
 ### 2027-01-02 -- 1a63f1e1, `DeltaPruningMargin` 250 and 300 against 200 (#1220) (18000 games per arm)
 
