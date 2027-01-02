@@ -24,6 +24,13 @@ retaining the issue reference and any slice qualifier where applicable. Date a h
 the day its entry was written or last changed (Copenhagen); a later commit that changes the
 entry, such as filling its lab result, re-dates it.
 
+## 2027-01-02: Weaker non-pawn correction with the network (#1237, arm 1)
+
+### Changed
+- **`CorrectionHistoryNonPawnWeight` defaults to 128, from 256.** The weight was raised on the classical evaluation;
+  the network leaves less error to correct. Lab (GCC) SPRT [0, 3] passed, +8.34 ±3.42 at the stop (`ci-per-change`).
+- `UCI_LimitStrength` keeps 256, because it plays the classical evaluation its levels were calibrated with.
+
 ## 2027-01-01: The delta-pruning margin becomes a UCI option (#1220, slice 1)
 
 ### Added

@@ -772,6 +772,7 @@ void UciHandler::set_limit_strength(std::string_view value)
 // The one place the strength limit overrides the user's tuning: razoring, ProbCut and LMR at PV nodes are
 // off while limiting, and reverse futility keeps its calibrated margin. At a fixed pick depth the features, or a
 // smaller margin, gain no plies and only keep their misses, and the UCI_Elo calibration was measured without them.
+// The non-pawn correction keeps the weight tuned on the classical evaluation, which limiting plays.
 // The network is off too: the calibration was measured with the classical evaluation, and a stronger one would raise
 // every level. So the classical evaluation cannot be removed before UCI_Elo is recalibrated on the network.
 SearchTuning UciHandler::effective_tuning(SearchTuning tuning) const
@@ -782,6 +783,7 @@ SearchTuning UciHandler::effective_tuning(SearchTuning tuning) const
 		tuning.lmr_pv_nodes_enabled = false;
 		tuning.nnue_enabled = false;
 		tuning.reverse_futility_margin = StrengthLimit::kReverseFutilityMargin;
+		tuning.correction_history_non_pawn_weight = StrengthLimit::kCorrectionHistoryNonPawnWeight;
 	}
 	return tuning;
 }

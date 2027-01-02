@@ -76,13 +76,15 @@ namespace {
 		UciHandlerTestFixture fix;
 		fix.setoption("setoption name MultiPV value 4");
 		// A limited search evaluates classically, with razoring, ProbCut and LMR at PV nodes off and its own
-		// reverse futility margin.
+		// reverse futility margin and non-pawn correction weight.
 		fix.setoption("setoption name NnueEval value false");
 		fix.setoption("setoption name Razoring value false");
 		fix.setoption("setoption name ProbCut value false");
 		fix.setoption("setoption name LmrPvNodes value false");
 		fix.setoption("setoption name ReverseFutilityMargin value " +
 		              std::to_string(StrengthLimit::kReverseFutilityMargin));
+		fix.setoption("setoption name CorrectionHistoryNonPawnWeight value " +
+		              std::to_string(StrengthLimit::kCorrectionHistoryNonPawnWeight));
 		fix.position(position);
 		const auto blocks = blocks_by_depth(go(fix, "go depth " + std::to_string(kPickDepth)));
 		REQUIRE(blocks.size() >= 2);
@@ -326,6 +328,26 @@ TEST_CASE("Strength options: limiting fixes the reverse futility margin and rest
 	CHECK(fix.ai_tuning().reverse_futility_margin == StrengthLimit::kReverseFutilityMargin);
 	fix.setoption("setoption name UCI_LimitStrength value false");
 	CHECK(fix.ai_tuning().reverse_futility_margin == 150);
+}
+
+TEST_CASE("Strength options: limiting fixes the non-pawn correction weight and restores the user's value",
+          "[uci][strength]")
+{
+	UciHandlerTestFixture fix;
+	const int shipped = SearchTuning{}.correction_history_non_pawn_weight;
+	REQUIRE(shipped != StrengthLimit::kCorrectionHistoryNonPawnWeight);
+
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	CHECK(fix.ai_tuning().correction_history_non_pawn_weight == StrengthLimit::kCorrectionHistoryNonPawnWeight);
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().correction_history_non_pawn_weight == shipped);
+
+	// Set while limiting, it applies once limiting stops.
+	fix.setoption("setoption name UCI_LimitStrength value true");
+	fix.setoption("setoption name CorrectionHistoryNonPawnWeight value 64");
+	CHECK(fix.ai_tuning().correction_history_non_pawn_weight == StrengthLimit::kCorrectionHistoryNonPawnWeight);
+	fix.setoption("setoption name UCI_LimitStrength value false");
+	CHECK(fix.ai_tuning().correction_history_non_pawn_weight == 64);
 }
 
 TEST_CASE("Strength output: the user's N decides the visible ranks", "[uci][strength]")
