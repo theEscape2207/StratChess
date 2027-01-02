@@ -25,6 +25,10 @@ namespace StrengthLimit {
 	// The reverse futility margin the UCI_Elo calibration played with. It holds while limiting, whatever the default.
 	inline constexpr int kReverseFutilityMargin = 100;
 
+	// The non-pawn correction weight while limiting: the value tuned on the classical evaluation, which limiting plays.
+	// The default is tuned for the network.
+	inline constexpr int kCorrectionHistoryNonPawnWeight = 256;
+
 	// The ranked set the pick chooses from while limiting: MultiPV is raised to at least this.
 	inline constexpr unsigned kMinMultiPV = 4;
 

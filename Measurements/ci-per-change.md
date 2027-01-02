@@ -11,6 +11,7 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2027-01-02 | d6765645, `CorrectionHistoryNonPawnWeight=128`, arm 1: non-pawn correction weight halved from 256 with the network evaluating (#1237; option-only run on `main`, run `53299118661`, 16 of 18 shards favour it) | d6765645 (same commit, defaults: weight 256, grain 4) | 13284 | 10+0.1 | **+8.34 +/- 3.42** (at stop) | gain (SPRT H1 [0, 3], LLR +6.73 at the second wave); default set to 128 |
 | 2027-01-02 | 1a63f1e1, `DeltaPruningMargin=250`, arm A: quiescence credits a capture with 50 cp more beyond its material before skipping it (#1220; option-only run on `main`, run `53214650754`, 6 of 10 shards favour it) | 1a63f1e1 (same commit, margin 200) | 18000 | 10+0.1 | **+1.72 +/- 2.97** | inconclusive (fixed batch, interval spans 0); fails Elo − err > 0, default stays 200 |
 | 2027-01-02 | 1a63f1e1, `DeltaPruningMargin=300`, arm B: the same with 100 cp more (#1220; option-only run on `main`, run `53214650754`, 7 of 10 shards favour it) | 1a63f1e1 (same commit, margin 200) | 18000 | 10+0.1 | **+2.45 +/- 2.90** | inconclusive (fixed batch, interval spans 0); fails Elo − err > 0, default stays 200 |
 | 2027-01-01 | 66dfb54f, `ReverseFutilityMargin=60`: reverse futility's margin per ply lowered from 75 with the network evaluating (#1230; option-only run on `main`, run `53197367238`, 4 of 18 shards favour it) | 66dfb54f (same commit, margin 75) | 6660 | 10+0.1 | **-4.85 +/- 4.80** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.18 at the first wave); default stays 75 |
@@ -186,6 +187,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2027-01-02 -- d6765645, `CorrectionHistoryNonPawnWeight=128` (#1237) (13284 games)
+
+Ptnml [143, 1499, 3045, 1806, 149]. The step from 128 to 256 had gained on the classical evaluation (2026-12-03 row), but at grain 8 and before the continuation and minor tables, so the reversal is not shown to come from the network. A lower weight also slows learning, which this run does not separate from the smaller correction. No weight below 128 has been played with the network.
 
 ### 2027-01-02 -- 1a63f1e1, `DeltaPruningMargin` 250 and 300 against 200 (#1220) (18000 games per arm)
 

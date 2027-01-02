@@ -147,8 +147,8 @@ low levels answer almost instantly. `go infinite` is analysis and is not capped 
 picks from whatever set it ends on, which a `stop` or a mate can leave shallower than the pick depth.
 A mate the search proved is always played, never traded for a slower one. Razoring, ProbCut,
 LMR at PV nodes and the network evaluation are off while limiting, whatever `Razoring`, `ProbCut`, `LmrPvNodes`
-and `NnueEval` say; the user's
-values apply again once limiting stops.
+and `NnueEval` say, and `ReverseFutilityMargin` and `CorrectionHistoryNonPawnWeight` are fixed at 100 and 256; the
+user's values apply again once limiting stops.
 
 The Elo scale is measured against Stockfish 19 at its own `UCI_LimitStrength`, both engines at
 60+0.6, `Threads=1`, the default `MultiPV`, 300 games a level on the dev machine; levels 10-19

@@ -885,7 +885,7 @@ TEST_CASE("SearchTuning UCI option lines", "[tuning][uci]")
 	    "option name CorrectionHistory type check default true",
 	    "option name CorrectionHistoryGrain type spin default 4 min 2 max 64",
 	    "option name CorrectionHistoryQsearch type check default true",
-	    "option name CorrectionHistoryNonPawnWeight type spin default 256 min 0 max 256",
+	    "option name CorrectionHistoryNonPawnWeight type spin default 128 min 0 max 256",
 	    "option name CorrectionHistoryContinuationWeight type spin default 128 min 0 max 256",
 	    "option name CorrectionHistoryMinorWeight type spin default 128 min 0 max 256",
 	    "option name LateMovePruning type check default true",
