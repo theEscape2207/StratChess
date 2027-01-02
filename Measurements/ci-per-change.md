@@ -11,6 +11,8 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 
 | Date | Candidate | Merge base | Games | TC | Elo +/- err | Verdict |
 |---|---|---|---|---|---|---|
+| 2027-01-02 | 1a63f1e1, `DeltaPruningMargin=250`, arm A: quiescence credits a capture with 50 cp more beyond its material before skipping it (#1220; option-only run on `main`, run `53214650754`, 6 of 10 shards favour it) | 1a63f1e1 (same commit, margin 200) | 18000 | 10+0.1 | **+1.72 +/- 2.97** | inconclusive (fixed batch, interval spans 0); fails Elo − err > 0, default stays 200 |
+| 2027-01-02 | 1a63f1e1, `DeltaPruningMargin=300`, arm B: the same with 100 cp more (#1220; option-only run on `main`, run `53214650754`, 7 of 10 shards favour it) | 1a63f1e1 (same commit, margin 200) | 18000 | 10+0.1 | **+2.45 +/- 2.90** | inconclusive (fixed batch, interval spans 0); fails Elo − err > 0, default stays 200 |
 | 2027-01-01 | 66dfb54f, `ReverseFutilityMargin=60`: reverse futility's margin per ply lowered from 75 with the network evaluating (#1230; option-only run on `main`, run `53197367238`, 4 of 18 shards favour it) | 66dfb54f (same commit, margin 75) | 6660 | 10+0.1 | **-4.85 +/- 4.80** (at stop) | no gain (SPRT H0 [0, 3], LLR -3.18 at the first wave); default stays 75 |
 | 2027-01-01 | 142ad136, `MateDistancePruning=true`: lines too long to hold a faster mate are cut (#1231; PR #1232, run `53147997222`, 10 of 18 shards favour it) | 50c3ed48 | 26568 | 10+0.1 | **+1.35 +/- 2.35** | inconclusive (fixed batch, interval spans 0); strength unresolved, not neutral; ships as a mate-finding fix, the predeclared harm veto (Elo + err < 0) not met; default stays true |
 | 2027-01-01 | 148339b9, the `semiotic` network replaces `artemis`, `NnueScale` 450 (#1217; run `53068698319`) | 732e1a3a (`artemis`, scale 460) | 36000 | 10+0.1 | **+51.97 +/- 2.16** | gain; `semiotic` becomes the default |
@@ -184,6 +186,10 @@ cumulative progress use [`ci-anchor.md`](ci-anchor.md), which is what it exists 
 ## Row detail
 
 Same order as the table above. A row with nothing to add beyond its verdict has no section here.
+
+### 2027-01-02 -- 1a63f1e1, `DeltaPruningMargin` 250 and 300 against 200 (#1220) (18000 games per arm)
+
+Ptnml: 250 [210, 2180, 4141, 2249, 220], 300 [158, 2186, 4232, 2219, 205]. Two arms of one Max batch, openings 1-18000. 300 is the better of two arms 0.5 sigma apart, so its figure reads high by roughly 0.8 Elo. Depth hardly moved: -0.009 plies [-0.014, -0.004] at 250 and -0.020 [-0.025, -0.016] at 300 ([`lab-depth.md`](lab-depth.md) method). A gain of 1 or 2 Elo from a wider margin is not ruled out.
 
 ### 2027-01-01 -- 66dfb54f, `ReverseFutilityMargin=60` (#1230) (6660 games)
 
